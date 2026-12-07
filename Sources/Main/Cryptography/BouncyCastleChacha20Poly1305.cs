@@ -1,4 +1,5 @@
-﻿using DevOnBike.Heimdall.Randomization;
+﻿using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Randomization;
 using Microsoft.AspNetCore.DataProtection;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Parameters;
@@ -7,6 +8,16 @@ using static DevOnBike.Heimdall.Cryptography.ChaCha20Constants;
 
 namespace DevOnBike.Heimdall.Cryptography
 {
+    /// <summary>
+    /// ChaCha20-Poly1305 (RFC 8439) using the Bouncy Castle cipher.
+    /// <para>
+    /// SECURITY NOTE: the 96-bit nonce is generated randomly per message. With random
+    /// nonces a single key must not protect more than ~2^32 messages, or the risk of a
+    /// nonce collision (which is catastrophic for Poly1305) becomes non-negligible.
+    /// For high-volume or long-lived keys use <see cref="BouncyCastleXChaCha20Poly1305"/>
+    /// (192-bit nonce), which is designed for safe random nonce generation.
+    /// </para>
+    /// </summary>
     public class BouncyCastleChaCha20Poly1305 : AbstractChaCha20Poly1305, IChaCha20Poly1305
     {
         private readonly IRandom _random;

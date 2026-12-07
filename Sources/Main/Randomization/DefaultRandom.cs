@@ -9,6 +9,8 @@ namespace DevOnBike.Heimdall.Randomization
     /// </summary>
     public class DefaultRandom : IRandom
     {
+        public static readonly DefaultRandom Instance = new();
+        
         public int Next()
         {
             // Use RandomNumberGenerator to get 4 bytes of secure random data.
@@ -29,6 +31,7 @@ namespace DevOnBike.Heimdall.Randomization
             RandomNumberGenerator.Fill(toFill);
         }
 
+        /// <inheritdoc />
         public void Fill(Span<byte> toFill)
         {
             RandomNumberGenerator.Fill(toFill);

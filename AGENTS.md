@@ -1,0 +1,39 @@
+# Heimdall (DevOnBike.Security) — agent guide
+
+Security building-blocks library for .NET (NuGet: `DevOnBike.Heimdall`). C#, multi-targets **net10.0;net11.0**.
+
+## Commands
+
+```bash
+dotnet build Security.sln                 # build everything (both TFMs)
+dotnet test Tests/Tests.csproj            # run all tests (xUnit, runs once per TFM)
+dotnet test Tests/Tests.csproj -f net10.0 # single TFM when iterating
+cd Sources/Benchmark && ./run.cmd         # BenchmarkDotNet (Release, net10.0)
+```
+
+## Layout
+
+- `Sources/Main/` — the library (`DevOnBike.Heimdall` namespace root)
+  - `Cryptography/` — ChaCha20-Poly1305 and XChaCha20-Poly1305 (each with a pure-.NET `Microsoft*` and a `BouncyCastle*` implementation, interchangeable through `Abstractions/IChaCha20Poly1305` / `IXChaCha20Poly1305`), `HChaCha20` (internal), SP 800-108 KDF, `Abstractions/` + `Contracts/`
+  - `FormatPreservingEncryption/` — FF1 (NIST SP 800-38G) via Bouncy Castle: `CreditCardFpe`, `EmailFpe`
+  - `Hashing/` — SHA2-256 / SHA3-256 hashers, `Pbkdf2PasswordHasher` + `PasswordHasherOptions`
+  - `PostQuantumCryptography/` — ML-KEM (FIPS 203), ML-DSA (FIPS 204), hybrid ECDH+ML-KEM enveloped encryption
+  - `Randomization/` — `IRandom`; `DefaultRandom` (recommended), `BouncyCastleRandom` (SP 800-90A CTR-DRBG)
+- `Tests/` — xUnit; namespace `DevOnBike.Security.Tests`
+- `Sources/Benchmark/` — BenchmarkDotNet console app
+
+## Conventions and invariants
+
+- **Package versions live only in `Directory.Packages.props`** (Central Package Management). Never put `Version=` on a `PackageReference`.
+- **Wire format for AEAD payloads is `nonce + tag + ciphertext`** (see `AbstractChaCha20Poly1305` / `AbstractXChaCha20Poly1305`). Both implementations of an algorithm must stay byte-compatible — `*_Compare_ShouldWork` tests enforce it.
+- **Never change crypto primitives without known-answer tests.** `HChaCha20` is pinned to the IETF test vector (draft-irtf-cfrg-xchacha §2.2.1) in `Tests/Cryptography/HChaCha20Tests.cs`; HChaCha20 deliberately has **no final state addition** (unlike the ChaCha20 block function) — this was once a real bug, do not "fix" it back.
+- **Password hashing defaults are OWASP-aligned** (600 000 PBKDF2-HMAC-SHA256 iterations, 32-byte salt). `Verify` must keep rejecting iteration counts outside `[MinIterationsOnVerify, MaxIterationsOnVerify]` (downgrade/DoS protection) and keep using `CryptographicOperations.FixedTimeEquals`.
+- **ChaCha20-Poly1305 (96-bit nonce) is limited to ~2³² messages per key** with random nonces; XChaCha20-Poly1305 is the high-volume option. Keep this documented on the classes.
+- Secrets in memory: wrap key material in `SafeByteArray` / `SafeByteSpan` (zeroed on dispose); keys come in as `ISecret` (ASP.NET Core Data Protection) and are filled into temporary buffers, never stored.
+- `InternalsVisibleTo` is `DevOnBike.Security.Tests` (the test assembly name) — tests may use internals like `HChaCha20`.
+- `Sha3256` (pure .NET SHA3) throws on older Windows; use `Sha3256Facade` to pick a working implementation per platform.
+
+## Git
+
+- Main branch: `master`. Long-running feature branches: `hashers` (refactor into `Abstractions/` folders), `net10` (source of the current structure).
+- CI: `.github/workflows/build.yml` (Linux/Windows/macOS, coverage → Codecov), `publish-nuget.yml` (manual dispatch).

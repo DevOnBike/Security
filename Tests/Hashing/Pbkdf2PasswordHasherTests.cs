@@ -34,7 +34,7 @@ namespace DevOnBike.Security.Tests.Hashing
             var hashedPassword = hasher.Hash(TestPassword);
 
             // Act
-            var isPasswordCorrect = hasher.Verify(hashedPassword, "ThisIsTheWrongPassword");
+            var isPasswordCorrect = hasher.Verify("ThisIsTheWrongPassword", hashedPassword);
 
             // Assert
             Assert.False(isPasswordCorrect);
@@ -54,7 +54,7 @@ namespace DevOnBike.Security.Tests.Hashing
             var hasher = CreateHasher();
 
             // Act
-            var result = hasher.Verify(invalidHash, TestPassword);
+            var result = hasher.Verify(TestPassword, invalidHash);
 
             // Assert
             Assert.False(result);
@@ -92,6 +92,63 @@ namespace DevOnBike.Security.Tests.Hashing
 
             // Assert
             Assert.True(isPasswordCorrect);
+        }
+
+        [Fact]
+        public void Verify_Should_Reject_IterationCount_BelowConfiguredMinimum()
+        {
+            // Arrange: a stored hash claiming a trivially low work factor
+            // (simulates a tampered record enabling a downgrade attack).
+            var hasher = CreateHasher();
+            var salt = Convert.ToBase64String(new byte[32]);
+            var hash = Convert.ToBase64String(new byte[32]);
+            var tamperedHash = $"1;{salt};{hash}";
+
+            // Act
+            var result = hasher.Verify(TestPassword, tamperedHash);
+
+            // Assert
+            Assert.False(result);
+        }
+
+        [Fact]
+        public void Verify_Should_Reject_IterationCount_AboveConfiguredMaximum()
+        {
+            // Arrange: a stored hash claiming an absurd work factor
+            // (simulates a denial-of-service attempt via a crafted record).
+            var hasher = CreateHasher();
+            var salt = Convert.ToBase64String(new byte[32]);
+            var hash = Convert.ToBase64String(new byte[32]);
+            var dosHash = $"{int.MaxValue};{salt};{hash}";
+
+            // Act
+            var result = hasher.Verify(TestPassword, dosHash);
+
+            // Assert
+            Assert.False(result);
+        }
+
+        [Fact]
+        public void Verify_Should_Reject_DegenerateSaltOrHashLengths()
+        {
+            // Arrange: structurally valid record with empty salt and hash.
+            var hasher = CreateHasher();
+            var degenerate = $"1000;{Convert.ToBase64String([])};{Convert.ToBase64String([])}";
+
+            // Act
+            var result = hasher.Verify(TestPassword, degenerate);
+
+            // Assert
+            Assert.False(result);
+        }
+
+        [Fact]
+        public void DefaultOptions_Should_MeetOwaspRecommendations()
+        {
+            Assert.True(PasswordHasherOptions.Default.Iterations >= 600_000,
+                "Default PBKDF2 iteration count must meet the OWASP recommendation (>= 600 000 for HMAC-SHA256).");
+            Assert.True(PasswordHasherOptions.Default.SaltSize >= 16);
+            Assert.True(PasswordHasherOptions.Default.HashSize >= 32);
         }
 
         private IOptions<PasswordHasherOptions> CreateOptions(int iterationCount = 1000) // Use low iteration for fast tests

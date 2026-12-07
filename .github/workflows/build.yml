@@ -24,7 +24,9 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 9.x
+        dotnet-version: |
+          10.0.x
+          11.0.x
 
     - name: Get commit hash
       id: vars
@@ -57,7 +59,7 @@ jobs:
         files: ./coverage/*/coverage.cobertura.xml
         fail_ci_if_error: true
 
-  widows:
+  windows:
     runs-on: windows-latest
 
     steps:
@@ -67,7 +69,9 @@ jobs:
     - name: Set up .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 9.0.x
+        dotnet-version: |
+          10.0.x
+          11.0.x
 
     - name: Restore dependencies
       run: dotnet restore
@@ -86,7 +90,9 @@ jobs:
     - name: Set up .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 9.0.x
+        dotnet-version: |
+          10.0.x
+          11.0.x
 
     - name: Restore dependencies
       run: dotnet restore

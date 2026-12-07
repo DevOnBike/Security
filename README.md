@@ -1,8 +1,40 @@
 # Heimdall
-all around security like algorithms, approaches to common problems ready to be used in your project:
-- chacha20 poly 1305 (pure .net + BouncyCastle - can be used interchanbly)
-- xchacha20 poly 1305 algorithm (pure .net + BouncyCastle - can be used interchanbly)
-- format preserving encryption (FPE using BouncyCastle)
-- default IRandom implementation
 
-[![codecov](https://codecov.io/gh/your-username/your-repository/branch/main/graph/badge.svg)](https://codecov.io/gh/DevOnBike/Security)
+[![codecov](https://codecov.io/gh/DevOnBike/Security/branch/master/graph/badge.svg)](https://codecov.io/gh/DevOnBike/Security)
+
+All-around security building blocks, ready to be used in your project. Targets **.NET 10 and .NET 11**.
+
+## Features
+
+### Authenticated encryption (AEAD)
+- **ChaCha20-Poly1305** (RFC 8439) — pure .NET and Bouncy Castle implementations, interchangeable (`IChaCha20Poly1305`).
+- **XChaCha20-Poly1305** (192-bit nonce, draft-irtf-cfrg-xchacha) — pure .NET and Bouncy Castle implementations, interchangeable (`IXChaCha20Poly1305`). The HChaCha20 subkey derivation is pinned to the IETF test vectors by unit tests.
+
+> **Nonce guidance:** ChaCha20-Poly1305 uses a random 96-bit nonce per message — do not protect more than ~2³² messages with a single key. For high-volume or long-lived keys use XChaCha20-Poly1305, whose 192-bit nonce is safe for random generation.
+
+### Format-preserving encryption (FPE)
+- **FF1** (NIST SP 800-38G, via Bouncy Castle): credit card numbers (`CreditCardFpe`), e-mail local parts (`EmailFpe`).
+
+### Hashing
+- Digest hashers: SHA2-256, SHA3-256 (pure .NET and Bouncy Castle, with a platform facade) behind `IHasher`.
+- Password hashing: PBKDF2 (`Pbkdf2PasswordHasher`) with OWASP-aligned defaults (600 000 iterations of HMAC-SHA256, 32-byte random salt) and verification hardened against work-factor downgrade and DoS via tampered records.
+
+### Post-quantum cryptography
+- **ML-KEM** (FIPS 203) key encapsulation — .NET and Bouncy Castle generators.
+- **ML-DSA** (FIPS 204) signatures.
+- Hybrid (ECDH + ML-KEM) enveloped encryption service.
+
+### Key derivation
+- **SP 800-108** HMAC counter KDF (`Sp800108HmacCounterKeyDerivationFunction`).
+
+### Randomization
+- `IRandom` abstraction with a recommended default (`DefaultRandom`, wrapping `RandomNumberGenerator`) and a Bouncy Castle SP 800-90A CTR-DRBG alternative.
+
+## Build & test
+
+```bash
+dotnet build Security.sln
+dotnet test Tests/Tests.csproj
+```
+
+Package versions are managed centrally in `Directory.Packages.props`.

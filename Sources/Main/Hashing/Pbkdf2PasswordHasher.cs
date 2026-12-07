@@ -1,11 +1,16 @@
 ﻿using System.Security.Cryptography;
+using DevOnBike.Heimdall.Hashing.Abstractions;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.Extensions.Options;
 
 namespace DevOnBike.Heimdall.Hashing
 {
     /// <summary>
-    /// Provides NIST-compliant password hashing and verification using PBKDF2.
+    /// Password hashing and verification using PBKDF2 (NIST SP 800-132),
+    /// with defaults aligned to the OWASP Password Storage Cheat Sheet
+    /// (600 000 iterations of PBKDF2-HMAC-SHA256, 32-byte random salt).
+    /// Note: OWASP's first choice for new systems is Argon2id; PBKDF2 remains
+    /// the appropriate choice when FIPS-140 compliance or framework support matters.
     /// </summary>
     public class Pbkdf2PasswordHasher : IRecommendedPasswordHasher
     {
@@ -67,8 +72,23 @@ namespace DevOnBike.Heimdall.Hashing
 
                 // 2. Extract the parameters used for the original hash.
                 var iterations = int.Parse(parts[0]);
+
+                // Reject out-of-range work factors: too low enables downgrade attacks
+                // on tampered records, too high is a denial-of-service vector.
+                if (iterations < options.MinIterationsOnVerify || iterations > options.MaxIterationsOnVerify)
+                {
+                    return false;
+                }
+
                 var salt = Convert.FromBase64String(parts[1]);
                 var hash = Convert.FromBase64String(parts[2]);
+
+                // Sanity-check lengths so a corrupted record cannot request
+                // a degenerate (empty salt/hash) verification.
+                if (salt.Length < 8 || hash.Length < 16)
+                {
+                    return false;
+                }
 
                 // 3. Re-hash the password attempt using the *exact same* parameters.
                 var hashToVerify = Rfc2898DeriveBytes.Pbkdf2(
