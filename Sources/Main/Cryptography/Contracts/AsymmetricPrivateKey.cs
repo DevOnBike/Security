@@ -63,6 +63,13 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
             return Create(privateKey.Parameters.Name, keyInfo.GetDerEncoded());
         }
 
+        public static AsymmetricPrivateKey Create(Ed25519PrivateKeyParameters privateKey)
+        {
+            var keyInfo = PrivateKeyInfoFactory.CreatePrivateKeyInfo(privateKey);
+
+            return Create("Ed25519", keyInfo.GetDerEncoded());
+        }
+
         public static AsymmetricPrivateKey Create(X25519PrivateKeyParameters privateKey)
         {
             var keyInfo = PrivateKeyInfoFactory.CreatePrivateKeyInfo(privateKey);

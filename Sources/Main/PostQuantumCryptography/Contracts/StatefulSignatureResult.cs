@@ -1,0 +1,25 @@
+namespace DevOnBike.Heimdall.PostQuantumCryptography.Contracts
+{
+    /// <summary>
+    /// Result of a stateful signature operation. The signature is only safe to
+    /// release after <see cref="UpdatedPrivateKey"/> has replaced the stored key.
+    /// </summary>
+    public class StatefulSignatureResult
+    {
+        /// <summary>
+        /// The signature over the data.
+        /// </summary>
+        public byte[] Signature { get; init; }
+
+        /// <summary>
+        /// The advanced private key state. MUST overwrite the previously stored
+        /// private key — reusing the old state forfeits all security.
+        /// </summary>
+        public byte[] UpdatedPrivateKey { get; init; }
+
+        /// <summary>
+        /// Signatures still available after this one.
+        /// </summary>
+        public long RemainingSignatures { get; init; }
+    }
+}

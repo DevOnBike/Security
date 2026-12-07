@@ -14,10 +14,10 @@ cd Sources/Benchmark && ./run.cmd         # BenchmarkDotNet (Release, net10.0)
 ## Layout
 
 - `Sources/Main/` — the library (`DevOnBike.Heimdall` namespace root)
-  - `Cryptography/` — ChaCha20-Poly1305 and XChaCha20-Poly1305 (each with a pure-.NET `Microsoft*` and a `BouncyCastle*` implementation, interchangeable through `Abstractions/IChaCha20Poly1305` / `IXChaCha20Poly1305`), AES-256-GCM pair (`IAesGcm`), streaming AEAD pair (`IStreamingAead`, STREAM-style chunked AES-GCM over `Stream`s — wire format documented on `AbstractStreamingAesGcm`), AES-KW pair (`IKeyWrapper`), HKDF pair + SP 800-108 KDF (`IKeyDerivationFunction`), HPKE (`IHpke`, net11), `HChaCha20` (internal), `Abstractions/` + `Contracts/`
+  - `Cryptography/` — ChaCha20-Poly1305 and XChaCha20-Poly1305 (each with a pure-.NET `Microsoft*` and a `BouncyCastle*` implementation, interchangeable through `Abstractions/IChaCha20Poly1305` / `IXChaCha20Poly1305`), AES-256-GCM pair (`IAesGcm`), AES-256-GCM-SIV (`IAesGcmSiv`, RFC 8452), Ascon-AEAD128 (`IAsconAead128`, SP 800-232), streaming AEAD pair (`IStreamingAead`, STREAM-style chunked AES-GCM over `Stream`s — wire format documented on `AbstractStreamingAesGcm`), AES-KW pair (`IKeyWrapper`), HKDF pair + SP 800-108 KDF (`IKeyDerivationFunction`), HPKE (`IHpke`, net11), `HChaCha20` (internal), `Abstractions/` + `Contracts/`
   - `FormatPreservingEncryption/` — FF1 (NIST SP 800-38G) via Bouncy Castle: `CreditCardFpe`, `EmailFpe`
   - `Hashing/` — SHA2-256 / SHA3-256 hashers, `Argon2idPasswordHasher` (recommended) + `Pbkdf2PasswordHasher`
-  - `PostQuantumCryptography/` — ML-KEM (FIPS 203, `MlKemEncapsulation`; `CrystalsKyberEncapsulation` is the obsolete alias), ML-DSA (FIPS 204), SLH-DSA (FIPS 205), X25519, hybrid ECDH+ML-KEM enveloped encryption, generic `HybridEncryptor`/`HybridDecryptor` (EC or X25519 + KEM), Composite ML-KEM and HPKE wrappers (`#if NET11_0_OR_GREATER`, experimental SYSLIB5006/SYSLIB5009)
+  - `PostQuantumCryptography/` — ML-KEM (FIPS 203, `MlKemEncapsulation`; `CrystalsKyberEncapsulation` is the obsolete alias), ML-DSA (FIPS 204), SLH-DSA (FIPS 205), X25519, Ed25519 (RFC 8032), HSS/LMS (SP 800-208, stateful — `IStatefulSigner`), hybrid ECDH+ML-KEM enveloped encryption, generic `HybridEncryptor`/`HybridDecryptor` (EC or X25519 + KEM), Composite ML-KEM and HPKE wrappers (`#if NET11_0_OR_GREATER`, experimental SYSLIB5006/SYSLIB5009)
   - `Randomization/` — `IRandom`; `DefaultRandom` (recommended), `BouncyCastleRandom` (SP 800-90A CTR-DRBG)
 - `Tests/` — xUnit; namespace `DevOnBike.Security.Tests`
 - `Sources/Benchmark/` — BenchmarkDotNet console app
@@ -38,6 +38,8 @@ cd Sources/Benchmark && ./run.cmd         # BenchmarkDotNet (Release, net10.0)
 - `Sha3256` (pure .NET SHA3) throws on older Windows; use `Sha3256Facade` to pick a working implementation per platform.
 - **FF1 domain floor:** `AbstractFormatPreservingEncryption` rejects inputs with radix^length < 1 000 000 (SP 800-38G; 6 digits minimum at radix 10). FF1 is pinned to the NIST FF1-AES128 known-answer samples in `Tests/FormatPreservingEncryption/FpeTests.cs`.
 - The library compiles **without `unsafe`** — pinning comes from `SafeByteArray.Create` (Pinned Object Heap), not `fixed`. Don't reintroduce `AllowUnsafeBlocks`.
+- **HSS/LMS is stateful** (`IStatefulSigner`): `CreateSignature` consumes a one-time key and returns `UpdatedPrivateKey`, which the caller must persist atomically before releasing the signature. Never adapt it to the stateless `ISigner` interface — that would guarantee one-time-key reuse. Keys use the RFC 8554 binary encodings, not PKCS#8/SPKI.
+- KATs pinned in tests: HChaCha20 (IETF draft), FF1 (NIST samples), HKDF (RFC 5869), AES-KW (RFC 5649), AES-GCM-SIV (RFC 8452), Ed25519 (RFC 8032).
 
 ## Git
 

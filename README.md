@@ -18,10 +18,12 @@ All-around security building blocks, ready to be used in your project. Targets *
 ### Symmetric encryption
 - **AES-256-GCM** (NIST SP 800-38D) — `MicrosoftAesGcm` / `BouncyCastleAesGcm` behind `IAesGcm`, same nonce + tag + ciphertext layout as the ChaCha20 contracts, byte-compatible with each other.
 - **Streaming AEAD** (`IStreamingAead`) — `MicrosoftStreamingAesGcm` / `BouncyCastleStreamingAesGcm`: authenticated encryption over `Stream`s of any length in 64 KiB chunks with constant memory (STREAM-style construction as in Tink/age: HKDF per-stream subkey, counter + final-chunk flag in the nonce), so truncation, reordering and chunk removal are detected. Both implementations share the wire format.
+- **AES-256-GCM-SIV** (RFC 8452) — `BouncyCastleAesGcmSiv` behind `IAesGcmSiv`: nonce-misuse-resistant AEAD, pinned to the RFC 8452 test vectors. Use it where nonce uniqueness cannot be guaranteed.
+- **Ascon-AEAD128** (NIST SP 800-232, the 2025 lightweight-cryptography standard) — `BouncyCastleAsconAead128` behind `IAsconAead128`, for constrained/IoT scenarios.
 - **AES Key Wrap with Padding** (RFC 5649, NIST SP 800-38F) — `BouncyCastleAesKeyWrap` (all targets) and `MicrosoftAesKeyWrap` (.NET 11 native), verified against the RFC test vectors and interoperable with each other.
 
 ### Hashing
-- Digest hashers: SHA2-256, SHA3-256 (pure .NET and Bouncy Castle, with a platform facade) behind `IHasher`.
+- Digest hashers: SHA2-256, SHA3-256 (pure .NET and Bouncy Castle, with a platform facade) and Ascon-Hash256 (NIST SP 800-232, `BouncyCastleAsconHash256`) behind `IHasher`.
 - Password hashing — in OWASP preference order:
   - **Argon2id** (`Argon2idPasswordHasher`, the recommended hasher): RFC 9106 via Bouncy Castle, OWASP defaults (m = 19 MiB, t = 2, p = 1), standard PHC string format, verification bounded against parameter downgrade and memory-exhaustion DoS.
   - **PBKDF2** (`Pbkdf2PasswordHasher`, for FIPS-140 contexts): 600 000 iterations of HMAC-SHA256, 32-byte random salt, standard PHC string format (`$pbkdf2-sha256$i=...$...$...`; legacy `iterations;salt;hash` records still verify), verification hardened the same way.
@@ -31,6 +33,8 @@ All-around security building blocks, ready to be used in your project. Targets *
 - **ML-DSA** (FIPS 204) signatures — pure ML-DSA-87 by default.
 - **SLH-DSA** (FIPS 205) stateless hash-based signatures — `SlhDsaKeysGenerator` / `SlhDsaSigner`.
 - **X25519** (RFC 7748) key pair generation for the classical side of hybrid schemes.
+- **Ed25519** (RFC 8032 / FIPS 186-5 EdDSA) — `Ed25519KeysGenerator` / `Ed25519Signer` behind `ISigner`, pinned to the RFC 8032 test vectors. The classical signing counterpart of X25519 (NIST IR 8547: prefer ML-DSA for new long-lived systems).
+- **HSS/LMS** (NIST SP 800-208, RFC 8554) stateful hash-based signatures — `HssKeysGenerator` / `HssSigner` behind `IStatefulSigner`, which makes the state contract explicit: every signature returns an updated private key that MUST replace the stored one. Intended for firmware/code signing.
 - Hybrid (ephemeral-static ECDH + ML-KEM, combined per SP 800-56C Rev. 2) enveloped encryption service.
 - Generic hybrid encryptor/decryptor (`HybridEncryptor` / `HybridDecryptor`): recipient's EC **or** X25519 key + any KEM (ML-KEM by default), HKDF-SHA256 combiner, AES-256-GCM payload.
 - **Composite ML-KEM** (draft-ietf-lamps-pq-composite-kem) via .NET 11 `CompositeMLKem` (experimental, `SYSLIB5006`): one key pair, one ciphertext, ML-KEM-768 + ECDH P-256 by default.
