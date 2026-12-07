@@ -38,6 +38,37 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
             return Create(publicKey.Parameters.Name, keyInfo.GetDerEncoded());
         }
 
+        public static AsymmetricPublicKey Create(MLDsaPublicKeyParameters publicKey)
+        {
+            if (publicKey.IsPrivate)
+            {
+                throw new InvalidOperationException("provided key is private but should be public");
+            }
+
+            var keyInfo = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(publicKey);
+
+            return Create(publicKey.Parameters.Name, keyInfo.GetDerEncoded());
+        }
+
+        public static AsymmetricPublicKey Create(SlhDsaPublicKeyParameters publicKey)
+        {
+            if (publicKey.IsPrivate)
+            {
+                throw new InvalidOperationException("provided key is private but should be public");
+            }
+
+            var keyInfo = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(publicKey);
+
+            return Create(publicKey.Parameters.Name, keyInfo.GetDerEncoded());
+        }
+
+        public static AsymmetricPublicKey Create(X25519PublicKeyParameters publicKey)
+        {
+            var keyInfo = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(publicKey);
+
+            return Create("X25519", keyInfo.GetDerEncoded());
+        }
+
         public static AsymmetricPublicKey Create(ECPublicKeyParameters publicKey)
         {
             if (publicKey.IsPrivate)

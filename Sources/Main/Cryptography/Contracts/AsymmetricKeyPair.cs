@@ -34,6 +34,30 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
             return new AsymmetricKeyPair(pub, priv);
         }
 
+        public static AsymmetricKeyPair Create(MLDsaPublicKeyParameters publicKey, MLDsaPrivateKeyParameters privateKey)
+        {
+            var pub = AsymmetricPublicKey.Create(publicKey);
+            var priv = AsymmetricPrivateKey.Create(privateKey);
+
+            return new AsymmetricKeyPair(pub, priv);
+        }
+
+        public static AsymmetricKeyPair Create(SlhDsaPublicKeyParameters publicKey, SlhDsaPrivateKeyParameters privateKey)
+        {
+            var pub = AsymmetricPublicKey.Create(publicKey);
+            var priv = AsymmetricPrivateKey.Create(privateKey);
+
+            return new AsymmetricKeyPair(pub, priv);
+        }
+
+        public static AsymmetricKeyPair Create(X25519PublicKeyParameters publicKey, X25519PrivateKeyParameters privateKey)
+        {
+            var pub = AsymmetricPublicKey.Create(publicKey);
+            var priv = AsymmetricPrivateKey.Create(privateKey);
+
+            return new AsymmetricKeyPair(pub, priv);
+        }
+
         public static AsymmetricKeyPair Create(ECPublicKeyParameters publicKey, ECPrivateKeyParameters privateKey)
         {
             var pub = AsymmetricPublicKey.Create(publicKey);

@@ -9,10 +9,11 @@ namespace DevOnBike.Heimdall.Hashing
     /// Password hashing and verification using PBKDF2 (NIST SP 800-132),
     /// with defaults aligned to the OWASP Password Storage Cheat Sheet
     /// (600 000 iterations of PBKDF2-HMAC-SHA256, 32-byte random salt).
-    /// Note: OWASP's first choice for new systems is Argon2id; PBKDF2 remains
-    /// the appropriate choice when FIPS-140 compliance or framework support matters.
+    /// Note: OWASP's first choice for new systems is Argon2id — see
+    /// <see cref="Argon2idPasswordHasher"/>, which carries the "recommended" marker.
+    /// PBKDF2 remains the appropriate choice when FIPS-140 compliance matters.
     /// </summary>
-    public class Pbkdf2PasswordHasher : IRecommendedPasswordHasher
+    public class Pbkdf2PasswordHasher : IPasswordHasher
     {
         private readonly IOptions<PasswordHasherOptions> _options;
         private readonly IRandom _random;

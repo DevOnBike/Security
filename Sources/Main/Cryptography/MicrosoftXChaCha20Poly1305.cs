@@ -71,14 +71,14 @@ namespace DevOnBike.Heimdall.Cryptography
         {
             using var subKey = new SafeByteSpan(stackalloc byte[KeySizeInBytes]);
             using var internalNonce = new SafeByteSpan(stackalloc byte[InternalNonceSize]);
-            using var safeKey = new SafeByteArray(new byte[KeySizeInBytes]);
-            
+            using var safeKey = SafeByteArray.Create(KeySizeInBytes); // pinned: wipe on dispose is reliable
+
             key.Fill(safeKey);
 
             PrepareChaChaState(safeKey.Span, xNonce, subKey, internalNonce);
 
             using var chacha = new ChaCha20Poly1305(subKey);
-                
+
             chacha.Encrypt(internalNonce, toEncrypt, encrypted, tag);
         }
 
@@ -91,7 +91,7 @@ namespace DevOnBike.Heimdall.Cryptography
         {
             using var subKey = new SafeByteSpan(stackalloc byte[KeySizeInBytes]);
             using var internalNonce = new SafeByteSpan(stackalloc byte[InternalNonceSize]);
-            using var safeKey = new SafeByteArray(new byte[KeySizeInBytes]);
+            using var safeKey = SafeByteArray.Create(KeySizeInBytes); // pinned: wipe on dispose is reliable
 
             key.Fill(safeKey);
 

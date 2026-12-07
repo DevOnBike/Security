@@ -15,17 +15,26 @@ All-around security building blocks, ready to be used in your project. Targets *
 ### Format-preserving encryption (FPE)
 - **FF1** (NIST SP 800-38G, via Bouncy Castle): credit card numbers (`CreditCardFpe`), e-mail local parts (`EmailFpe`).
 
+### Symmetric encryption
+- **AES-256-GCM** (NIST SP 800-38D) — `MicrosoftAesGcm`, same nonce + tag + ciphertext layout as the ChaCha20 contracts.
+- **AES Key Wrap with Padding** (RFC 5649, NIST SP 800-38F) — `BouncyCastleAesKeyWrap` (all targets) and `MicrosoftAesKeyWrap` (.NET 11 native), verified against the RFC test vectors and interoperable with each other.
+
 ### Hashing
 - Digest hashers: SHA2-256, SHA3-256 (pure .NET and Bouncy Castle, with a platform facade) behind `IHasher`.
-- Password hashing: PBKDF2 (`Pbkdf2PasswordHasher`) with OWASP-aligned defaults (600 000 iterations of HMAC-SHA256, 32-byte random salt) and verification hardened against work-factor downgrade and DoS via tampered records.
+- Password hashing — in OWASP preference order:
+  - **Argon2id** (`Argon2idPasswordHasher`, the recommended hasher): RFC 9106 via Bouncy Castle, OWASP defaults (m = 19 MiB, t = 2, p = 1), standard PHC string format, verification bounded against parameter downgrade and memory-exhaustion DoS.
+  - **PBKDF2** (`Pbkdf2PasswordHasher`, for FIPS-140 contexts): 600 000 iterations of HMAC-SHA256, 32-byte random salt, verification hardened the same way.
 
 ### Post-quantum cryptography
 - **ML-KEM** (FIPS 203) key encapsulation — .NET and Bouncy Castle generators.
-- **ML-DSA** (FIPS 204) signatures.
-- Hybrid (ECDH + ML-KEM) enveloped encryption service.
+- **ML-DSA** (FIPS 204) signatures — pure ML-DSA-87 by default.
+- **SLH-DSA** (FIPS 205) stateless hash-based signatures — `SlhDsaKeysGenerator` / `SlhDsaSigner`.
+- **X25519** (RFC 7748) key pair generation for the classical side of hybrid schemes.
+- Hybrid (ephemeral-static ECDH + ML-KEM, combined per SP 800-56C Rev. 2) enveloped encryption service.
 
 ### Key derivation
 - **SP 800-108** HMAC counter KDF (`Sp800108HmacCounterKeyDerivationFunction`).
+- **HKDF** (RFC 5869) — `HkdfKeyDerivationFunction`, pinned to the RFC test vectors.
 
 ### Randomization
 - `IRandom` abstraction with a recommended default (`DefaultRandom`, wrapping `RandomNumberGenerator`) and a Bouncy Castle SP 800-90A CTR-DRBG alternative.

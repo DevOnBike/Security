@@ -18,7 +18,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             _parameters = keyGenerationParameters;
         }
 
-        public MlDsaKeysGenerator() : this(RecommendedSecureRandom.Instance, MLDsaParameters.ml_dsa_87_with_sha512)
+        public MlDsaKeysGenerator() : this(RecommendedSecureRandom.Instance, MLDsaParameters.ml_dsa_87)
         {
         }
 
@@ -26,8 +26,8 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         public IAsymmetricKeyPair GenerateKeyPair()
         {
             var keyPair = GenerateKeyPairCore();
-            var publicKey = (MLKemPublicKeyParameters)keyPair.Public;
-            var privateKey = (MLKemPrivateKeyParameters)keyPair.Private;
+            var publicKey = (MLDsaPublicKeyParameters)keyPair.Public;
+            var privateKey = (MLDsaPrivateKeyParameters)keyPair.Private;
 
             return AsymmetricKeyPair.Create(publicKey, privateKey);
         }

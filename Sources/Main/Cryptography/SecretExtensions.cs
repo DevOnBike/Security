@@ -8,7 +8,7 @@ namespace Microsoft.AspNetCore.DataProtection
     {
         public static bool IsNullOrEmpty(this ISecret secret)
         {
-            return secret?.Length < 1;
+            return secret is null || secret.Length < 1;
         }
 
         /// <summary>
