@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.DataProtection;
 
 namespace Benchmarks
 {
-    [SimpleJob(RuntimeMoniker.Net90)]
+    [SimpleJob(RuntimeMoniker.Net10_0)]
     [Orderer(SummaryOrderPolicy.FastestToSlowest)]
     [MemoryDiagnoser]
     [GcForce]

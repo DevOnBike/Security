@@ -1,10 +1,58 @@
 # Heimdall
-all around security like algorithms, approaches to common problems ready to be used in your project:
-- chacha20 poly 1305 (pure .net + BouncyCastle - can be used interchanbly)
-- xchacha20 poly 1305 algorithm (pure .net + BouncyCastle - can be used interchanbly)
-- format preserving encryption (FPE using BouncyCastle)
-- default (recommended) IRandom implementation
-- hashers abstractions and implementation (for calculating digest of generic data and password)
-- post quantum cryptography (ML-KEM, ML-DSA)
 
 [![codecov](https://codecov.io/gh/DevOnBike/Security/branch/master/graph/badge.svg)](https://codecov.io/gh/DevOnBike/Security)
+
+All-around security building blocks, ready to be used in your project. Targets **.NET 10 and .NET 11**.
+
+## Features
+
+### Authenticated encryption (AEAD)
+- **ChaCha20-Poly1305** (RFC 8439) — pure .NET and Bouncy Castle implementations, interchangeable (`IChaCha20Poly1305`).
+- **XChaCha20-Poly1305** (192-bit nonce, draft-irtf-cfrg-xchacha) — pure .NET and Bouncy Castle implementations, interchangeable (`IXChaCha20Poly1305`). The HChaCha20 subkey derivation is pinned to the IETF test vectors by unit tests.
+
+> **Nonce guidance:** ChaCha20-Poly1305 uses a random 96-bit nonce per message — do not protect more than ~2³² messages with a single key. For high-volume or long-lived keys use XChaCha20-Poly1305, whose 192-bit nonce is safe for random generation.
+
+### Format-preserving encryption (FPE)
+- **FF1** (NIST SP 800-38G, via Bouncy Castle): credit card numbers (`CreditCardFpe`), e-mail local parts (`EmailFpe`).
+
+### Symmetric encryption
+- **AES-256-GCM** (NIST SP 800-38D) — `MicrosoftAesGcm` / `BouncyCastleAesGcm` behind `IAesGcm`, same nonce + tag + ciphertext layout as the ChaCha20 contracts, byte-compatible with each other.
+- **Streaming AEAD** (`IStreamingAead`) — `MicrosoftStreamingAesGcm` / `BouncyCastleStreamingAesGcm`: authenticated encryption over `Stream`s of any length in 64 KiB chunks with constant memory (STREAM-style construction as in Tink/age: HKDF per-stream subkey, counter + final-chunk flag in the nonce), so truncation, reordering and chunk removal are detected. Both implementations share the wire format.
+- **AES-256-GCM-SIV** (RFC 8452) — `BouncyCastleAesGcmSiv` behind `IAesGcmSiv`: nonce-misuse-resistant AEAD, pinned to the RFC 8452 test vectors. Use it where nonce uniqueness cannot be guaranteed.
+- **Ascon-AEAD128** (NIST SP 800-232, the 2025 lightweight-cryptography standard) — `BouncyCastleAsconAead128` behind `IAsconAead128`, for constrained/IoT scenarios.
+- **AES Key Wrap with Padding** (RFC 5649, NIST SP 800-38F) — `BouncyCastleAesKeyWrap` (all targets) and `MicrosoftAesKeyWrap` (.NET 11 native), verified against the RFC test vectors and interoperable with each other.
+
+### Hashing
+- Digest hashers: SHA2-256, SHA3-256 (pure .NET and Bouncy Castle, with a platform facade) and Ascon-Hash256 (NIST SP 800-232, `BouncyCastleAsconHash256`) behind `IHasher`.
+- Password hashing — in OWASP preference order:
+  - **Argon2id** (`Argon2idPasswordHasher`, the recommended hasher): RFC 9106 via Bouncy Castle, OWASP defaults (m = 19 MiB, t = 2, p = 1), standard PHC string format, verification bounded against parameter downgrade and memory-exhaustion DoS.
+  - **PBKDF2** (`Pbkdf2PasswordHasher`, for FIPS-140 contexts): 600 000 iterations of HMAC-SHA256, 32-byte random salt, standard PHC string format (`$pbkdf2-sha256$i=...$...$...`; legacy `iterations;salt;hash` records still verify), verification hardened the same way.
+
+### Post-quantum cryptography
+- **ML-KEM** (FIPS 203) key encapsulation — .NET and Bouncy Castle generators.
+- **ML-DSA** (FIPS 204) signatures — pure ML-DSA-87 by default.
+- **SLH-DSA** (FIPS 205) stateless hash-based signatures — `SlhDsaKeysGenerator` / `SlhDsaSigner`.
+- **X25519** (RFC 7748) key pair generation for the classical side of hybrid schemes.
+- **Ed25519** (RFC 8032 / FIPS 186-5 EdDSA) — `Ed25519KeysGenerator` / `Ed25519Signer` behind `ISigner`, pinned to the RFC 8032 test vectors. The classical signing counterpart of X25519 (NIST IR 8547: prefer ML-DSA for new long-lived systems).
+- **HSS/LMS** (NIST SP 800-208, RFC 8554) stateful hash-based signatures — `HssKeysGenerator` / `HssSigner` behind `IStatefulSigner`, which makes the state contract explicit: every signature returns an updated private key that MUST replace the stored one. Intended for firmware/code signing.
+- Hybrid (ephemeral-static ECDH + ML-KEM, combined per SP 800-56C Rev. 2) enveloped encryption service.
+- Generic hybrid encryptor/decryptor (`HybridEncryptor` / `HybridDecryptor`): recipient's EC **or** X25519 key + any KEM (ML-KEM by default), HKDF-SHA256 combiner, AES-256-GCM payload.
+- **Composite ML-KEM** (draft-ietf-lamps-pq-composite-kem) via .NET 11 `CompositeMLKem` (experimental, `SYSLIB5006`): one key pair, one ciphertext, ML-KEM-768 + ECDH P-256 by default.
+- **HPKE** (RFC 9180) via .NET 11 `Hpke` (experimental, `SYSLIB5009`): `MicrosoftHpke` behind `IHpke`, defaults to the post-quantum hybrid suite ML-KEM-768 + P-256 (platform support varies; check `Hpke.IsSupported`).
+- **CMS EnvelopedData with ML-KEM recipients** (RFC 9629 KEMRecipientInfo) — `MlKemEnvelopedCms` behind `ICmsEnvelope` (.NET 11, experimental; the KEM recipient path currently works on non-Windows platforms only).
+
+### Key derivation
+- **SP 800-108** HMAC counter KDF (`Sp800108HmacCounterKeyDerivationFunction`).
+- **HKDF** (RFC 5869) — `MicrosoftHkdfKeyDerivationFunction` / `BouncyCastleHkdfKeyDerivationFunction`, both pinned to the RFC test vectors and byte-compatible.
+
+### Randomization
+- `IRandom` abstraction with a recommended default (`DefaultRandom`, wrapping `RandomNumberGenerator`) and a Bouncy Castle SP 800-90A CTR-DRBG alternative.
+
+## Build & test
+
+```bash
+dotnet build Security.sln
+dotnet test Tests/Tests.csproj
+```
+
+Package versions are managed centrally in `Directory.Packages.props`.

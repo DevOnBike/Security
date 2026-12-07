@@ -133,7 +133,7 @@ namespace DevOnBike.Security.Tests.Pqc
 
         private static IEncapsulation Create()
         {
-            return new CrystalsKyberEncapsulation();
+            return new MlKemEncapsulation();
         }
 
         private static IAsymmetricKeyPairGenerator CreateMlKemKeysGenerator()

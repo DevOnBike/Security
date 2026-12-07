@@ -14,7 +14,7 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
             _key = key;
         }
 
-        public unsafe string Encrypt(string text)
+        public string Encrypt(string text)
         {
             if (string.IsNullOrEmpty(text))
             {
@@ -24,25 +24,18 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
             var email = new MailAddress(text);
             using var tweak = new Secret(Encoding.UTF8.GetBytes(email.Host));
 
-            var keyBytes = new byte[_key.Length];
-            var tweakBytes = new byte[tweak.Length];
+            using var keyBytes = SafeByteArray.Create(_key.Length);
+            using var tweakBytes = SafeByteArray.Create(tweak.Length);
 
-            fixed (byte* __key__ = keyBytes)
-            fixed (byte* __tweak__ = tweakBytes)
-            {
-                using var safeKeyBytes = new SafeByteArray(keyBytes);
-                using var safeTweakBytes = new SafeByteArray(tweakBytes);
+            _key.Fill(keyBytes);
+            tweak.Fill(tweakBytes);
 
-                _key.Fill(safeKeyBytes);
-                tweak.Fill(safeTweakBytes);
+            var encrypted = Encrypt(email.User, keyBytes, tweakBytes);
 
-                var encrypted = Encrypt(email.User, safeKeyBytes, safeTweakBytes);
-                
-                return $"{encrypted}@{email.Host}";
-            }
+            return $"{encrypted}@{email.Host}";
         }
 
-        public unsafe string Decrypt(string encrypted)
+        public string Decrypt(string encrypted)
         {
             if (string.IsNullOrEmpty(encrypted))
             {
@@ -50,25 +43,18 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
             }
 
             var email = new MailAddress(encrypted);
-            
+
             using var tweak = new Secret(Encoding.UTF8.GetBytes(email.Host));
 
-            var keyBytes = new byte[_key.Length];
-            var tweakBytes = new byte[tweak.Length];
+            using var keyBytes = SafeByteArray.Create(_key.Length);
+            using var tweakBytes = SafeByteArray.Create(tweak.Length);
 
-            fixed (byte* __key__ = keyBytes)
-            fixed (byte* __tweak__ = tweakBytes)
-            {
-                using var safeKeyBytes = new SafeByteArray(keyBytes);
-                using var safeTweakBytes = new SafeByteArray(tweakBytes);
+            _key.Fill(keyBytes);
+            tweak.Fill(tweakBytes);
 
-                _key.Fill(safeKeyBytes);
-                tweak.Fill(safeTweakBytes);
+            var decrypted = Decrypt(email.User, keyBytes, tweakBytes);
 
-                var decrypted = Decrypt(email.User, safeKeyBytes, safeTweakBytes);
-                
-                return $"{decrypted}@{email.Host}";
-            }
+            return $"{decrypted}@{email.Host}";
         }
     }
 }

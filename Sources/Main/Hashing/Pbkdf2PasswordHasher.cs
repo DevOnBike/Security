@@ -6,9 +6,14 @@ using Microsoft.Extensions.Options;
 namespace DevOnBike.Heimdall.Hashing
 {
     /// <summary>
-    /// Provides NIST-compliant password hashing and verification using PBKDF2.
+    /// Password hashing and verification using PBKDF2 (NIST SP 800-132),
+    /// with defaults aligned to the OWASP Password Storage Cheat Sheet
+    /// (600 000 iterations of PBKDF2-HMAC-SHA256, 32-byte random salt).
+    /// Note: OWASP's first choice for new systems is Argon2id — see
+    /// <see cref="Argon2idPasswordHasher"/>, which carries the "recommended" marker.
+    /// PBKDF2 remains the appropriate choice when FIPS-140 compliance matters.
     /// </summary>
-    public class Pbkdf2PasswordHasher : IRecommendedPasswordHasher
+    public class Pbkdf2PasswordHasher : IPasswordHasher
     {
         private readonly IOptions<PasswordHasherOptions> _options;
         private readonly IRandom _random;
@@ -35,11 +40,9 @@ namespace DevOnBike.Heimdall.Hashing
         {
             var options = _options.Value;
 
-            // 1. Generate a cryptographically secure random salt.
             var salt = new byte[options.SaltSize];
             _random.Fill(salt);
 
-            // 2. Hash the password using the salt and configured parameters.
             var hash = Rfc2898DeriveBytes.Pbkdf2(
                 password,
                 salt,
@@ -47,47 +50,126 @@ namespace DevOnBike.Heimdall.Hashing
                 _hashAlgorithm,
                 options.HashSize);
 
-            // 3. Combine the salt and hash into a single string for storage.
-            // Format: ITERATIONS;SALT;HASH (all parts are Base64 encoded)
-            return $"{options.Iterations}{options.Delimiter}{Convert.ToBase64String(salt)}{options.Delimiter}{Convert.ToBase64String(hash)}";
+            // Standard PHC string format: $pbkdf2-sha256$i=600000$<salt>$<hash>
+            // (Base64 without padding), interoperable with passlib and other stacks.
+            return $"${PhcAlgorithmId()}$i={options.Iterations}" +
+                   $"${ToBase64NoPadding(salt)}${ToBase64NoPadding(hash)}";
         }
 
         public bool Verify(string password, string storedHash)
         {
             try
             {
-                var options = _options.Value;
-                // 1. Split the stored hash string into its components.
-                var parts = storedHash.Split(options.Delimiter);
-                
-                if (parts.Length != 3)
+                if (string.IsNullOrEmpty(storedHash))
                 {
-                    // Invalid hash format.
                     return false;
                 }
 
-                // 2. Extract the parameters used for the original hash.
-                var iterations = int.Parse(parts[0]);
-                var salt = Convert.FromBase64String(parts[1]);
-                var hash = Convert.FromBase64String(parts[2]);
+                var parsed = storedHash[0] == '$'
+                    ? ParsePhc(storedHash)
+                    : ParseLegacy(storedHash); // pre-PHC records: ITERATIONS;SALT;HASH
 
-                // 3. Re-hash the password attempt using the *exact same* parameters.
+                if (parsed is not var (iterations, salt, hash))
+                {
+                    return false;
+                }
+
+                var options = _options.Value;
+
+                // Reject out-of-range work factors: too low enables downgrade attacks
+                // on tampered records, too high is a denial-of-service vector.
+                if (iterations < options.MinIterationsOnVerify || iterations > options.MaxIterationsOnVerify)
+                {
+                    return false;
+                }
+
+                // Sanity-check lengths so a corrupted record cannot request
+                // a degenerate (empty salt/hash) verification.
+                if (salt.Length < 8 || hash.Length < 16)
+                {
+                    return false;
+                }
+
+                // Re-hash the password attempt using the *exact same* parameters,
+                // then compare in constant time to prevent timing attacks.
                 var hashToVerify = Rfc2898DeriveBytes.Pbkdf2(
                     password,
                     salt,
                     iterations,
                     _hashAlgorithm,
-                    hash.Length); // Use the length of the stored hash.
+                    hash.Length);
 
-                // 4. Perform a constant-time comparison to prevent timing attacks.
                 return CryptographicOperations.FixedTimeEquals(hashToVerify, hash);
             }
             catch (Exception)
             {
-                // If any part of the process fails (e.g., invalid Base64 string),
-                // it's an invalid hash.
+                // Any parse failure (invalid Base64, malformed record) means an invalid hash.
                 return false;
             }
+        }
+
+        private (int Iterations, byte[] Salt, byte[] Hash)? ParsePhc(string storedHash)
+        {
+            // $pbkdf2-sha256$i=600000$<salt>$<hash>
+            var parts = storedHash.Split('$');
+
+            if (parts.Length != 5 || parts[0].Length != 0)
+            {
+                return null;
+            }
+
+            if (!string.Equals(parts[1], PhcAlgorithmId(), StringComparison.Ordinal))
+            {
+                return null; // record was produced with a different PRF
+            }
+
+            if (!parts[2].StartsWith("i=", StringComparison.Ordinal) ||
+                !int.TryParse(parts[2].AsSpan(2), out var iterations))
+            {
+                return null;
+            }
+
+            return (iterations, FromBase64NoPadding(parts[3]), FromBase64NoPadding(parts[4]));
+        }
+
+        private (int Iterations, byte[] Salt, byte[] Hash)? ParseLegacy(string storedHash)
+        {
+            var parts = storedHash.Split(_options.Value.Delimiter);
+
+            if (parts.Length != 3 || !int.TryParse(parts[0], out var iterations))
+            {
+                return null;
+            }
+
+            return (iterations, Convert.FromBase64String(parts[1]), Convert.FromBase64String(parts[2]));
+        }
+
+        private string PhcAlgorithmId()
+        {
+            // PHC convention: bare "pbkdf2" means HMAC-SHA1.
+            if (_hashAlgorithm == HashAlgorithmName.SHA256) return "pbkdf2-sha256";
+            if (_hashAlgorithm == HashAlgorithmName.SHA512) return "pbkdf2-sha512";
+            if (_hashAlgorithm == HashAlgorithmName.SHA384) return "pbkdf2-sha384";
+            if (_hashAlgorithm == HashAlgorithmName.SHA1) return "pbkdf2";
+
+            throw new NotSupportedException($"No PHC identifier for {_hashAlgorithm.Name}.");
+        }
+
+        private static string ToBase64NoPadding(byte[] data)
+        {
+            return Convert.ToBase64String(data).TrimEnd('=');
+        }
+
+        private static byte[] FromBase64NoPadding(string data)
+        {
+            var padded = (data.Length % 4) switch
+            {
+                2 => data + "==",
+                3 => data + "=",
+                _ => data,
+            };
+
+            return Convert.FromBase64String(padded);
         }
     }
 }

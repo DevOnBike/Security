@@ -4,7 +4,7 @@ using DevOnBike.Heimdall.Hashing.Abstractions;
 namespace DevOnBike.Heimdall.Hashing
 {
     /// <summary>
-    /// hashing implementation using the SHA3-256 algorithm.
+    /// hashing implementation using the SHA2-256 (FIPS 180-4) algorithm.
     /// </summary>
     public sealed class Sha256 : IRecommendedHasher
     {

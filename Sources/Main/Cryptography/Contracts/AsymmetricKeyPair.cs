@@ -1,4 +1,5 @@
-﻿using DevOnBike.Heimdall.Cryptography.Abstractions;
+﻿using System.Diagnostics.CodeAnalysis;
+using DevOnBike.Heimdall.Cryptography.Abstractions;
 using Org.BouncyCastle.Crypto.Parameters;
 
 namespace DevOnBike.Heimdall.Cryptography.Contracts
@@ -33,12 +34,53 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
             return new AsymmetricKeyPair(pub, priv);
         }
 
+        public static AsymmetricKeyPair Create(MLDsaPublicKeyParameters publicKey, MLDsaPrivateKeyParameters privateKey)
+        {
+            var pub = AsymmetricPublicKey.Create(publicKey);
+            var priv = AsymmetricPrivateKey.Create(privateKey);
+
+            return new AsymmetricKeyPair(pub, priv);
+        }
+
+        public static AsymmetricKeyPair Create(SlhDsaPublicKeyParameters publicKey, SlhDsaPrivateKeyParameters privateKey)
+        {
+            var pub = AsymmetricPublicKey.Create(publicKey);
+            var priv = AsymmetricPrivateKey.Create(privateKey);
+
+            return new AsymmetricKeyPair(pub, priv);
+        }
+
+        public static AsymmetricKeyPair Create(Ed25519PublicKeyParameters publicKey, Ed25519PrivateKeyParameters privateKey)
+        {
+            var pub = AsymmetricPublicKey.Create(publicKey);
+            var priv = AsymmetricPrivateKey.Create(privateKey);
+
+            return new AsymmetricKeyPair(pub, priv);
+        }
+
+        public static AsymmetricKeyPair Create(X25519PublicKeyParameters publicKey, X25519PrivateKeyParameters privateKey)
+        {
+            var pub = AsymmetricPublicKey.Create(publicKey);
+            var priv = AsymmetricPrivateKey.Create(privateKey);
+
+            return new AsymmetricKeyPair(pub, priv);
+        }
+
         public static AsymmetricKeyPair Create(ECPublicKeyParameters publicKey, ECPrivateKeyParameters privateKey)
         {
             var pub = AsymmetricPublicKey.Create(publicKey);
             var priv = AsymmetricPrivateKey.Create(privateKey);
 
             return new AsymmetricKeyPair(pub, priv);
+        }
+        
+        [Experimental("SYSLIB5006")]
+        public static AsymmetricKeyPair Create(System.Security.Cryptography.MLKem mlKem)
+        {
+            var publicKey = AsymmetricPublicKey.Create(mlKem);
+            var privateKey = AsymmetricPrivateKey.Create(mlKem);
+
+            return new AsymmetricKeyPair(publicKey, privateKey);
         }
     }
 }

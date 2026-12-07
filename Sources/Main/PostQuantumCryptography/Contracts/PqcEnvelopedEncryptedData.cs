@@ -3,10 +3,19 @@
     public sealed class PqcEnvelopedEncryptedData
     {
         /// <summary>
-        /// The encapsulation blob from the Post-Quantum Cryptography (PQC) algorithm (e.g., Kyber).
+        /// The encapsulation blob from the Post-Quantum Cryptography (PQC) algorithm.
         /// This is used to regenerate the Key Encryption Key (KEK) during decryption.
         /// </summary>
         public byte[] Encapsulation { get; init; }
+
+        /// <summary>
+        /// The classical (ECDH) encapsulation: the ephemeral public key
+        /// (DER-encoded SubjectPublicKeyInfo) generated for this message.
+        /// Together with the recipient's static private key it recreates the
+        /// classical half of the hybrid secret (ephemeral-static ECDH,
+        /// NIST SP 800-56A).
+        /// </summary>
+        public byte[] ClassicalEncapsulation { get; init; }
 
         /// <summary>
         /// The Data Encryption Key (DEK), which was used to encrypt the actual data, wrapped by the KEK.

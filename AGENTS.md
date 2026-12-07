@@ -1,0 +1,47 @@
+# Heimdall (DevOnBike.Security) — agent guide
+
+Security building-blocks library for .NET (NuGet: `DevOnBike.Heimdall`). C#, multi-targets **net10.0;net11.0**.
+
+## Commands
+
+```bash
+dotnet build Security.sln                 # build everything (both TFMs)
+dotnet test Tests/Tests.csproj            # run all tests (xUnit, runs once per TFM)
+dotnet test Tests/Tests.csproj -f net10.0 # single TFM when iterating
+cd Sources/Benchmark && ./run.cmd         # BenchmarkDotNet (Release, net10.0)
+```
+
+## Layout
+
+- `Sources/Main/` — the library (`DevOnBike.Heimdall` namespace root)
+  - `Cryptography/` — ChaCha20-Poly1305 and XChaCha20-Poly1305 (each with a pure-.NET `Microsoft*` and a `BouncyCastle*` implementation, interchangeable through `Abstractions/IChaCha20Poly1305` / `IXChaCha20Poly1305`), AES-256-GCM pair (`IAesGcm`), AES-256-GCM-SIV (`IAesGcmSiv`, RFC 8452), Ascon-AEAD128 (`IAsconAead128`, SP 800-232), streaming AEAD pair (`IStreamingAead`, STREAM-style chunked AES-GCM over `Stream`s — wire format documented on `AbstractStreamingAesGcm`), AES-KW pair (`IKeyWrapper`), HKDF pair + SP 800-108 KDF (`IKeyDerivationFunction`), HPKE (`IHpke`, net11), `HChaCha20` (internal), `Abstractions/` + `Contracts/`
+  - `FormatPreservingEncryption/` — FF1 (NIST SP 800-38G) via Bouncy Castle: `CreditCardFpe`, `EmailFpe`
+  - `Hashing/` — SHA2-256 / SHA3-256 hashers, `Argon2idPasswordHasher` (recommended) + `Pbkdf2PasswordHasher`
+  - `PostQuantumCryptography/` — ML-KEM (FIPS 203, `MlKemEncapsulation`; `CrystalsKyberEncapsulation` is the obsolete alias), ML-DSA (FIPS 204), SLH-DSA (FIPS 205), X25519, Ed25519 (RFC 8032), HSS/LMS (SP 800-208, stateful — `IStatefulSigner`), hybrid ECDH+ML-KEM enveloped encryption, generic `HybridEncryptor`/`HybridDecryptor` (EC or X25519 + KEM), Composite ML-KEM and HPKE wrappers (`#if NET11_0_OR_GREATER`, experimental SYSLIB5006/SYSLIB5009)
+  - `Randomization/` — `IRandom`; `DefaultRandom` (recommended), `BouncyCastleRandom` (SP 800-90A CTR-DRBG)
+- `Tests/` — xUnit; namespace `DevOnBike.Security.Tests`
+- `Sources/Benchmark/` — BenchmarkDotNet console app
+
+## Conventions and invariants
+
+- **Abstraction-first:** every new primitive ships behind an interface in `Abstractions/` (e.g. `IAesGcm`, `IKeyWrapper`, `IHpke`, `IEncapsulation`, `ISigner`, `IKeyDerivationFunction`), designed so it can be implemented both with pure .NET (`Microsoft*`) and Bouncy Castle (`BouncyCastle*`). Ship both implementations where both stacks support the algorithm, keep them byte-compatible, and pin that with an `Implementations_Compare_ShouldWork` test. Where only one stack supports it today (e.g. HPKE is .NET 11-only, Argon2id is BC-only), the interface still goes in first.
+
+- **Package versions live only in `Directory.Packages.props`** (Central Package Management). Never put `Version=` on a `PackageReference`.
+- **Wire format for AEAD payloads is `nonce + tag + ciphertext`** (see `AbstractChaCha20Poly1305` / `AbstractXChaCha20Poly1305`). Both implementations of an algorithm must stay byte-compatible — `*_Compare_ShouldWork` tests enforce it.
+- **Never change crypto primitives without known-answer tests.** `HChaCha20` is pinned to the IETF test vector (draft-irtf-cfrg-xchacha §2.2.1) in `Tests/Cryptography/HChaCha20Tests.cs`; HChaCha20 deliberately has **no final state addition** (unlike the ChaCha20 block function) — this was once a real bug, do not "fix" it back.
+- **Password hashing defaults are OWASP-aligned** (600 000 PBKDF2-HMAC-SHA256 iterations, 32-byte salt). `Verify` must keep rejecting iteration counts outside `[MinIterationsOnVerify, MaxIterationsOnVerify]` (downgrade/DoS protection) and keep using `CryptographicOperations.FixedTimeEquals`.
+- **ChaCha20-Poly1305 (96-bit nonce) is limited to ~2³² messages per key** with random nonces; XChaCha20-Poly1305 is the high-volume option. Keep this documented on the classes.
+- Secrets in memory: wrap key material in `SafeByteArray` / `SafeByteSpan` (zeroed on dispose); keys come in as `ISecret` (ASP.NET Core Data Protection) and are filled into temporary buffers, never stored. For a new key buffer use `SafeByteArray.Create(length)` — it allocates on the Pinned Object Heap, so the wipe on dispose is reliable without `fixed`.
+- `ISigner.VerifySignature` takes `(data, signature, publicKey)` — verification must hash the message and must use the public key. Keys travel as DER (PKCS#8 PrivateKeyInfo / SubjectPublicKeyInfo) in `Content`.
+- `PqcEnvelopedCryptoService` uses ephemeral-static ECDH (fresh EC key pair per message, stored in `ClassicalEncapsulation`) + ML-KEM, combined per SP 800-56C Rev. 2. Do not replace the ephemeral key with a static self-agreement.
+- `InternalsVisibleTo` is `DevOnBike.Security.Tests` (the test assembly name) — tests may use internals like `HChaCha20`.
+- `Sha3256` (pure .NET SHA3) throws on older Windows; use `Sha3256Facade` to pick a working implementation per platform.
+- **FF1 domain floor:** `AbstractFormatPreservingEncryption` rejects inputs with radix^length < 1 000 000 (SP 800-38G; 6 digits minimum at radix 10). FF1 is pinned to the NIST FF1-AES128 known-answer samples in `Tests/FormatPreservingEncryption/FpeTests.cs`.
+- The library compiles **without `unsafe`** — pinning comes from `SafeByteArray.Create` (Pinned Object Heap), not `fixed`. Don't reintroduce `AllowUnsafeBlocks`.
+- **HSS/LMS is stateful** (`IStatefulSigner`): `CreateSignature` consumes a one-time key and returns `UpdatedPrivateKey`, which the caller must persist atomically before releasing the signature. Never adapt it to the stateless `ISigner` interface — that would guarantee one-time-key reuse. Keys use the RFC 8554 binary encodings, not PKCS#8/SPKI.
+- KATs pinned in tests: HChaCha20 (IETF draft), FF1 (NIST samples), HKDF (RFC 5869), AES-KW (RFC 5649), AES-GCM-SIV (RFC 8452), Ed25519 (RFC 8032).
+
+## Git
+
+- Main branch: `master`. Long-running feature branches: `hashers` (refactor into `Abstractions/` folders), `net10` (source of the current structure).
+- CI: `.github/workflows/build.yml` (Linux/Windows/macOS, coverage → Codecov), `publish-nuget.yml` (manual dispatch).

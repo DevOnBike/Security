@@ -1,0 +1,160 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using DevOnBike.Heimdall.Cryptography.Abstractions;
+using Microsoft.AspNetCore.DataProtection;
+
+namespace DevOnBike.Heimdall.Cryptography
+{
+    /// <summary>
+    /// Shared framing for streaming AES-256-GCM (a STREAM-style construction, as used
+    /// by Tink streaming AEAD and age):
+    /// <code>
+    /// payload = salt(16) || noncePrefix(7) || chunk_0 || chunk_1 || ...
+    /// chunk_i = AES-256-GCM(subkey, nonce_i, plaintextChunk_i)   // ciphertext || tag
+    /// nonce_i = noncePrefix(7) || counter_be32(4) || lastChunkFlag(1)
+    /// subkey  = HKDF-SHA256(ikm = key, salt = salt, info = "DevOnBike.Heimdall.StreamingAesGcm.v1")
+    /// </code>
+    /// The counter in the nonce pins every chunk to its position and the final-chunk
+    /// flag authenticates the end of the stream, so chunks cannot be reordered,
+    /// removed, duplicated, or the stream truncated, without failing authentication.
+    /// Memory use is constant (one chunk buffer), independent of stream length.
+    /// </summary>
+    public abstract class AbstractStreamingAesGcm : IStreamingAead
+    {
+        public const int ChunkSizeInBytes = 64 * 1024;
+        public const int SaltSizeInBytes = 16;
+        public const int NoncePrefixSizeInBytes = 7;
+        public const int NonceSizeInBytes = 12;
+        public const int TagSizeInBytes = 16;
+        public const int KeySizeInBytes = 32;
+
+        private static readonly byte[] KdfInfo = "DevOnBike.Heimdall.StreamingAesGcm.v1"u8.ToArray();
+
+        private readonly IKeyDerivationFunction _kdf;
+
+        protected AbstractStreamingAesGcm(IKeyDerivationFunction kdf)
+        {
+            _kdf = kdf;
+        }
+
+        /// <inheritdoc />
+        public void Encrypt(ISecret key, Stream input, Stream output)
+        {
+            Span<byte> header = stackalloc byte[SaltSizeInBytes + NoncePrefixSizeInBytes];
+
+            RandomNumberGenerator.Fill(header);
+
+            output.Write(header);
+
+            using var subKey = DeriveSubKey(key, header[..SaltSizeInBytes]);
+
+            var noncePrefix = header.Slice(SaltSizeInBytes, NoncePrefixSizeInBytes);
+            var plain = new byte[ChunkSizeInBytes + 1]; // +1 lookahead byte to detect the last chunk
+            var sealedChunk = new byte[ChunkSizeInBytes + TagSizeInBytes];
+            Span<byte> nonce = stackalloc byte[NonceSizeInBytes];
+
+            noncePrefix.CopyTo(nonce);
+
+            var buffered = input.ReadAtLeast(plain, plain.Length, throwOnEndOfStream: false);
+            var counter = 0u;
+
+            while (true)
+            {
+                var last = buffered <= ChunkSizeInBytes;
+                var length = last ? buffered : ChunkSizeInBytes;
+
+                FillNonce(nonce, counter, last);
+                SealChunk(subKey, nonce, plain.AsSpan(0, length), sealedChunk.AsSpan(0, length + TagSizeInBytes));
+
+                output.Write(sealedChunk, 0, length + TagSizeInBytes);
+
+                if (last)
+                {
+                    return;
+                }
+
+                checked { counter++; }
+
+                plain[0] = plain[ChunkSizeInBytes]; // carry the lookahead byte over
+                buffered = 1 + input.ReadAtLeast(plain.AsSpan(1), ChunkSizeInBytes, throwOnEndOfStream: false);
+            }
+        }
+
+        /// <inheritdoc />
+        public void Decrypt(ISecret key, Stream input, Stream output)
+        {
+            Span<byte> header = stackalloc byte[SaltSizeInBytes + NoncePrefixSizeInBytes];
+
+            input.ReadExactly(header);
+
+            using var subKey = DeriveSubKey(key, header[..SaltSizeInBytes]);
+
+            var noncePrefix = header.Slice(SaltSizeInBytes, NoncePrefixSizeInBytes);
+            var sealedChunk = new byte[ChunkSizeInBytes + TagSizeInBytes + 1]; // +1 lookahead byte
+            var plain = new byte[ChunkSizeInBytes];
+            Span<byte> nonce = stackalloc byte[NonceSizeInBytes];
+
+            noncePrefix.CopyTo(nonce);
+
+            var buffered = input.ReadAtLeast(sealedChunk, sealedChunk.Length, throwOnEndOfStream: false);
+            var counter = 0u;
+
+            while (true)
+            {
+                var last = buffered <= ChunkSizeInBytes + TagSizeInBytes;
+                var length = last ? buffered : ChunkSizeInBytes + TagSizeInBytes;
+
+                if (length < TagSizeInBytes)
+                {
+                    throw new CryptographicException("Truncated stream: incomplete final chunk.");
+                }
+
+                FillNonce(nonce, counter, last);
+                OpenChunk(subKey, nonce, sealedChunk.AsSpan(0, length), plain.AsSpan(0, length - TagSizeInBytes));
+
+                output.Write(plain, 0, length - TagSizeInBytes);
+
+                if (last)
+                {
+                    return;
+                }
+
+                checked { counter++; }
+
+                sealedChunk[0] = sealedChunk[ChunkSizeInBytes + TagSizeInBytes]; // carry the lookahead byte over
+                buffered = 1 + input.ReadAtLeast(sealedChunk.AsSpan(1), ChunkSizeInBytes + TagSizeInBytes, throwOnEndOfStream: false);
+            }
+        }
+
+        /// <summary>
+        /// AEAD-seals one chunk: writes ciphertext || tag into <paramref name="output"/>
+        /// (sized plaintext length + 16).
+        /// </summary>
+        protected abstract void SealChunk(ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> plaintext, Span<byte> output);
+
+        /// <summary>
+        /// Opens one ciphertext || tag chunk into <paramref name="plaintext"/>
+        /// (sized input length - 16). Must throw <see cref="CryptographicException"/>
+        /// when authentication fails.
+        /// </summary>
+        protected abstract void OpenChunk(ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> sealedChunk, Span<byte> plaintext);
+
+        private SafeByteArray DeriveSubKey(ISecret key, ReadOnlySpan<byte> salt)
+        {
+            using var ikm = SafeByteArray.Create(key.Length);
+
+            key.Fill(ikm);
+
+            var derived = _kdf.DeriveKey(ikm, KeySizeInBytes, salt, KdfInfo);
+
+            return new SafeByteArray(derived); // zeroed on dispose by the caller's using
+        }
+
+        private static void FillNonce(Span<byte> nonce, uint counter, bool lastChunk)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(nonce.Slice(NoncePrefixSizeInBytes, sizeof(uint)), counter);
+
+            nonce[NonceSizeInBytes - 1] = lastChunk ? (byte)1 : (byte)0;
+        }
+    }
+}

@@ -1,4 +1,5 @@
-﻿using DevOnBike.Heimdall.Cryptography;
+﻿using System.Diagnostics.CodeAnalysis;
+using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
 using Org.BouncyCastle.Crypto.Agreement;
 using Org.BouncyCastle.Security;
@@ -14,17 +15,18 @@ namespace DevOnBike.Security.Tests.Pqc
     public class PqcEnvelopeEncryptionTests
     {
         [Fact]
+        [Experimental("SYSLIB5006")]
         public void ShouldEncryptAndDecryptOwnData_UsingPqcEnvelopeEncryptionFinal()
         {
             // ARRANGE: One-time setup and data definition
             var originalPlaintext = "My data must be safe from quantum computers, haha";
             var toEncrypt = Encoding.UTF8.GetBytes(originalPlaintext);
-            var aad = Encoding.UTF8.GetBytes("some_id");
+            var aad = "some_id"u8.ToArray();
 
             var classicKeyPair = GenerateEcKeyPair();
             var pqcKeyPair = GenerateKyberKeyPair();
             var kdf = CreateKdf();
-            var encapsulation = new CrystalsKyberEncapsulation();
+            var encapsulation = new MlKemEncapsulation();
             var random = new DefaultRandom();
             var service = new PqcEnvelopedCryptoService(classicKeyPair, pqcKeyPair, kdf, encapsulation, random);
 
@@ -38,8 +40,9 @@ namespace DevOnBike.Security.Tests.Pqc
             // ASSERT
             Assert.Equal(toEncrypt, decrypted);
         }
-
+        
         [Fact]
+        [Experimental("SYSLIB5006")]
         public void ShouldEncryptAndDecryptOwnData_UsingPqcEnvelopeEncryption()
         {
             // ARRANGE: One-time setup and data definition
@@ -99,6 +102,22 @@ namespace DevOnBike.Security.Tests.Pqc
             Assert.Equal(originalPlaintext, decryptedPlaintext);
         }
 
+        [Fact]
+        [Experimental("SYSLIB5006")]
+        public void GenerateKeyPairByMicrosoft_ShouldWorkOrThrowException()
+        {
+            // Platform support is runtime-dependent (Windows CNG, Linux OpenSSL 3.5+),
+            // so branch on the API's own capability flag, not the OS.
+            if (System.Security.Cryptography.MLKem.IsSupported)
+            {
+                Assert.NotNull(new MicrosoftMlKemKeysGenerator().GenerateKeyPair());
+            }
+            else
+            {
+                Assert.Throws<PlatformNotSupportedException>(() => new MicrosoftMlKemKeysGenerator().GenerateKeyPair());
+            }
+        }
+        
         // --- Cryptographic Helper Methods ---
 
         // NIST FIPS 186 specifies approved Elliptic Curves. P-256 is a standard choice.
@@ -109,6 +128,7 @@ namespace DevOnBike.Security.Tests.Pqc
         }
 
         // NIST FIPS 203 standardizes CRYSTALS-Kyber as ML-KEM.
+        [Experimental("SYSLIB5006")]
         private IAsymmetricKeyPair GenerateKyberKeyPair()
         {
             var generator = new MlKemKeysGenerator();
@@ -220,7 +240,7 @@ namespace DevOnBike.Security.Tests.Pqc
 
         private static IEncapsulation CreateEncapsulation()
         {
-            return new CrystalsKyberEncapsulation();
+            return new MlKemEncapsulation();
         }
 
         private static IKeyDerivationFunction CreateKdf()
