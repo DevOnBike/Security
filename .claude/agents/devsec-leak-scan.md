@@ -230,15 +230,6 @@ This is not caution for its own sake — an invented detail is indistinguishable
 output, so it costs nothing to produce and everything to discover. Three failures on 2026-08-09/10, each
 from the same root:
 
-- A design plan was built on "the only caller is `RunPeer`", read rather than resolved.
-  `find_references` returns **two** production call sites; the second is the path every customer-added
-  channel takes, and the proposed change would have left it untouched.
-- A script wrote a note into the JSON key `_comment`. The file's comment key is `"// what this is"`. The
-  write silently did nothing, and only a read-back assertion caught it.
-- A helper returned an empty pod name after a `kubectl` query failed on stderr while stdout came back
-  empty. Nothing checked the return value, and the script looped for six minutes and then reported a
-  cluster failure that had not happened.
-
 **Two operational rules follow, and both are cheap:**
 
 1. **Assert the thing you just fetched is non-empty before you build on it.** An empty result and a

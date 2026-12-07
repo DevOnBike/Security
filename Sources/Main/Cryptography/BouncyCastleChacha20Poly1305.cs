@@ -28,68 +28,55 @@ namespace DevOnBike.Heimdall.Cryptography
         }
 
         /// <inheritdoc/>
-        public unsafe byte[] Encrypt(ISecret key, byte[] toEncrypt)
+        public byte[] Encrypt(ISecret key, byte[] toEncrypt)
         {
             var chacha = CreateCipher();
             var output = new byte[GetEncryptionTotalLength(toEncrypt)];
             var nonce = CreateNonceBuffer();
-            var keyBuffer = CreateKeyBuffer();
 
-            fixed (byte* __unused__1 = nonce)
-            fixed (byte* __unused__2 = keyBuffer)
-            {
-                using var safeKey = new SafeByteArray(keyBuffer);
-                using var safeNonce = new SafeByteArray(nonce);
-                
-                key.Fill(keyBuffer);
+            // key material lives only in a pinned, zeroed-on-dispose buffer
+            using var safeKey = SafeByteArray.Create(KeySizeInBytes);
 
-                _random.Fill(nonce);
+            key.Fill(safeKey);
 
-                Init(chacha, true, safeKey, safeNonce);
+            _random.Fill(nonce);
 
-                var result = chacha.DoFinal(toEncrypt); // encrypted + tag
-                var encrypted = new ReadOnlySpan<byte>(result, 0, result.Length - TagSizeInBytes);
-                var tag = new ReadOnlySpan<byte>(result, result.Length - TagSizeInBytes, TagSizeInBytes);
+            Init(chacha, true, safeKey, nonce);
 
-                FillNonce(output, safeNonce);
-                FillTag(output, tag);
-                FillData(output, encrypted);
-            }
+            var result = chacha.DoFinal(toEncrypt); // encrypted + tag
+            var encrypted = new ReadOnlySpan<byte>(result, 0, result.Length - TagSizeInBytes);
+            var tag = new ReadOnlySpan<byte>(result, result.Length - TagSizeInBytes, TagSizeInBytes);
+
+            FillNonce(output, nonce);
+            FillTag(output, tag);
+            FillData(output, encrypted);
 
             return output; // nonce + tag + encrypted
         }
 
         /// <inheritdoc/>
-        public unsafe byte[] Decrypt(ISecret key, byte[] toDecrypt)
+        public byte[] Decrypt(ISecret key, byte[] toDecrypt)
         {
             var chacha = CreateCipher();
             var nonce = CreateNonceBuffer();
             var tag = CreateTagBuffer();
-            var keyBuffer = CreateKeyBuffer();
 
-            fixed (byte* __unused__0 = nonce)
-            fixed (byte* __unused__1 = tag)
-            fixed (byte* __unused__2 = keyBuffer)
-            {
-                using var safeTag = new SafeByteArray(tag);
-                using var safeNonce = new SafeByteArray(nonce);
-                using var safeKey = new SafeByteArray(keyBuffer);
+            using var safeKey = SafeByteArray.Create(KeySizeInBytes);
 
-                key.Fill(keyBuffer);
+            key.Fill(safeKey);
 
-                ExtractNonce(toDecrypt, safeNonce);
-                ExtractTag(toDecrypt, safeTag);
+            ExtractNonce(toDecrypt, nonce);
+            ExtractTag(toDecrypt, tag);
 
-                var encryptedLength = toDecrypt.Length - NonceSizeInBytes - TagSizeInBytes;
-                var toProcess = new byte[toDecrypt.Length - NonceSizeInBytes]; // encrypted + tag
+            var encryptedLength = toDecrypt.Length - NonceSizeInBytes - TagSizeInBytes;
+            var toProcess = new byte[toDecrypt.Length - NonceSizeInBytes]; // encrypted + tag
 
-                Buffer.BlockCopy(toDecrypt, toDecrypt.Length - encryptedLength, toProcess, 0, encryptedLength); // encrypted
-                Buffer.BlockCopy(tag, 0, toProcess, encryptedLength, TagSizeInBytes); // tag
+            Buffer.BlockCopy(toDecrypt, toDecrypt.Length - encryptedLength, toProcess, 0, encryptedLength); // encrypted
+            Buffer.BlockCopy(tag, 0, toProcess, encryptedLength, TagSizeInBytes); // tag
 
-                Init(chacha, false, safeKey, safeNonce);
+            Init(chacha, false, safeKey, nonce);
 
-                return chacha.DoFinal(toProcess);
-            }
+            return chacha.DoFinal(toProcess);
         }
 
         private static void Init(IBufferedCipher cipher, bool forEncryption, ReadOnlySpan<byte> key, byte[] nonce)

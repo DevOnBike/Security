@@ -31,6 +31,9 @@ All-around security building blocks, ready to be used in your project. Targets *
 - **SLH-DSA** (FIPS 205) stateless hash-based signatures — `SlhDsaKeysGenerator` / `SlhDsaSigner`.
 - **X25519** (RFC 7748) key pair generation for the classical side of hybrid schemes.
 - Hybrid (ephemeral-static ECDH + ML-KEM, combined per SP 800-56C Rev. 2) enveloped encryption service.
+- Generic hybrid encryptor/decryptor (`HybridEncryptor` / `HybridDecryptor`): recipient's EC **or** X25519 key + any KEM (ML-KEM by default), HKDF-SHA256 combiner, AES-256-GCM payload.
+- **Composite ML-KEM** (draft-ietf-lamps-pq-composite-kem) via .NET 11 `CompositeMLKem` (experimental, `SYSLIB5006`): one key pair, one ciphertext, ML-KEM-768 + ECDH P-256 by default.
+- **HPKE** (RFC 9180) via .NET 11 `Hpke` (experimental, `SYSLIB5009`): `MicrosoftHpke` wrapper, defaults to the post-quantum hybrid suite ML-KEM-768 + P-256 (platform support varies; check `Hpke.IsSupported`).
 
 ### Key derivation
 - **SP 800-108** HMAC counter KDF (`Sp800108HmacCounterKeyDerivationFunction`).

@@ -49,6 +49,27 @@ namespace DevOnBike.Security.Tests.Pqc
             Assert.False(signer.VerifySignature(Encoding.UTF8.GetBytes("tampered"), signature, keyPair));
         }
 
+        [Fact]
+        [System.Diagnostics.CodeAnalysis.Experimental("SYSLIB5006")]
+        public void MicrosoftSigner_SignThenVerify_Should_Succeed_WhenPlatformSupportsIt()
+        {
+            if (!System.Security.Cryptography.SlhDsa.IsSupported)
+            {
+                return; // platform without SLH-DSA support: nothing to test
+            }
+
+            using var key = System.Security.Cryptography.SlhDsa.GenerateKey(
+                System.Security.Cryptography.SlhDsaAlgorithm.SlhDsaSha2_128f);
+
+            var signer = new MicrosoftSlhDsaSigner();
+            var data = Encoding.UTF8.GetBytes("message for the platform-native SLH-DSA");
+
+            var signature = signer.CreateSignature(data, key.ExportPkcs8PrivateKey());
+
+            Assert.True(signer.VerifySignature(data, signature, key.ExportSubjectPublicKeyInfo()));
+            Assert.False(signer.VerifySignature(Encoding.UTF8.GetBytes("other"), signature, key.ExportSubjectPublicKeyInfo()));
+        }
+
         private static SlhDsaKeysGenerator CreateGenerator()
         {
             return new SlhDsaKeysGenerator(RecommendedSecureRandom.Instance, TestParameters);

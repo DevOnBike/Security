@@ -26,7 +26,7 @@ namespace DevOnBike.Security.Tests.Pqc
             var classicKeyPair = GenerateEcKeyPair();
             var pqcKeyPair = GenerateKyberKeyPair();
             var kdf = CreateKdf();
-            var encapsulation = new CrystalsKyberEncapsulation();
+            var encapsulation = new MlKemEncapsulation();
             var random = new DefaultRandom();
             var service = new PqcEnvelopedCryptoService(classicKeyPair, pqcKeyPair, kdf, encapsulation, random);
 
@@ -238,7 +238,7 @@ namespace DevOnBike.Security.Tests.Pqc
 
         private static IEncapsulation CreateEncapsulation()
         {
-            return new CrystalsKyberEncapsulation();
+            return new MlKemEncapsulation();
         }
 
         private static IKeyDerivationFunction CreateKdf()

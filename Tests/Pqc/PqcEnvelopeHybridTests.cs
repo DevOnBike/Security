@@ -80,7 +80,7 @@ namespace DevOnBike.Security.Tests.Pqc
             var classic = new EcdhKeysGenerator().GenerateKeyPair();
             var pqc = new MlKemKeysGenerator().GenerateKeyPair();
             var kdf = new Sp800108HmacCounterKeyDerivationFunction();
-            var encapsulation = new CrystalsKyberEncapsulation();
+            var encapsulation = new MlKemEncapsulation();
 
             return new PqcEnvelopedCryptoService(classic, pqc, kdf, encapsulation, new DefaultRandom());
         }

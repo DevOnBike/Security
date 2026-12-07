@@ -17,12 +17,14 @@ cd Sources/Benchmark && ./run.cmd         # BenchmarkDotNet (Release, net10.0)
   - `Cryptography/` — ChaCha20-Poly1305 and XChaCha20-Poly1305 (each with a pure-.NET `Microsoft*` and a `BouncyCastle*` implementation, interchangeable through `Abstractions/IChaCha20Poly1305` / `IXChaCha20Poly1305`), `HChaCha20` (internal), SP 800-108 KDF, `Abstractions/` + `Contracts/`
   - `FormatPreservingEncryption/` — FF1 (NIST SP 800-38G) via Bouncy Castle: `CreditCardFpe`, `EmailFpe`
   - `Hashing/` — SHA2-256 / SHA3-256 hashers, `Argon2idPasswordHasher` (recommended) + `Pbkdf2PasswordHasher`
-  - `PostQuantumCryptography/` — ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205), X25519, hybrid ECDH+ML-KEM enveloped encryption
+  - `PostQuantumCryptography/` — ML-KEM (FIPS 203, `MlKemEncapsulation`; `CrystalsKyberEncapsulation` is the obsolete alias), ML-DSA (FIPS 204), SLH-DSA (FIPS 205), X25519, hybrid ECDH+ML-KEM enveloped encryption, generic `HybridEncryptor`/`HybridDecryptor` (EC or X25519 + KEM), Composite ML-KEM and HPKE wrappers (`#if NET11_0_OR_GREATER`, experimental SYSLIB5006/SYSLIB5009)
   - `Randomization/` — `IRandom`; `DefaultRandom` (recommended), `BouncyCastleRandom` (SP 800-90A CTR-DRBG)
 - `Tests/` — xUnit; namespace `DevOnBike.Security.Tests`
 - `Sources/Benchmark/` — BenchmarkDotNet console app
 
 ## Conventions and invariants
+
+- **Abstraction-first:** every new primitive ships behind an interface in `Abstractions/` (e.g. `IAesGcm`, `IKeyWrapper`, `IHpke`, `IEncapsulation`, `ISigner`, `IKeyDerivationFunction`), designed so it can be implemented both with pure .NET (`Microsoft*`) and Bouncy Castle (`BouncyCastle*`). Ship both implementations where both stacks support the algorithm, keep them byte-compatible, and pin that with an `Implementations_Compare_ShouldWork` test. Where only one stack supports it today (e.g. HPKE is .NET 11-only, Argon2id is BC-only), the interface still goes in first.
 
 - **Package versions live only in `Directory.Packages.props`** (Central Package Management). Never put `Version=` on a `PackageReference`.
 - **Wire format for AEAD payloads is `nonce + tag + ciphertext`** (see `AbstractChaCha20Poly1305` / `AbstractXChaCha20Poly1305`). Both implementations of an algorithm must stay byte-compatible — `*_Compare_ShouldWork` tests enforce it.
@@ -34,6 +36,8 @@ cd Sources/Benchmark && ./run.cmd         # BenchmarkDotNet (Release, net10.0)
 - `PqcEnvelopedCryptoService` uses ephemeral-static ECDH (fresh EC key pair per message, stored in `ClassicalEncapsulation`) + ML-KEM, combined per SP 800-56C Rev. 2. Do not replace the ephemeral key with a static self-agreement.
 - `InternalsVisibleTo` is `DevOnBike.Security.Tests` (the test assembly name) — tests may use internals like `HChaCha20`.
 - `Sha3256` (pure .NET SHA3) throws on older Windows; use `Sha3256Facade` to pick a working implementation per platform.
+- **FF1 domain floor:** `AbstractFormatPreservingEncryption` rejects inputs with radix^length < 1 000 000 (SP 800-38G; 6 digits minimum at radix 10). FF1 is pinned to the NIST FF1-AES128 known-answer samples in `Tests/FormatPreservingEncryption/FpeTests.cs`.
+- The library compiles **without `unsafe`** — pinning comes from `SafeByteArray.Create` (Pinned Object Heap), not `fixed`. Don't reintroduce `AllowUnsafeBlocks`.
 
 ## Git
 

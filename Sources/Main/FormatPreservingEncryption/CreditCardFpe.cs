@@ -14,41 +14,26 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
             _tweak = tweak;
         }
 
-        public unsafe string Encrypt(string text)
+        public string Encrypt(string text)
         {
-            var keyBytes = new byte[_key.Length];
-            var tweakBytes = new byte[_tweak.Length];
+            using var keyBytes = SafeByteArray.Create(_key.Length);
+            using var tweakBytes = SafeByteArray.Create(_tweak.Length);
 
-            fixed (byte* __key__ = keyBytes)
-            fixed (byte* __tweak__ = tweakBytes)
-            {
-                using var safeKeyBytes = new SafeByteArray(keyBytes);
-                using var safeTweakBytes = new SafeByteArray(tweakBytes);
+            _key.Fill(keyBytes);
+            _tweak.Fill(tweakBytes);
 
-                _key.Fill(safeKeyBytes);
-                _tweak.Fill(safeTweakBytes);
-
-                return Encrypt(text, safeKeyBytes, safeTweakBytes);
-            }
+            return Encrypt(text, keyBytes, tweakBytes);
         }
 
-        public unsafe string Decrypt(string encrypted)
+        public string Decrypt(string encrypted)
         {
-            var keyBytes = new byte[_key.Length];
-            var tweakBytes = new byte[_tweak.Length];
+            using var keyBytes = SafeByteArray.Create(_key.Length);
+            using var tweakBytes = SafeByteArray.Create(_tweak.Length);
 
-            fixed (byte* __key__ = keyBytes)
-            fixed (byte* __tweak__ = tweakBytes)
-            {
-                using var safeKeyBytes = new SafeByteArray(keyBytes);
-                using var safeTweakBytes = new SafeByteArray(tweakBytes);
+            _key.Fill(keyBytes);
+            _tweak.Fill(tweakBytes);
 
-                _key.Fill(safeKeyBytes);
-                _tweak.Fill(safeTweakBytes);
-
-                return Decrypt(encrypted, safeKeyBytes, safeTweakBytes);
-            }
+            return Decrypt(encrypted, keyBytes, tweakBytes);
         }
-
     }
 }

@@ -7,7 +7,6 @@
     <NoWarn>$(NoWarn);1591</NoWarn>
     <RootNamespace>DevOnBike.Heimdall</RootNamespace>
     <AssemblyName>DevOnBike.Heimdall</AssemblyName>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SourceRevisionId>N/A</SourceRevisionId>
     <InformationalVersion>$(Version)+$(SourceRevisionId)</InformationalVersion>
     <PackageId>DevOnBike.Heimdall</PackageId>
