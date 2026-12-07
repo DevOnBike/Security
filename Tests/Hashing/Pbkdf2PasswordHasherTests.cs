@@ -143,6 +143,56 @@ namespace DevOnBike.Security.Tests.Hashing
         }
 
         [Fact]
+        public void Hash_Should_ProduceStandardPhcFormat()
+        {
+            var hasher = CreateHasher(1000);
+
+            var hashedPassword = hasher.Hash(TestPassword);
+
+            // $pbkdf2-sha256$i=1000$<salt>$<hash>, Base64 without padding
+            Assert.StartsWith("$pbkdf2-sha256$i=1000$", hashedPassword);
+            Assert.Equal(5, hashedPassword.Split('$').Length);
+            Assert.DoesNotContain("=", hashedPassword.Split('$')[3]);
+            Assert.DoesNotContain("=", hashedPassword.Split('$')[4]);
+        }
+
+        [Fact]
+        public void Verify_Should_Accept_LegacyPrePhcRecords()
+        {
+            // A record in the old ITERATIONS;SALT;HASH format, as produced by
+            // earlier versions of this hasher — must keep verifying.
+            var hasher = CreateHasher(1000);
+            var salt = RandomNumberGenerator.GetBytes(32);
+            var hash = Rfc2898DeriveBytes.Pbkdf2(TestPassword, salt, 1000, HashAlgorithmName.SHA256, 32);
+            var legacyRecord = $"1000;{Convert.ToBase64String(salt)};{Convert.ToBase64String(hash)}";
+
+            Assert.True(hasher.Verify(TestPassword, legacyRecord));
+            Assert.False(hasher.Verify("WrongPassword", legacyRecord));
+        }
+
+        [Fact]
+        public void Verify_Should_Reject_PhcRecordWithDifferentAlgorithmId()
+        {
+            var hasher = CreateHasher(1000);
+            var hashedPassword = hasher.Hash(TestPassword);
+
+            var foreignRecord = hashedPassword.Replace("$pbkdf2-sha256$", "$pbkdf2-sha512$");
+
+            Assert.False(hasher.Verify(TestPassword, foreignRecord));
+        }
+
+        [Fact]
+        public void Verify_Should_Reject_PhcRecordWithDowngradedIterations()
+        {
+            var hasher = CreateHasher(1000);
+            var hashedPassword = hasher.Hash(TestPassword);
+
+            var downgraded = hashedPassword.Replace("$i=1000$", "$i=1$");
+
+            Assert.False(hasher.Verify(TestPassword, downgraded));
+        }
+
+        [Fact]
         public void DefaultOptions_Should_MeetOwaspRecommendations()
         {
             Assert.True(PasswordHasherOptions.Default.Iterations >= 600_000,

@@ -16,14 +16,15 @@ All-around security building blocks, ready to be used in your project. Targets *
 - **FF1** (NIST SP 800-38G, via Bouncy Castle): credit card numbers (`CreditCardFpe`), e-mail local parts (`EmailFpe`).
 
 ### Symmetric encryption
-- **AES-256-GCM** (NIST SP 800-38D) — `MicrosoftAesGcm`, same nonce + tag + ciphertext layout as the ChaCha20 contracts.
+- **AES-256-GCM** (NIST SP 800-38D) — `MicrosoftAesGcm` / `BouncyCastleAesGcm` behind `IAesGcm`, same nonce + tag + ciphertext layout as the ChaCha20 contracts, byte-compatible with each other.
+- **Streaming AEAD** (`IStreamingAead`) — `MicrosoftStreamingAesGcm` / `BouncyCastleStreamingAesGcm`: authenticated encryption over `Stream`s of any length in 64 KiB chunks with constant memory (STREAM-style construction as in Tink/age: HKDF per-stream subkey, counter + final-chunk flag in the nonce), so truncation, reordering and chunk removal are detected. Both implementations share the wire format.
 - **AES Key Wrap with Padding** (RFC 5649, NIST SP 800-38F) — `BouncyCastleAesKeyWrap` (all targets) and `MicrosoftAesKeyWrap` (.NET 11 native), verified against the RFC test vectors and interoperable with each other.
 
 ### Hashing
 - Digest hashers: SHA2-256, SHA3-256 (pure .NET and Bouncy Castle, with a platform facade) behind `IHasher`.
 - Password hashing — in OWASP preference order:
   - **Argon2id** (`Argon2idPasswordHasher`, the recommended hasher): RFC 9106 via Bouncy Castle, OWASP defaults (m = 19 MiB, t = 2, p = 1), standard PHC string format, verification bounded against parameter downgrade and memory-exhaustion DoS.
-  - **PBKDF2** (`Pbkdf2PasswordHasher`, for FIPS-140 contexts): 600 000 iterations of HMAC-SHA256, 32-byte random salt, verification hardened the same way.
+  - **PBKDF2** (`Pbkdf2PasswordHasher`, for FIPS-140 contexts): 600 000 iterations of HMAC-SHA256, 32-byte random salt, standard PHC string format (`$pbkdf2-sha256$i=...$...$...`; legacy `iterations;salt;hash` records still verify), verification hardened the same way.
 
 ### Post-quantum cryptography
 - **ML-KEM** (FIPS 203) key encapsulation — .NET and Bouncy Castle generators.
@@ -33,11 +34,12 @@ All-around security building blocks, ready to be used in your project. Targets *
 - Hybrid (ephemeral-static ECDH + ML-KEM, combined per SP 800-56C Rev. 2) enveloped encryption service.
 - Generic hybrid encryptor/decryptor (`HybridEncryptor` / `HybridDecryptor`): recipient's EC **or** X25519 key + any KEM (ML-KEM by default), HKDF-SHA256 combiner, AES-256-GCM payload.
 - **Composite ML-KEM** (draft-ietf-lamps-pq-composite-kem) via .NET 11 `CompositeMLKem` (experimental, `SYSLIB5006`): one key pair, one ciphertext, ML-KEM-768 + ECDH P-256 by default.
-- **HPKE** (RFC 9180) via .NET 11 `Hpke` (experimental, `SYSLIB5009`): `MicrosoftHpke` wrapper, defaults to the post-quantum hybrid suite ML-KEM-768 + P-256 (platform support varies; check `Hpke.IsSupported`).
+- **HPKE** (RFC 9180) via .NET 11 `Hpke` (experimental, `SYSLIB5009`): `MicrosoftHpke` behind `IHpke`, defaults to the post-quantum hybrid suite ML-KEM-768 + P-256 (platform support varies; check `Hpke.IsSupported`).
+- **CMS EnvelopedData with ML-KEM recipients** (RFC 9629 KEMRecipientInfo) — `MlKemEnvelopedCms` behind `ICmsEnvelope` (.NET 11, experimental; the KEM recipient path currently works on non-Windows platforms only).
 
 ### Key derivation
 - **SP 800-108** HMAC counter KDF (`Sp800108HmacCounterKeyDerivationFunction`).
-- **HKDF** (RFC 5869) — `HkdfKeyDerivationFunction`, pinned to the RFC test vectors.
+- **HKDF** (RFC 5869) — `MicrosoftHkdfKeyDerivationFunction` / `BouncyCastleHkdfKeyDerivationFunction`, both pinned to the RFC test vectors and byte-compatible.
 
 ### Randomization
 - `IRandom` abstraction with a recommended default (`DefaultRandom`, wrapping `RandomNumberGenerator`) and a Bouncy Castle SP 800-90A CTR-DRBG alternative.

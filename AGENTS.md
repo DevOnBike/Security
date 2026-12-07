@@ -14,7 +14,7 @@ cd Sources/Benchmark && ./run.cmd         # BenchmarkDotNet (Release, net10.0)
 ## Layout
 
 - `Sources/Main/` — the library (`DevOnBike.Heimdall` namespace root)
-  - `Cryptography/` — ChaCha20-Poly1305 and XChaCha20-Poly1305 (each with a pure-.NET `Microsoft*` and a `BouncyCastle*` implementation, interchangeable through `Abstractions/IChaCha20Poly1305` / `IXChaCha20Poly1305`), `HChaCha20` (internal), SP 800-108 KDF, `Abstractions/` + `Contracts/`
+  - `Cryptography/` — ChaCha20-Poly1305 and XChaCha20-Poly1305 (each with a pure-.NET `Microsoft*` and a `BouncyCastle*` implementation, interchangeable through `Abstractions/IChaCha20Poly1305` / `IXChaCha20Poly1305`), AES-256-GCM pair (`IAesGcm`), streaming AEAD pair (`IStreamingAead`, STREAM-style chunked AES-GCM over `Stream`s — wire format documented on `AbstractStreamingAesGcm`), AES-KW pair (`IKeyWrapper`), HKDF pair + SP 800-108 KDF (`IKeyDerivationFunction`), HPKE (`IHpke`, net11), `HChaCha20` (internal), `Abstractions/` + `Contracts/`
   - `FormatPreservingEncryption/` — FF1 (NIST SP 800-38G) via Bouncy Castle: `CreditCardFpe`, `EmailFpe`
   - `Hashing/` — SHA2-256 / SHA3-256 hashers, `Argon2idPasswordHasher` (recommended) + `Pbkdf2PasswordHasher`
   - `PostQuantumCryptography/` — ML-KEM (FIPS 203, `MlKemEncapsulation`; `CrystalsKyberEncapsulation` is the obsolete alias), ML-DSA (FIPS 204), SLH-DSA (FIPS 205), X25519, hybrid ECDH+ML-KEM enveloped encryption, generic `HybridEncryptor`/`HybridDecryptor` (EC or X25519 + KEM), Composite ML-KEM and HPKE wrappers (`#if NET11_0_OR_GREATER`, experimental SYSLIB5006/SYSLIB5009)
