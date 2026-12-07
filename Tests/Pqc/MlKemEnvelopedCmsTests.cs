@@ -56,8 +56,11 @@ namespace DevOnBike.Security.Tests.Pqc
             var request = new CertificateRequest(
                 new X500DistinguishedName("CN=Heimdall ML-KEM Recipient"), publicKey, HashAlgorithmName.SHA256);
 
+            // the issuer key algorithm (RSA) differs from the request's (ML-KEM),
+            // so the explicit X509SignatureGenerator overload is required
             using var certificate = request.Create(
-                issuerCertificate,
+                issuerCertificate.SubjectName,
+                X509SignatureGenerator.CreateForRSA(issuerKey, RSASignaturePadding.Pkcs1),
                 DateTimeOffset.UtcNow.AddDays(-1),
                 DateTimeOffset.UtcNow.AddDays(1),
                 RandomNumberGenerator.GetBytes(16));

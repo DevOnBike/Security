@@ -106,7 +106,9 @@ namespace DevOnBike.Security.Tests.Pqc
         [Experimental("SYSLIB5006")]
         public void GenerateKeyPairByMicrosoft_ShouldWorkOrThrowException()
         {
-            if (OperatingSystem.IsWindows())
+            // Platform support is runtime-dependent (Windows CNG, Linux OpenSSL 3.5+),
+            // so branch on the API's own capability flag, not the OS.
+            if (System.Security.Cryptography.MLKem.IsSupported)
             {
                 Assert.NotNull(new MicrosoftMlKemKeysGenerator().GenerateKeyPair());
             }
