@@ -1,0 +1,40 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+
+namespace DevOnBike.Security.Tests.PdfSigning
+{
+    internal static class TestCertificates
+    {
+        public static X509Certificate2 Rsa { get; } = CreateRsa("CN=Heimdall PDF RSA");
+
+        public static X509Certificate2 Ecdsa { get; } = CreateEcdsa("CN=Heimdall PDF ECDSA");
+
+        public static X509Certificate2 CreateRsa(string subject)
+        {
+            using var key = RSA.Create(2048);
+            var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+
+            return Reload(request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30)));
+        }
+
+        public static X509Certificate2 CreateEcdsa(string subject)
+        {
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
+
+            return Reload(request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30)));
+        }
+
+        private static X509Certificate2 Reload(X509Certificate2 certificate)
+        {
+            // detach the certificate from the (disposed) key object that created it
+            using (certificate)
+            {
+                return X509CertificateLoader.LoadPkcs12(
+                    certificate.Export(X509ContentType.Pfx),
+                    password: null,
+                    X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet);
+            }
+        }
+    }
+}

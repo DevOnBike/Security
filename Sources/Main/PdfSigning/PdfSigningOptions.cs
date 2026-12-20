@@ -1,0 +1,86 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+
+namespace DevOnBike.Heimdall.PdfSigning
+{
+    /// <summary>
+    /// Settings for <see cref="Abstractions.IPdfSigner"/>.
+    /// </summary>
+    public sealed class PdfSigningOptions
+    {
+        /// <summary>Smallest accepted <see cref="SignatureSize"/>.</summary>
+        public const int MinSignatureSize = 4096;
+
+        /// <summary>Largest accepted <see cref="SignatureSize"/>.</summary>
+        public const int MaxSignatureSize = 1024 * 1024;
+
+        /// <summary>
+        /// Signing certificate. Must have an accessible RSA or ECDSA private key.
+        /// </summary>
+        public required X509Certificate2 Certificate { get; init; }
+
+        /// <summary>
+        /// Extra certificates (intermediates, optionally the root) embedded in the signature so
+        /// verifiers can build the chain offline. The chain is not built or fetched automatically.
+        /// </summary>
+        public X509Certificate2Collection AdditionalCertificates { get; init; } = new();
+
+        /// <summary>Digest algorithm: SHA-256 (default), SHA-384 or SHA-512.</summary>
+        public HashAlgorithmName HashAlgorithm { get; init; } = HashAlgorithmName.SHA256;
+
+        /// <summary>Signer name shown by viewers. Defaults to the certificate's simple name.</summary>
+        public string Name { get; init; }
+
+        /// <summary>Reason for signing (<c>/Reason</c>).</summary>
+        public string Reason { get; init; }
+
+        /// <summary>Place of signing (<c>/Location</c>).</summary>
+        public string Location { get; init; }
+
+        /// <summary>Contact information of the signer (<c>/ContactInfo</c>).</summary>
+        public string ContactInfo { get; init; }
+
+        /// <summary>Signing time stored in <c>/M</c>. Defaults to the current time.</summary>
+        public DateTimeOffset? SigningTime { get; init; }
+
+        /// <summary>Name of the signature form field.</summary>
+        public string FieldName { get; init; } = "Signature1";
+
+        /// <summary>
+        /// Bytes reserved for the DER-encoded signature. Raise it when embedding long certificate chains;
+        /// signing fails with <see cref="InvalidOperationException"/> if the signature does not fit.
+        /// </summary>
+        public int SignatureSize { get; init; } = 16384;
+
+        internal void Validate()
+        {
+            if (Certificate is null)
+            {
+                throw new ArgumentException("A signing certificate is required.", nameof(Certificate));
+            }
+
+            if (!Certificate.HasPrivateKey)
+            {
+                throw new ArgumentException("The signing certificate has no private key.", nameof(Certificate));
+            }
+
+            if (SignatureSize < MinSignatureSize || SignatureSize > MaxSignatureSize)
+            {
+                throw new ArgumentOutOfRangeException(nameof(SignatureSize), SignatureSize,
+                    $"SignatureSize must be between {MinSignatureSize} and {MaxSignatureSize}.");
+            }
+
+            if (HashAlgorithm != HashAlgorithmName.SHA256
+                && HashAlgorithm != HashAlgorithmName.SHA384
+                && HashAlgorithm != HashAlgorithmName.SHA512)
+            {
+                throw new ArgumentException("Only SHA-256, SHA-384 and SHA-512 are supported.", nameof(HashAlgorithm));
+            }
+
+            if (string.IsNullOrWhiteSpace(FieldName))
+            {
+                throw new ArgumentException("FieldName must not be empty.", nameof(FieldName));
+            }
+        }
+    }
+}

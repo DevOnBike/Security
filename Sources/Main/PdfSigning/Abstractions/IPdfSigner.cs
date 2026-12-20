@@ -1,0 +1,46 @@
+namespace DevOnBike.Heimdall.PdfSigning.Abstractions
+{
+    /// <summary>
+    /// Adds an invisible, PAdES-B-B style digital signature (<c>adbe.pkcs7.detached</c>) to a PDF
+    /// document as an incremental update: the original bytes are left untouched and the signature
+    /// is appended, so the result is the original file plus a signed tail.
+    /// <para>
+    /// Signing must be the <b>last</b> operation on a document. Any later rewrite (qpdf, merge,
+    /// linearize, re-encrypt) invalidates the signature.
+    /// </para>
+    /// <para>
+    /// Version 1 supports unencrypted documents with a classic cross-reference table and no
+    /// existing <c>/AcroForm</c>; anything else raises <see cref="NotSupportedException"/>.
+    /// </para>
+    /// </summary>
+    public interface IPdfSigner
+    {
+        /// <summary>
+        /// Signs the PDF in <paramref name="input"/> and writes the signed document to <paramref name="output"/>.
+        /// The input is read to the end; <paramref name="input"/> and <paramref name="output"/> must be different streams.
+        /// </summary>
+        void Sign(Stream input, Stream output, PdfSigningOptions options);
+
+        /// <summary>
+        /// Signs the PDF file at <paramref name="inputPath"/> and writes the result to <paramref name="outputPath"/>.
+        /// The result is written to a temporary file first and moved into place, so the output
+        /// may be the same path as the input (signing in place) without risking the original on failure.
+        /// </summary>
+        void Sign(string inputPath, string outputPath, PdfSigningOptions options);
+
+        /// <summary>
+        /// Signs the PDF held in <paramref name="pdf"/> and returns the signed document.
+        /// </summary>
+        byte[] Sign(byte[] pdf, PdfSigningOptions options);
+
+        /// <summary>
+        /// Asynchronous variant of <see cref="Sign(Stream, Stream, PdfSigningOptions)"/>.
+        /// </summary>
+        Task SignAsync(Stream input, Stream output, PdfSigningOptions options, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Asynchronous variant of <see cref="Sign(string, string, PdfSigningOptions)"/>.
+        /// </summary>
+        Task SignAsync(string inputPath, string outputPath, PdfSigningOptions options, CancellationToken cancellationToken = default);
+    }
+}
