@@ -26,7 +26,7 @@ namespace DevOnBike.Heimdall.PdfSigning
     }
 
     /// <summary>An object whose value is an array; offsets refer to <see cref="Data"/>.</summary>
-    internal sealed record PdfArrayObject(PdfRef Reference, byte[] Data, int Start, int End);
+    internal sealed record PdfArrayObject(PdfRef Reference, PdfBytes Data, int Start, int End);
 
     /// <summary>
     /// The parts of a PDF file needed to append an incremental update: the cross-reference chain
@@ -43,12 +43,12 @@ namespace DevOnBike.Heimdall.PdfSigning
         private readonly Dictionary<int, XrefEntry> _entries = new();
         private readonly Dictionary<int, ObjectStream> _objectStreams = new();
 
-        private PdfStructure(byte[] data)
+        private PdfStructure(PdfBytes data)
         {
             Data = data;
         }
 
-        public byte[] Data { get; }
+        public PdfBytes Data { get; }
 
         /// <summary>Offset of the newest cross-reference section (the file's <c>startxref</c> value).</summary>
         public int StartXref { get; private set; }
@@ -73,15 +73,22 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             ArgumentNullException.ThrowIfNull(data);
 
-            var head = data.AsSpan(0, Math.Min(data.Length, 1024));
+            return Parse(new PdfBytes(data));
+        }
 
-            if (head.IndexOf("%PDF-"u8) < 0)
+        public static PdfStructure Parse(PdfBytes data)
+        {
+            ArgumentNullException.ThrowIfNull(data);
+
+            var head = data.ToArray(0, Math.Min(data.Length, 1024));
+
+            if (head.AsSpan().IndexOf("%PDF-"u8) < 0)
             {
                 throw new FormatException("The input is not a PDF document (missing %PDF- header).");
             }
 
             var tailStart = Math.Max(0, data.Length - 2048);
-            var marker = data.AsSpan(tailStart).LastIndexOf("startxref"u8);
+            var marker = data.ToArray(tailStart, data.Length - tailStart).AsSpan().LastIndexOf("startxref"u8);
 
             if (marker < 0)
             {
@@ -134,7 +141,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>Indirect references listed in the array that starts at <paramref name="start"/> (other items are skipped).</summary>
-        public static List<PdfRef> ReadReferences(byte[] data, int start)
+        public static List<PdfRef> ReadReferences(PdfBytes data, int start)
         {
             var scanner = new PdfScanner(data, start);
             var references = new List<PdfRef>();
@@ -286,7 +293,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
         }
 
-        private (byte[] Data, int Position, PdfRef Reference) LocateBody(PdfRef reference)
+        private (PdfBytes Data, int Position, PdfRef Reference) LocateBody(PdfRef reference)
         {
             if (!_entries.TryGetValue(reference.Number, out var entry) || entry.Kind == Free)
             {
@@ -400,7 +407,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             return null;
         }
 
-        private (byte[] Data, int Offset) LocateCompressed(PdfRef reference, int streamNumber)
+        private (PdfBytes Data, int Offset) LocateCompressed(PdfRef reference, int streamNumber)
         {
             if (!_objectStreams.TryGetValue(streamNumber, out var stream))
             {
@@ -435,7 +442,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new FormatException($"Malformed PDF: object stream {number} lacks /N or /First.");
             }
 
-            var data = PdfStreamDecoder.Decode(dictionary, raw);
+            var data = new PdfBytes(PdfStreamDecoder.Decode(dictionary, raw));
             var header = new PdfScanner(data, 0);
             var offsets = new Dictionary<int, int>(count);
 
@@ -503,14 +510,14 @@ namespace DevOnBike.Heimdall.PdfSigning
             else
             {
                 // /Length is an indirect reference or wrong: fall back to locating endstream.
-                var end = Data.AsSpan(position).IndexOf("endstream"u8);
+                var end = Data.IndexOf("endstream"u8, position);
 
                 if (end < 0)
                 {
                     throw new FormatException($"Malformed PDF: stream of object {number} has no endstream.");
                 }
 
-                length = end;
+                length = end - position;
 
                 if (length > 0 && Data[position + length - 1] == (byte)'\n')
                 {
@@ -523,7 +530,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 }
             }
 
-            return (dictionary, Data.AsSpan(position, length).ToArray());
+            return (dictionary, Data.ToArray(position, length));
         }
 
         private void ReadXrefChain(int offset)
@@ -735,6 +742,6 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         private readonly record struct XrefEntry(int Kind, long Field2, int Field3);
 
-        private sealed record ObjectStream(byte[] Data, Dictionary<int, int> Offsets);
+        private sealed record ObjectStream(PdfBytes Data, Dictionary<int, int> Offsets);
     }
 }

@@ -117,8 +117,8 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var annots = structure.ReadArrayObject(new(8, 0));
 
             Assert.Contains("/SigFlags 3", acroForm);
-            Assert.Matches(@"\[7 0 R\s+10 0 R\s*\]", Encoding.Latin1.GetString(fields.Data, fields.Start, fields.End - fields.Start));
-            Assert.Matches(@"\[7 0 R\s+10 0 R\s*\]", Encoding.Latin1.GetString(annots.Data, annots.Start, annots.End - annots.Start));
+            Assert.Matches(@"\[7 0 R\s+10 0 R\s*\]", fields.Data.Latin1(fields.Start, fields.End - fields.Start));
+            Assert.Matches(@"\[7 0 R\s+10 0 R\s*\]", annots.Data.Latin1(annots.Start, annots.End - annots.Start));
 
             // the catalog and page themselves did not need to change their entries
             Assert.DoesNotContain("/Annots 8 0 R /Annots", structure.ReadObject(new(3, 0)).Dictionary.Text());

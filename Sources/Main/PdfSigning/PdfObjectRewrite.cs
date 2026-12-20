@@ -9,7 +9,7 @@ namespace DevOnBike.Heimdall.PdfSigning
     {
         private readonly List<(int Position, int Length, string Text)> _edits = new();
 
-        public PdfObjectRewrite(PdfRef reference, byte[] data, int start, int end)
+        public PdfObjectRewrite(PdfRef reference, PdfBytes data, int start, int end)
         {
             Reference = reference;
             Data = data;
@@ -19,7 +19,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         public PdfRef Reference { get; }
 
-        public byte[] Data { get; }
+        public PdfBytes Data { get; }
 
         public int Start { get; }
 
@@ -33,7 +33,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         public string Render()
         {
-            var text = new System.Text.StringBuilder(System.Text.Encoding.Latin1.GetString(Data, Start, End - Start));
+            var text = new System.Text.StringBuilder(Data.Latin1(Start, End - Start));
 
             // apply from the back so earlier offsets stay valid; equal positions keep insertion order
             foreach (var (position, length, replacement) in _edits.Select((edit, index) => (edit, index))

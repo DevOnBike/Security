@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
@@ -14,7 +15,9 @@ namespace DevOnBike.Heimdall.PdfSigning
     /// Layout of the appended update: modified catalog, modified first page, signature object,
     /// widget object, classic xref section, trailer. The original bytes are never changed.
     /// The signed content is everything except the <c>/Contents</c> hex string.
-    /// The whole document is held in memory while signing.
+    /// The stream and path overloads never hold the document in memory: the original is copied to the output and hashed in
+    /// 64 KB chunks and only the structures the update needs are read, so memory use does not grow with the file
+    /// (documents are limited to 2 GB). A non-seekable input is first spooled to a temporary file.
     /// </para>
     /// </summary>
     public abstract class AbstractPdfSigner : IPdfSigner
@@ -22,11 +25,13 @@ namespace DevOnBike.Heimdall.PdfSigning
         private const string ByteRangePlaceholder = "[0 0000000000 0000000000 0000000000]";
 
         /// <summary>
-        /// Produces a DER-encoded detached CMS <c>SignedData</c> over <paramref name="content"/>
-        /// (the concatenated byte ranges) using the certificate and digest from <paramref name="options"/>.
+        /// Produces a DER-encoded detached CMS <c>SignedData</c> whose <c>messageDigest</c> attribute is
+        /// <paramref name="digest"/>: the digest, computed with <see cref="PdfSigningOptions.HashAlgorithm"/>, of the concatenated
+        /// byte ranges (everything but the <c>/Contents</c> value). The signer must not need the content itself, which
+        /// is what lets documents be signed without holding them in memory.
         /// The signed attributes must contain <c>signingCertificateV2</c> and no signing time.
         /// </summary>
-        protected abstract byte[] CreateDetachedSignature(byte[] content, PdfSigningOptions options);
+        protected abstract byte[] CreateDetachedSignature(byte[] digest, PdfSigningOptions options);
 
         /// <summary>
         /// Returns the DER value of the signature (the RSA/ECDSA bytes, the <c>SignerInfo.signature</c> octet string) of the
@@ -43,8 +48,52 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <inheritdoc />
         public byte[] Sign(byte[] pdf, PdfSigningOptions options)
         {
-            var prepared = Prepare(pdf, options);
-            var signature = CreateDetachedSignature(prepared.Content, options);
+            ArgumentNullException.ThrowIfNull(pdf);
+
+            var plan = Prepare(new PdfBytes(pdf), options);
+            using var output = new MemoryStream(plan.TotalLength);
+
+            WriteSigned(plan, output, options);
+
+            return output.TryGetBuffer(out var buffer) && buffer.Offset == 0 && buffer.Count == buffer.Array!.Length
+                ? buffer.Array
+                : output.ToArray();
+        }
+
+        /// <inheritdoc />
+        public async Task<byte[]> SignAsync(byte[] pdf, PdfSigningOptions options, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(pdf);
+
+            var plan = Prepare(new PdfBytes(pdf), options);
+            using var output = new MemoryStream(plan.TotalLength);
+
+            await WriteSignedAsync(plan, output, options, cancellationToken).ConfigureAwait(false);
+
+            return output.TryGetBuffer(out var buffer) && buffer.Offset == 0 && buffer.Count == buffer.Array!.Length
+                ? buffer.Array
+                : output.ToArray();
+        }
+
+        /// <summary>
+        /// Everything about the signed document except the bytes of the original file and the signature value:
+        /// the appended update (with the <c>/ByteRange</c> filled in and a zeroed <c>/Contents</c>) and where the
+        /// signature goes. The signed bytes are the original file, an optional line feed, the update before
+        /// <c>/Contents</c> and the update after it.
+        /// </summary>
+        private sealed record SigningPlan(PdfBytes Input, bool Newline, byte[] Tail, int ContentsOffset, int ContentsLength)
+        {
+            public int TotalLength => checked(Input.Length + (Newline ? 1 : 0) + Tail.Length);
+        }
+
+        private void WriteSigned(SigningPlan plan, Stream output, PdfSigningOptions options)
+        {
+            using var hash = IncrementalHash.CreateHash(options.HashAlgorithm);
+
+            plan.Input.CopyTo(output, hash);
+
+            var digest = HashAndWriteHead(plan, output, hash);
+            var signature = CreateDetachedSignature(digest, options);
 
             if (options.TimestampClient is { } client)
             {
@@ -53,14 +102,17 @@ namespace DevOnBike.Heimdall.PdfSigning
                 signature = AddSignatureTimestamp(signature, client.GetTimestampToken(imprint, options.HashAlgorithm));
             }
 
-            return Embed(prepared, signature, options);
+            WriteSignatureAndRest(plan, output, signature, options);
         }
 
-        /// <inheritdoc />
-        public async Task<byte[]> SignAsync(byte[] pdf, PdfSigningOptions options, CancellationToken cancellationToken = default)
+        private async Task WriteSignedAsync(SigningPlan plan, Stream output, PdfSigningOptions options, CancellationToken cancellationToken)
         {
-            var prepared = Prepare(pdf, options);
-            var signature = CreateDetachedSignature(prepared.Content, options);
+            using var hash = IncrementalHash.CreateHash(options.HashAlgorithm);
+
+            await plan.Input.CopyToAsync(output, hash, cancellationToken).ConfigureAwait(false);
+
+            var digest = HashAndWriteHead(plan, output, hash);
+            var signature = CreateDetachedSignature(digest, options);
 
             if (options.TimestampClient is { } client)
             {
@@ -70,12 +122,29 @@ namespace DevOnBike.Heimdall.PdfSigning
                 signature = AddSignatureTimestamp(signature, token);
             }
 
-            return Embed(prepared, signature, options);
+            WriteSignatureAndRest(plan, output, signature, options);
         }
 
-        private sealed record PreparedSignature(byte[] Output, byte[] Content, int HexStart);
+        /// <summary>Writes the line feed and the update up to <c>/Contents</c>, completes the digest with the update after it.</summary>
+        private static byte[] HashAndWriteHead(SigningPlan plan, Stream output, IncrementalHash hash)
+        {
+            if (plan.Newline)
+            {
+                output.WriteByte((byte)'\n');
+                hash.AppendData("\n"u8);
+            }
 
-        private static byte[] Embed(PreparedSignature prepared, byte[] signature, PdfSigningOptions options)
+            output.Write(plan.Tail, 0, plan.ContentsOffset);
+            hash.AppendData(plan.Tail, 0, plan.ContentsOffset);
+
+            var after = plan.ContentsOffset + plan.ContentsLength;
+
+            hash.AppendData(plan.Tail, after, plan.Tail.Length - after);
+
+            return hash.GetHashAndReset();
+        }
+
+        private static void WriteSignatureAndRest(SigningPlan plan, Stream output, byte[] signature, PdfSigningOptions options)
         {
             if (signature.Length > options.SignatureSize)
             {
@@ -83,17 +152,19 @@ namespace DevOnBike.Heimdall.PdfSigning
                     $"The signature ({signature.Length} bytes) does not fit the reserved {options.SignatureSize} bytes. Increase PdfSigningOptions.SignatureSize.");
             }
 
-            var hex = Convert.ToHexString(signature);
+            // "<" + hex signature, zero padded + ">" : the same length as the placeholder it replaces
+            var contents = Encoding.ASCII.GetBytes("<" + Convert.ToHexString(signature).PadRight(options.SignatureSize * 2, '0') + ">");
 
-            Encoding.ASCII.GetBytes(hex, 0, hex.Length, prepared.Output, prepared.HexStart);
+            output.Write(contents, 0, contents.Length);
 
-            return prepared.Output;
+            var after = plan.ContentsOffset + plan.ContentsLength;
+
+            output.Write(plan.Tail, after, plan.Tail.Length - after);
         }
 
-        /// <summary>Builds the signed document with a zero-filled <c>/Contents</c> and returns it with the bytes to sign.</summary>
-        private PreparedSignature Prepare(byte[] pdf, PdfSigningOptions options)
+        /// <summary>Plans the update for the document in <paramref name="pdf"/> without touching or copying the document itself.</summary>
+        private SigningPlan Prepare(PdfBytes pdf, PdfSigningOptions options)
         {
-            ArgumentNullException.ThrowIfNull(pdf);
             ArgumentNullException.ThrowIfNull(options);
 
             options.Validate();
@@ -119,7 +190,8 @@ namespace DevOnBike.Heimdall.PdfSigning
             var trailerSize = appearance is null ? structure.Size + 2 : structure.Size + 3;
             var widgetReference = new PdfRef(widgetNumber, 0).ToString();
 
-            var baseLength = pdf.Length + (pdf[^1] is 10 or 13 ? 0 : 1);
+            var newline = pdf.Length == 0 || pdf[pdf.Length - 1] is not (10 or 13);
+            var baseLength = pdf.Length + (newline ? 1 : 0);
             var update = new StringBuilder();
             var offsets = new SortedDictionary<int, (long Offset, int Generation)>();
 
@@ -127,7 +199,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             //    the first page and its /Annots array. Each is emitted once, whichever edits it collects.
             var rewrites = new SortedDictionary<int, PdfObjectRewrite>();
 
-            PdfObjectRewrite Rewrite(PdfRef reference, byte[] data, int start, int end)
+            PdfObjectRewrite Rewrite(PdfRef reference, PdfBytes data, int start, int end)
             {
                 if (!rewrites.TryGetValue(reference.Number, out var rewrite))
                 {
@@ -289,34 +361,20 @@ namespace DevOnBike.Heimdall.PdfSigning
                 AppendClassicXref(update, structure, offsets, trailerSize, xrefOffset);
             }
 
-            // 6. assemble, compute byte ranges, sign, embed
+            // 6. fix the byte ranges: everything but the /Contents value is signed. All fields have a fixed width,
+            //    so the ranges are known before anything is hashed or written.
             var tail = Encoding.Latin1.GetBytes(update.ToString());
-            var output = new byte[baseLength + tail.Length];
-
-            Buffer.BlockCopy(pdf, 0, output, 0, pdf.Length);
-
-            if (baseLength != pdf.Length)
-            {
-                output[pdf.Length] = (byte)'\n';
-            }
-
-            Buffer.BlockCopy(tail, 0, output, baseLength, tail.Length);
-
-            var hexStart = contentsStart + 1;
+            var totalLength = baseLength + tail.Length;
+            var contentsOffset = contentsStart - baseLength;
             var signedBefore = contentsStart;
             var signedAfterStart = contentsStart + contentsPlaceholder.Length;
-            var signedAfterLength = output.Length - signedAfterStart;
+            var signedAfterLength = totalLength - signedAfterStart;
 
             var byteRange = FormattableString.Invariant($"{signedBefore:D10} {signedAfterStart:D10} {signedAfterLength:D10}");
 
-            Encoding.ASCII.GetBytes(byteRange, 0, byteRange.Length, output, byteRangePosition + 3);
+            Encoding.ASCII.GetBytes(byteRange, 0, byteRange.Length, tail, byteRangePosition - baseLength + 3);
 
-            var content = new byte[signedBefore + signedAfterLength];
-
-            Buffer.BlockCopy(output, 0, content, 0, signedBefore);
-            Buffer.BlockCopy(output, signedAfterStart, content, signedBefore, signedAfterLength);
-
-            return new PreparedSignature(output, content, hexStart);
+            return new SigningPlan(pdf, newline, tail, contentsOffset, contentsPlaceholder.Length);
         }
 
         /// <inheritdoc />
@@ -324,17 +382,16 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             ArgumentNullException.ThrowIfNull(input);
             ArgumentNullException.ThrowIfNull(output);
+            ArgumentNullException.ThrowIfNull(options);
 
             if (ReferenceEquals(input, output))
             {
                 throw new ArgumentException("The input and output streams must be different.", nameof(output));
             }
 
-            using var buffer = new MemoryStream();
+            using var source = OpenSource(input, out var bytes);
 
-            input.CopyTo(buffer);
-
-            output.Write(Sign(buffer.ToArray(), options));
+            WriteSigned(Prepare(bytes, options), output, options);
         }
 
         /// <inheritdoc />
@@ -342,13 +399,18 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             ArgumentException.ThrowIfNullOrEmpty(inputPath);
             ArgumentException.ThrowIfNullOrEmpty(outputPath);
+            ArgumentNullException.ThrowIfNull(options);
 
-            var signed = Sign(File.ReadAllBytes(inputPath), options);
             var temporaryPath = GetTemporaryPath(outputPath);
 
             try
             {
-                File.WriteAllBytes(temporaryPath, signed);
+                using (var input = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.RandomAccess))
+                using (var output = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan))
+                {
+                    WriteSigned(Prepare(new PdfBytes(input, 0, input.Length), options), output, options);
+                }
+
                 File.Move(temporaryPath, outputPath, overwrite: true);
             }
             catch
@@ -364,19 +426,16 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             ArgumentNullException.ThrowIfNull(input);
             ArgumentNullException.ThrowIfNull(output);
+            ArgumentNullException.ThrowIfNull(options);
 
             if (ReferenceEquals(input, output))
             {
                 throw new ArgumentException("The input and output streams must be different.", nameof(output));
             }
 
-            using var buffer = new MemoryStream();
+            using var source = await OpenSourceAsync(input, cancellationToken).ConfigureAwait(false);
 
-            await input.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-
-            var signed = await SignAsync(buffer.ToArray(), options, cancellationToken).ConfigureAwait(false);
-
-            await output.WriteAsync(signed, cancellationToken).ConfigureAwait(false);
+            await WriteSignedAsync(Prepare(source.Bytes, options), output, options, cancellationToken).ConfigureAwait(false);
         }
 
         /// <inheritdoc />
@@ -384,14 +443,18 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             ArgumentException.ThrowIfNullOrEmpty(inputPath);
             ArgumentException.ThrowIfNullOrEmpty(outputPath);
+            ArgumentNullException.ThrowIfNull(options);
 
-            var data = await File.ReadAllBytesAsync(inputPath, cancellationToken).ConfigureAwait(false);
-            var signed = await SignAsync(data, options, cancellationToken).ConfigureAwait(false);
             var temporaryPath = GetTemporaryPath(outputPath);
 
             try
             {
-                await File.WriteAllBytesAsync(temporaryPath, signed, cancellationToken).ConfigureAwait(false);
+                await using (var input = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.RandomAccess | FileOptions.Asynchronous))
+                await using (var output = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan | FileOptions.Asynchronous))
+                {
+                    await WriteSignedAsync(Prepare(new PdfBytes(input, 0, input.Length), options), output, options, cancellationToken).ConfigureAwait(false);
+                }
+
                 File.Move(temporaryPath, outputPath, overwrite: true);
             }
             catch
@@ -403,11 +466,84 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>
+        /// A document read from a stream: used in place when the stream is seekable, otherwise first spooled to a
+        /// temporary file (not to memory), so that a large document never has to fit in the managed heap.
+        /// </summary>
+        private sealed class SourceDocument : IDisposable
+        {
+            private readonly FileStream _spool;
+
+            public SourceDocument(PdfBytes bytes, FileStream spool)
+            {
+                Bytes = bytes;
+                _spool = spool;
+            }
+
+            public PdfBytes Bytes { get; }
+
+            public void Dispose() => _spool?.Dispose();
+        }
+
+        private static SourceDocument OpenSource(Stream input, out PdfBytes bytes)
+        {
+            if (input.CanSeek)
+            {
+                bytes = new PdfBytes(input, input.Position, input.Length - input.Position);
+
+                return new SourceDocument(bytes, null);
+            }
+
+            var spool = CreateSpool();
+
+            try
+            {
+                input.CopyTo(spool);
+            }
+            catch
+            {
+                spool.Dispose();
+
+                throw;
+            }
+
+            bytes = new PdfBytes(spool, 0, spool.Length);
+
+            return new SourceDocument(bytes, spool);
+        }
+
+        private static async Task<SourceDocument> OpenSourceAsync(Stream input, CancellationToken cancellationToken)
+        {
+            if (input.CanSeek)
+            {
+                return new SourceDocument(new PdfBytes(input, input.Position, input.Length - input.Position), null);
+            }
+
+            var spool = CreateSpool();
+
+            try
+            {
+                await input.CopyToAsync(spool, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                await spool.DisposeAsync().ConfigureAwait(false);
+
+                throw;
+            }
+
+            return new SourceDocument(new PdfBytes(spool, 0, spool.Length), spool);
+        }
+
+        private static FileStream CreateSpool() =>
+            new(Path.Combine(Path.GetTempPath(), $"heimdall-pdf-{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.ReadWrite,
+                FileShare.None, 1, FileOptions.DeleteOnClose | FileOptions.RandomAccess);
+
+        /// <summary>
         /// Adds <paramref name="reference"/> to the array stored under <paramref name="key"/> of <paramref name="dictionary"/>:
         /// creates the entry when missing, appends inside a direct array, or rewrites the array object when it is indirect.
         /// </summary>
         private static void AppendReference(PdfStructure structure, PdfDictionary dictionary, string key, PdfObjectRewrite owner,
-            string reference, Func<PdfRef, byte[], int, int, PdfObjectRewrite> rewrite)
+            string reference, Func<PdfRef, PdfBytes, int, int, PdfObjectRewrite> rewrite)
         {
             if (!dictionary.TryGet(key, out var entry))
             {

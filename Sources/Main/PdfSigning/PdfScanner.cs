@@ -8,9 +8,14 @@ namespace DevOnBike.Heimdall.PdfSigning
     /// </summary>
     internal sealed class PdfScanner
     {
-        private readonly byte[] _data;
+        private readonly PdfBytes _data;
 
         public PdfScanner(byte[] data, int position)
+            : this(new PdfBytes(data), position)
+        {
+        }
+
+        public PdfScanner(PdfBytes data, int position)
         {
             _data = data;
             Position = position;
@@ -61,7 +66,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 Position++;
             }
 
-            return Encoding.Latin1.GetString(_data, start, Position - start);
+            return _data.Latin1(start, Position - start);
         }
 
         public bool TryReadInt(out int value)
@@ -323,7 +328,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 var keyStart = Position;
                 SkipValue();
 
-                var key = Encoding.Latin1.GetString(_data, keyStart, Position - keyStart);
+                var key = _data.Latin1(keyStart, Position - keyStart);
 
                 SkipWhitespace();
 
@@ -339,7 +344,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
     internal sealed class PdfDictionary
     {
-        public PdfDictionary(byte[] data, int start, int end, List<PdfEntry> entries)
+        public PdfDictionary(PdfBytes data, int start, int end, List<PdfEntry> entries)
         {
             Data = data;
             Start = start;
@@ -348,7 +353,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>The buffer every offset of this dictionary refers to (the file, or a decoded object stream).</summary>
-        public byte[] Data { get; }
+        public PdfBytes Data { get; }
 
         /// <summary>Offset of the opening <c>&lt;&lt;</c>.</summary>
         public int Start { get; }
@@ -378,10 +383,10 @@ namespace DevOnBike.Heimdall.PdfSigning
         public bool Contains(string key) => TryGet(key, out _);
 
         /// <summary>The dictionary's own source text (Latin-1, one char per byte).</summary>
-        public string Text() => Encoding.Latin1.GetString(Data, Start, End - Start);
+        public string Text() => Data.Latin1(Start, End - Start);
 
         /// <summary>The source text of one entry's value.</summary>
-        public string Text(PdfEntry entry) => Encoding.Latin1.GetString(Data, entry.ValueStart, entry.ValueEnd - entry.ValueStart);
+        public string Text(PdfEntry entry) => Data.Latin1(entry.ValueStart, entry.ValueEnd - entry.ValueStart);
 
         /// <summary>Reads the entry as a direct integer; false when absent or not a plain integer.</summary>
         public bool TryGetInt(string key, out int value)

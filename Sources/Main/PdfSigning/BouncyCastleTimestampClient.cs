@@ -48,7 +48,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             if (PolicyOid is not null)
             {
-                generator.SetReqPolicy(PolicyOid);
+                generator.SetReqPolicy(new Org.BouncyCastle.Asn1.DerObjectIdentifier(PolicyOid));
             }
 
             return generator.Generate(PdfSigningAttributes.GetDigestOid(hashAlgorithm), imprint, new BigInteger(1, nonce));

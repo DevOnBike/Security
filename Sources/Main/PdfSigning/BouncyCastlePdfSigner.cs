@@ -20,7 +20,7 @@ namespace DevOnBike.Heimdall.PdfSigning
     public sealed class BouncyCastlePdfSigner : AbstractPdfSigner
     {
         /// <inheritdoc />
-        protected override byte[] CreateDetachedSignature(byte[] content, PdfSigningOptions options)
+        protected override byte[] CreateDetachedSignature(byte[] digest, PdfSigningOptions options)
         {
             var certificate = options.Certificate;
             var bcCertificate = new X509CertificateParser().ReadCertificate(certificate.RawData);
@@ -53,6 +53,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             var signerInfoGenerator = new SignerInfoGeneratorBuilder()
                 .WithSignedAttributeGenerator(new PdfSignedAttributeGenerator(
+                    digest,
                     PdfSigningAttributes.EncodeSigningCertificateV2(certificate, options.HashAlgorithm)))
                 .Build(new Asn1SignatureFactory(algorithm, privateKey), bcCertificate);
 
@@ -68,7 +69,8 @@ namespace DevOnBike.Heimdall.PdfSigning
             generator.AddSignerInfoGenerator(signerInfoGenerator);
             generator.AddCertificates(CollectionUtilities.CreateStore(certificates));
 
-            return generator.Generate(new CmsProcessableByteArray(content), encapsulate: false).GetEncoded("DER");
+            // the document is never handed to Bouncy Castle: the digest attribute below carries the digest the caller computed
+            return generator.Generate(new CmsProcessableByteArray([]), encapsulate: false).GetEncoded("DER");
         }
 
         /// <inheritdoc />
@@ -115,22 +117,22 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         private sealed class PdfSignedAttributeGenerator : CmsAttributeTableGenerator
         {
+            private readonly byte[] _digest;
             private readonly byte[] _signingCertificateV2;
 
-            public PdfSignedAttributeGenerator(byte[] signingCertificateV2)
+            public PdfSignedAttributeGenerator(byte[] digest, byte[] signingCertificateV2)
             {
+                _digest = digest;
                 _signingCertificateV2 = signingCertificateV2;
             }
 
             public Org.BouncyCastle.Asn1.Cms.AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
             {
                 var contentType = (DerObjectIdentifier)parameters[CmsAttributeTableParameter.ContentType];
-                var digest = (byte[])parameters[CmsAttributeTableParameter.Digest];
-
                 var attributes = new Asn1EncodableVector
                 {
                     new BcAttribute(CmsAttributes.ContentType, new DerSet(contentType)),
-                    new BcAttribute(CmsAttributes.MessageDigest, new DerSet(new DerOctetString(digest))),
+                    new BcAttribute(CmsAttributes.MessageDigest, new DerSet(new DerOctetString(_digest))),
                     new BcAttribute(
                         new DerObjectIdentifier(PdfSigningAttributes.SigningCertificateV2Oid),
                         new DerSet(Asn1Object.FromByteArray(_signingCertificateV2)))
