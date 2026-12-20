@@ -207,7 +207,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 var input = Path.Combine(directory.FullName, "big.pdf");
                 var output = Path.Combine(directory.FullName, "big.signed.pdf");
 
-                WriteBigPdf(input, megabytes);
+                TestPdf.WriteLarge(input, megabytes);
 
                 signer.Sign(input, output, Options()); // warm up the JIT and caches on a throw-away copy
                 File.Delete(output);
@@ -229,53 +229,6 @@ namespace DevOnBike.Security.Tests.PdfSigning
             {
                 directory.Delete(recursive: true);
             }
-        }
-
-        /// <summary>A valid PDF whose single page has a stream of <paramref name="megabytes"/> MB of filler.</summary>
-        private static void WriteBigPdf(string path, int megabytes)
-        {
-            using var file = new FileStream(path, FileMode.Create, FileAccess.Write);
-            var offsets = new List<long>();
-
-            void Write(string text) => file.Write(Encoding.Latin1.GetBytes(text));
-
-            void Object(string body)
-            {
-                offsets.Add(file.Length);
-                Write($"{offsets.Count} 0 obj\n{body}\nendobj\n");
-            }
-
-            Write("%PDF-1.7\n");
-            Object("<< /Type /Catalog /Pages 2 0 R >>");
-            Object("<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
-            Object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>");
-
-            var length = (long)megabytes * 1024 * 1024;
-
-            offsets.Add(file.Length);
-            Write($"4 0 obj\n<< /Length {length} >>\nstream\n");
-
-            var chunk = new byte[1024 * 1024];
-
-            new Random(42).NextBytes(chunk);
-
-            for (var i = 0; i < megabytes; i++)
-            {
-                file.Write(chunk);
-            }
-
-            Write("\nendstream\nendobj\n");
-
-            var xref = file.Length;
-
-            Write("xref\n0 5\n0000000000 65535 f \n");
-
-            foreach (var offset in offsets)
-            {
-                Write($"{offset:D10} 00000 n \n");
-            }
-
-            Write($"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
         }
 
         private static bool StartsWith(string signedPath, string originalPath)

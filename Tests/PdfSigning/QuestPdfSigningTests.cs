@@ -210,6 +210,73 @@ namespace DevOnBike.Security.Tests.PdfSigning
             File.WriteAllBytes(Path.Combine(directory, "fake-tsa-certificate.cer"), authority.Certificate.Export(X509ContentType.Cert));
             written.Add(stamped);
 
+            // documents built by hand to exercise the other xref layouts, signed by both implementations
+            var structures = new (string Name, byte[] Pdf)[]
+            {
+                ("xref-stream", TestPdf.CreateWithXrefStream()),
+                ("object-stream", TestPdf.CreateWithXrefStream(compressed: true, objectStream: true)),
+                ("hybrid", TestPdf.CreateHybrid()),
+                ("nested-pages", TestPdf.CreateNestedPages()),
+                ("existing-acroform", TestPdf.Create("", "/AcroForm << /Fields [] >>"))
+            };
+
+            foreach (var (structure, pdf) in structures)
+            {
+                foreach (var (name, signer) in signers)
+                {
+                    var path = Path.Combine(directory, $"structure-{structure}-{name}.pdf");
+
+                    File.WriteAllBytes(path, signer.Sign(pdf, new PdfSigningOptions { Certificate = TestCertificates.Rsa, Reason = structure }));
+                    written.Add(path);
+                }
+            }
+
+            var visibleXref = Path.Combine(directory, "structure-xref-stream-visible.pdf");
+
+            File.WriteAllBytes(visibleXref, new BouncyCastlePdfSigner().Sign(TestPdf.CreateWithXrefStream(compressed: true, objectStream: true), new PdfSigningOptions
+            {
+                Certificate = TestCertificates.Rsa,
+                Appearance = new PdfSignatureAppearance { PageNumber = 1, X = 20, Y = 20, Width = 160, Height = 50 }
+            }));
+
+            written.Add(visibleXref);
+
+            // every key type x digest combination, since the Microsoft signer assembles its CMS by hand
+            foreach (var (keyName, certificate) in new[] { ("rsa", TestCertificates.Rsa), ("ecdsa", TestCertificates.Ecdsa) })
+            {
+                foreach (var hash in new[] { HashAlgorithmName.SHA256, HashAlgorithmName.SHA384, HashAlgorithmName.SHA512 })
+                {
+                    foreach (var (name, signer) in signers)
+                    {
+                        var path = Path.Combine(directory, $"matrix-{keyName}-{hash.Name!.ToLowerInvariant()}-{name}.pdf");
+
+                        File.WriteAllBytes(path, signer.Sign(Generate("plain"), new PdfSigningOptions { Certificate = certificate, HashAlgorithm = hash }));
+                        written.Add(path);
+                    }
+                }
+            }
+
+            // signed file to file through the streaming path (the document is never loaded into memory)
+            var streamedInput = Path.Combine(directory, "streamed-input.tmp");
+            var streamed = Path.Combine(directory, "streamed-from-file.pdf");
+
+            TestPdf.WriteLarge(streamedInput, megabytes: 4);
+            new MicrosoftPdfSigner().Sign(streamedInput, streamed, new PdfSigningOptions { Certificate = TestCertificates.Rsa });
+            File.Delete(streamedInput);
+            written.Add(streamed);
+
+            // optional: a large streamed file, when HEIMDALL_PDF_BIG_MB is set (megabytes)
+            if (int.TryParse(Environment.GetEnvironmentVariable("HEIMDALL_PDF_BIG_MB"), out var bigMegabytes) && bigMegabytes > 0)
+            {
+                var bigInput = Path.Combine(directory, "big-input.tmp");
+                var big = Path.Combine(directory, $"big-streamed-{bigMegabytes}mb.pdf");
+
+                TestPdf.WriteLarge(bigInput, bigMegabytes);
+                new BouncyCastlePdfSigner().Sign(bigInput, big, new PdfSigningOptions { Certificate = TestCertificates.Rsa });
+                File.Delete(bigInput);
+                written.Add(big);
+            }
+
             // optional: a real authority, when HEIMDALL_TSA_URL is set (only a digest of the signature leaves the machine)
             if (Uri.TryCreate(Environment.GetEnvironmentVariable("HEIMDALL_TSA_URL"), UriKind.Absolute, out var tsaUrl))
             {
