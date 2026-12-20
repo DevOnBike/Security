@@ -12,10 +12,10 @@
     <PackageId>DevOnBike.Heimdall</PackageId>
     <Version>11.1.0</Version>
     <Authors>DevOnBike</Authors>
-    <Description>Security powered by Heimdall</Description>
+    <Description>Security building blocks powered by Heimdall: AEAD encryption, key derivation, password hashing, format-preserving encryption, post-quantum cryptography and PDF signing (PAdES, RFC 3161 timestamps, validation).</Description>
     <RepositoryUrl>https://github.com/DevOnBike/Security</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageTags>security;encryption;chacha20;xchacha20;fpe;pqc;ml-kem;ml-dsa;randomization</PackageTags>
+    <PackageTags>security;encryption;chacha20;xchacha20;fpe;pqc;ml-kem;ml-dsa;randomization;pdf;pdf-signing;pades;digital-signature;rfc3161</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>logo.png</PackageIcon>
