@@ -1,0 +1,114 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
+using System.Security.Cryptography.X509Certificates;
+
+namespace DevOnBike.Heimdall.PdfSigning
+{
+    /// <summary>
+    /// PDF signature validator whose CMS and RFC 3161 checks are done by the platform
+    /// (<see cref="SignedCms"/>, <see cref="Rfc3161TimestampToken"/>).
+    /// Gives the same verdicts as <see cref="BouncyCastlePdfSignatureValidator"/>.
+    /// </summary>
+    public sealed class MicrosoftPdfSignatureValidator : AbstractPdfSignatureValidator
+    {
+        private protected override CmsCheck CheckDetachedSignature(byte[] content, byte[] cms)
+        {
+            var signed = new SignedCms(new ContentInfo(content), detached: true);
+
+            signed.Decode(cms);
+
+            if (signed.SignerInfos.Count != 1)
+            {
+                return new CmsCheck { Error = $"Expected exactly one signer, found {signed.SignerInfos.Count}." };
+            }
+
+            var signer = signed.SignerInfos[0];
+            var certificates = new X509Certificate2Collection(signed.Certificates);
+
+            var common = new CmsCheck
+            {
+                Signer = signer.Certificate,
+                Certificates = certificates,
+                SigningCertificateV2 = FindAttribute(signer.SignedAttributes, "1.2.840.113549.1.9.16.2.47"),
+                SigningCertificateV1 = FindAttribute(signer.SignedAttributes, "1.2.840.113549.1.9.16.2.12")
+            };
+
+            try
+            {
+                signer.CheckSignature(verifySignatureOnly: true);
+            }
+            catch (CryptographicException exception)
+            {
+                return new CmsCheck
+                {
+                    Signer = common.Signer,
+                    Certificates = certificates,
+                    Error = $"Signature check failed: {exception.Message}"
+                };
+            }
+
+            return new CmsCheck
+            {
+                SignatureValid = true,
+                Signer = common.Signer,
+                Certificates = certificates,
+                SigningCertificateV2 = common.SigningCertificateV2,
+                SigningCertificateV1 = common.SigningCertificateV1,
+                Timestamp = CheckTimestamp(signer)
+            };
+        }
+
+        private static TimestampCheck CheckTimestamp(SignerInfo signer)
+        {
+            var raw = FindAttribute(signer.UnsignedAttributes, SignatureTimeStampOid);
+
+            if (raw is null)
+            {
+                return null;
+            }
+
+            if (!Rfc3161TimestampToken.TryDecode(raw, out var token, out _))
+            {
+                return new TimestampCheck { Error = "The timestamp token is not a valid RFC 3161 TimeStampToken." };
+            }
+
+            var certificates = new X509Certificate2Collection(token.AsSignedCms().Certificates);
+
+            try
+            {
+                var valid = token.VerifySignatureForSignerInfo(signer, out var authority);
+
+                return new TimestampCheck
+                {
+                    Time = token.TokenInfo.Timestamp,
+                    Valid = valid,
+                    Error = valid ? null : "The timestamp does not cover this signature or its own signature is invalid.",
+                    Certificate = authority,
+                    Certificates = certificates
+                };
+            }
+            catch (CryptographicException exception)
+            {
+                return new TimestampCheck
+                {
+                    Time = token.TokenInfo.Timestamp,
+                    Error = exception.Message,
+                    Certificates = certificates
+                };
+            }
+        }
+
+        private static byte[] FindAttribute(CryptographicAttributeObjectCollection attributes, string oid)
+        {
+            foreach (var attribute in attributes)
+            {
+                if (attribute.Oid.Value == oid && attribute.Values.Count > 0)
+                {
+                    return attribute.Values[0].RawData;
+                }
+            }
+
+            return null;
+        }
+    }
+}

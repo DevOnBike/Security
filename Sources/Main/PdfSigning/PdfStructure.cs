@@ -183,15 +183,69 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>
+        /// Value of <paramref name="key"/> as a dictionary, whether it is written inline or as an indirect
+        /// reference; null when the key is missing or holds something else.
+        /// </summary>
+        public PdfDictionary ReadDictionaryValue(PdfDictionary owner, string key)
+        {
+            if (!owner.TryGet(key, out var entry))
+            {
+                return null;
+            }
+
+            if (owner.TryGetRef(key, out var reference))
+            {
+                return ReadObject(reference).Dictionary;
+            }
+
+            var scanner = new PdfScanner(owner.Data, entry.ValueStart);
+
+            return scanner.Peek("<<") ? scanner.ReadDictionary() : null;
+        }
+
+        /// <summary>
         /// Fully qualified names (<c>parent.child</c>) of the existing form fields, read best-effort:
         /// unreadable branches are skipped. Used to choose a free signature field name.
         /// </summary>
         public HashSet<string> ReadFieldNames(PdfDictionary acroForm)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
+
+            WalkFields(acroForm, (name, _, _) =>
+            {
+                if (name.Length > 0)
+                {
+                    names.Add(name);
+                }
+            });
+
+            return names;
+        }
+
+        /// <summary>
+        /// Signature fields (<c>/FT /Sig</c>, inherited from parents) of the form with their signature
+        /// dictionaries (<c>/V</c>); fields that are not signed yet are skipped.
+        /// </summary>
+        public List<(string FieldName, PdfDictionary Signature)> ReadSignatures(PdfDictionary acroForm)
+        {
+            var signatures = new List<(string, PdfDictionary)>();
+
+            WalkFields(acroForm, (name, field, fieldType) =>
+            {
+                if (fieldType == "/Sig" && ReadDictionaryValue(field, "/V") is { } signature)
+                {
+                    signatures.Add((name, signature));
+                }
+            });
+
+            return signatures;
+        }
+
+        private void WalkFields(PdfDictionary acroForm, Action<string, PdfDictionary, string> visit)
+        {
             var budget = 10000;
 
-            void Walk(List<PdfRef> fields, string prefix, int depth)
+            void Walk(List<PdfRef> fields, string prefix, string inheritedType, int depth)
             {
                 foreach (var reference in fields)
                 {
@@ -204,14 +258,16 @@ namespace DevOnBike.Heimdall.PdfSigning
                     {
                         var field = ReadObject(reference).Dictionary;
                         var name = prefix;
+                        var type = field.GetName("/FT") ?? inheritedType;
 
                         if (field.TryGet("/T", out var title) && PdfText.Decode(field.Text(title)) is { } partial)
                         {
                             name = prefix.Length == 0 ? partial : prefix + "." + partial;
-                            names.Add(name);
                         }
 
-                        Walk(ReadReferenceArray(field, "/Kids"), name, depth + 1);
+                        visit(name, field, type);
+
+                        Walk(ReadReferenceArray(field, "/Kids"), name, type, depth + 1);
                     }
                     catch (Exception exception) when (exception is FormatException or NotSupportedException)
                     {
@@ -220,9 +276,14 @@ namespace DevOnBike.Heimdall.PdfSigning
                 }
             }
 
-            Walk(ReadReferenceArray(acroForm, "/Fields"), string.Empty, 0);
-
-            return names;
+            try
+            {
+                Walk(ReadReferenceArray(acroForm, "/Fields"), string.Empty, null, 0);
+            }
+            catch (Exception exception) when (exception is FormatException or NotSupportedException)
+            {
+                // an unreadable /Fields array simply yields no fields
+            }
         }
 
         private (byte[] Data, int Position, PdfRef Reference) LocateBody(PdfRef reference)

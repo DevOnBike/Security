@@ -62,6 +62,23 @@ signer.Sign("report.pdf", "report.signed.pdf", new PdfSigningOptions
 });
 ```
 
+- **Validation** behind `IPdfSignatureValidator` (`MicrosoftPdfSignatureValidator`, `BouncyCastlePdfSignatureValidator`; both give the same verdicts): checks every signature of a document — signed bytes vs. signature, the `signingCertificate(V2)` binding, whether the signature covers the whole file, and optionally the certificate chain.
+
+```csharp
+var validator = new MicrosoftPdfSignatureValidator();
+
+foreach (var signature in validator.Validate("report.signed.pdf", new PdfValidationOptions
+{
+    ValidateCertificateChain = true,          // off by default: then only integrity is checked
+    TrustedCertificates = trustedRoots        // empty = operating system trust store
+}))
+{
+    Console.WriteLine($"{signature.FieldName}: valid={signature.IsValid}, whole document={signature.CoversWholeDocument}, signer={signature.SignerCertificate?.Subject}");
+}
+```
+
+  `IsValid` does not say whether the document was changed after that signature — read `CoversWholeDocument`. DocMDP/FieldMDP permissions and revocation data embedded in the file (LTV) are not evaluated.
+
 ### Randomization
 - `IRandom` abstraction with a recommended default (`DefaultRandom`, wrapping `RandomNumberGenerator`) and a Bouncy Castle SP 800-90A CTR-DRBG alternative.
 

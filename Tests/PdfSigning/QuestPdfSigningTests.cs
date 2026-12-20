@@ -55,6 +55,14 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Assert.True(structure.ReadObject(new(structure.Size - 2, 0)).Dictionary.Contains("/ByteRange"));
 
             VerifySignature(signed);
+
+            foreach (var validator in new IPdfSignatureValidator[] { new MicrosoftPdfSignatureValidator(), new BouncyCastlePdfSignatureValidator() })
+            {
+                var result = Assert.Single(validator.Validate(signed));
+
+                Assert.True(result.IsValid, string.Join("; ", result.Errors));
+                Assert.True(result.CoversWholeDocument);
+            }
         }
 
         [Theory]

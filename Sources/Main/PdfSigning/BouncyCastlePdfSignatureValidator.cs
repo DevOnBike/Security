@@ -1,0 +1,179 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Org.BouncyCastle.Asn1;
+using Org.BouncyCastle.Cms;
+using Org.BouncyCastle.Tsp;
+
+namespace DevOnBike.Heimdall.PdfSigning
+{
+    /// <summary>
+    /// PDF signature validator whose CMS and RFC 3161 checks are done by Bouncy Castle.
+    /// Gives the same verdicts as <see cref="MicrosoftPdfSignatureValidator"/>.
+    /// </summary>
+    public sealed class BouncyCastlePdfSignatureValidator : AbstractPdfSignatureValidator
+    {
+        private protected override CmsCheck CheckDetachedSignature(byte[] content, byte[] cms)
+        {
+            var data = new CmsSignedData(new CmsProcessableByteArray(content), cms);
+            var signers = data.GetSignerInfos().GetSigners().ToList();
+
+            if (signers.Count != 1)
+            {
+                return new CmsCheck { Error = $"Expected exactly one signer, found {signers.Count}." };
+            }
+
+            var signer = signers[0];
+            var certificates = new X509Certificate2Collection();
+
+            foreach (var certificate in data.GetCertificates().EnumerateMatches(null))
+            {
+                certificates.Add(ToCertificate(certificate));
+            }
+
+            var bcSigner = data.GetCertificates().EnumerateMatches(signer.SignerID).FirstOrDefault();
+            var signerCertificate = bcSigner is null ? null : ToCertificate(bcSigner);
+
+            if (bcSigner is null)
+            {
+                return new CmsCheck { Certificates = certificates, Error = "The signer certificate is not embedded in the signature." };
+            }
+
+            var v2 = FindAttribute(signer.SignedAttributes, "1.2.840.113549.1.9.16.2.47");
+            var v1 = FindAttribute(signer.SignedAttributes, "1.2.840.113549.1.9.16.2.12");
+
+            bool valid;
+            string error = null;
+
+            try
+            {
+                // public key only: no certificate validity-period check, the chain step decides trust
+                valid = signer.Verify(bcSigner.GetPublicKey());
+            }
+            catch (CmsException exception)
+            {
+                valid = false;
+                error = $"Signature check failed: {exception.Message}";
+            }
+
+            if (!valid)
+            {
+                return new CmsCheck
+                {
+                    Signer = signerCertificate,
+                    Certificates = certificates,
+                    Error = error ?? "Signature check failed."
+                };
+            }
+
+            return new CmsCheck
+            {
+                SignatureValid = true,
+                Signer = signerCertificate,
+                Certificates = certificates,
+                SigningCertificateV2 = v2,
+                SigningCertificateV1 = v1,
+                Timestamp = CheckTimestamp(signer)
+            };
+        }
+
+        private static TimestampCheck CheckTimestamp(SignerInformation signer)
+        {
+            var raw = FindAttribute(signer.UnsignedAttributes, SignatureTimeStampOid);
+
+            if (raw is null)
+            {
+                return null;
+            }
+
+            TimeStampToken token;
+            CmsSignedData tokenData;
+
+            try
+            {
+                tokenData = new CmsSignedData(raw);
+                token = new TimeStampToken(tokenData);
+            }
+            catch (Exception exception) when (exception is CmsException or TspException or IOException or ArgumentException)
+            {
+                return new TimestampCheck { Error = "The timestamp token is not a valid RFC 3161 TimeStampToken." };
+            }
+
+            var time = new DateTimeOffset(DateTime.SpecifyKind(token.TimeStampInfo.GenTime, DateTimeKind.Utc));
+            var certificates = new X509Certificate2Collection();
+
+            foreach (var certificate in tokenData.GetCertificates().EnumerateMatches(null))
+            {
+                certificates.Add(ToCertificate(certificate));
+            }
+
+            var bcAuthority = tokenData.GetCertificates().EnumerateMatches(token.SignerID).FirstOrDefault();
+            var authority = bcAuthority is null ? null : ToCertificate(bcAuthority);
+
+            if (bcAuthority is null)
+            {
+                return new TimestampCheck { Time = time, Certificates = certificates, Error = "The timestamp authority certificate is not embedded in the token." };
+            }
+
+            try
+            {
+                token.Validate(bcAuthority);
+            }
+            catch (Exception exception) when (exception is TspException or CmsException)
+            {
+                return new TimestampCheck { Time = time, Certificate = authority, Certificates = certificates, Error = exception.Message };
+            }
+
+            // the imprint must be the digest of exactly this signature's value
+            var imprintAlgorithm = HashByOid(token.TimeStampInfo.MessageImprintAlgOid);
+
+            if (imprintAlgorithm is null)
+            {
+                return new TimestampCheck
+                {
+                    Time = time, Certificate = authority, Certificates = certificates,
+                    Error = $"The timestamp uses the unsupported hash {token.TimeStampInfo.MessageImprintAlgOid}."
+                };
+            }
+
+            var expected = HashData(imprintAlgorithm.Value, signer.GetSignature());
+            var matches = CryptographicOperations.FixedTimeEquals(expected, token.TimeStampInfo.GetMessageImprintDigest());
+
+            return new TimestampCheck
+            {
+                Time = time,
+                Valid = matches,
+                Certificate = authority,
+                Certificates = certificates,
+                Error = matches ? null : "The timestamp's message imprint does not match this signature."
+            };
+        }
+
+        private static HashAlgorithmName? HashByOid(string oid) => oid switch
+        {
+            PdfSigningAttributes.Sha256Oid => HashAlgorithmName.SHA256,
+            PdfSigningAttributes.Sha384Oid => HashAlgorithmName.SHA384,
+            PdfSigningAttributes.Sha512Oid => HashAlgorithmName.SHA512,
+            _ => null
+        };
+
+        private static byte[] HashData(HashAlgorithmName algorithm, byte[] data)
+        {
+            if (algorithm == HashAlgorithmName.SHA384)
+            {
+                return SHA384.HashData(data);
+            }
+
+            return algorithm == HashAlgorithmName.SHA512 ? SHA512.HashData(data) : SHA256.HashData(data);
+        }
+
+        private static byte[] FindAttribute(Org.BouncyCastle.Asn1.Cms.AttributeTable attributes, string oid)
+        {
+            var attribute = attributes?[new DerObjectIdentifier(oid)];
+
+            return attribute is { AttrValues.Count: > 0 } ? attribute.AttrValues[0].ToAsn1Object().GetEncoded() : null;
+        }
+
+        private static X509Certificate2 ToCertificate(Org.BouncyCastle.X509.X509Certificate certificate) =>
+            X509CertificateLoader.LoadCertificate(certificate.GetEncoded());
+    }
+}
