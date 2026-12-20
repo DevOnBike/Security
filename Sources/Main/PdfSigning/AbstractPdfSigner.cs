@@ -28,8 +28,70 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// </summary>
         protected abstract byte[] CreateDetachedSignature(byte[] content, PdfSigningOptions options);
 
+        /// <summary>
+        /// Returns the DER value of the signature (the RSA/ECDSA bytes, the <c>SignerInfo.signature</c> octet string) of the
+        /// single signer in <paramref name="cms"/>. An RFC 3161 timestamp stamps exactly these bytes.
+        /// </summary>
+        protected abstract byte[] GetSignatureValue(byte[] cms);
+
+        /// <summary>
+        /// Returns <paramref name="cms"/> with the RFC 3161 token <paramref name="timestampToken"/> (a DER <c>ContentInfo</c>)
+        /// added as the unsigned attribute <c>id-aa-signatureTimeStampToken</c> of its signer. The signature itself must not change.
+        /// </summary>
+        protected abstract byte[] AddSignatureTimestamp(byte[] cms, byte[] timestampToken);
+
         /// <inheritdoc />
         public byte[] Sign(byte[] pdf, PdfSigningOptions options)
+        {
+            var prepared = Prepare(pdf, options);
+            var signature = CreateDetachedSignature(prepared.Content, options);
+
+            if (options.TimestampClient is { } client)
+            {
+                var imprint = PdfSigningAttributes.Hash(options.HashAlgorithm, GetSignatureValue(signature));
+
+                signature = AddSignatureTimestamp(signature, client.GetTimestampToken(imprint, options.HashAlgorithm));
+            }
+
+            return Embed(prepared, signature, options);
+        }
+
+        /// <inheritdoc />
+        public async Task<byte[]> SignAsync(byte[] pdf, PdfSigningOptions options, CancellationToken cancellationToken = default)
+        {
+            var prepared = Prepare(pdf, options);
+            var signature = CreateDetachedSignature(prepared.Content, options);
+
+            if (options.TimestampClient is { } client)
+            {
+                var imprint = PdfSigningAttributes.Hash(options.HashAlgorithm, GetSignatureValue(signature));
+                var token = await client.GetTimestampTokenAsync(imprint, options.HashAlgorithm, cancellationToken).ConfigureAwait(false);
+
+                signature = AddSignatureTimestamp(signature, token);
+            }
+
+            return Embed(prepared, signature, options);
+        }
+
+        private sealed record PreparedSignature(byte[] Output, byte[] Content, int HexStart);
+
+        private static byte[] Embed(PreparedSignature prepared, byte[] signature, PdfSigningOptions options)
+        {
+            if (signature.Length > options.SignatureSize)
+            {
+                throw new InvalidOperationException(
+                    $"The signature ({signature.Length} bytes) does not fit the reserved {options.SignatureSize} bytes. Increase PdfSigningOptions.SignatureSize.");
+            }
+
+            var hex = Convert.ToHexString(signature);
+
+            Encoding.ASCII.GetBytes(hex, 0, hex.Length, prepared.Output, prepared.HexStart);
+
+            return prepared.Output;
+        }
+
+        /// <summary>Builds the signed document with a zero-filled <c>/Contents</c> and returns it with the bytes to sign.</summary>
+        private PreparedSignature Prepare(byte[] pdf, PdfSigningOptions options)
         {
             ArgumentNullException.ThrowIfNull(pdf);
             ArgumentNullException.ThrowIfNull(options);
@@ -146,7 +208,8 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             var signatureBody = new StringBuilder();
 
-            signatureBody.Append("<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached");
+            signatureBody.Append("<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter ")
+                .Append(options.Format == PdfSignatureFormat.CadesDetached ? "/ETSI.CAdES.detached" : "/adbe.pkcs7.detached");
             signatureBody.Append(" /ByteRange ").Append(ByteRangePlaceholder);
             signatureBody.Append(" /Contents ").Append(contentsPlaceholder);
             signatureBody.Append(" /M ").Append(PdfString(FormatDate(signingTime)));
@@ -230,19 +293,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             Buffer.BlockCopy(output, 0, content, 0, signedBefore);
             Buffer.BlockCopy(output, signedAfterStart, content, signedBefore, signedAfterLength);
 
-            var signature = CreateDetachedSignature(content, options);
-
-            if (signature.Length > options.SignatureSize)
-            {
-                throw new InvalidOperationException(
-                    $"The signature ({signature.Length} bytes) does not fit the reserved {options.SignatureSize} bytes. Increase PdfSigningOptions.SignatureSize.");
-            }
-
-            var hex = Convert.ToHexString(signature);
-
-            Encoding.ASCII.GetBytes(hex, 0, hex.Length, output, hexStart);
-
-            return output;
+            return new PreparedSignature(output, content, hexStart);
         }
 
         /// <inheritdoc />
@@ -300,7 +351,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             await input.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
 
-            var signed = Sign(buffer.ToArray(), options);
+            var signed = await SignAsync(buffer.ToArray(), options, cancellationToken).ConfigureAwait(false);
 
             await output.WriteAsync(signed, cancellationToken).ConfigureAwait(false);
         }
@@ -312,7 +363,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             ArgumentException.ThrowIfNullOrEmpty(outputPath);
 
             var data = await File.ReadAllBytesAsync(inputPath, cancellationToken).ConfigureAwait(false);
-            var signed = Sign(data, options);
+            var signed = await SignAsync(data, options, cancellationToken).ConfigureAwait(false);
             var temporaryPath = GetTemporaryPath(outputPath);
 
             try

@@ -36,5 +36,26 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             return cms.Encode();
         }
+
+        /// <inheritdoc />
+        protected override byte[] GetSignatureValue(byte[] cms)
+        {
+            var signed = new SignedCms();
+
+            signed.Decode(cms);
+
+            return signed.SignerInfos[0].GetSignature();
+        }
+
+        /// <inheritdoc />
+        protected override byte[] AddSignatureTimestamp(byte[] cms, byte[] timestampToken)
+        {
+            var signed = new SignedCms();
+
+            signed.Decode(cms);
+            signed.SignerInfos[0].AddUnsignedAttribute(new AsnEncodedData(new Oid(AbstractPdfSignatureValidator.SignatureTimeStampOid), timestampToken));
+
+            return signed.Encode();
+        }
     }
 }

@@ -35,6 +35,12 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
         byte[] Sign(byte[] pdf, PdfSigningOptions options);
 
         /// <summary>
+        /// Asynchronous variant of <see cref="Sign(byte[], PdfSigningOptions)"/>. Only the timestamp request
+        /// (<see cref="PdfSigningOptions.TimestampClient"/>) is truly asynchronous; the rest is CPU work.
+        /// </summary>
+        Task<byte[]> SignAsync(byte[] pdf, PdfSigningOptions options, CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Asynchronous variant of <see cref="Sign(Stream, Stream, PdfSigningOptions)"/>.
         /// </summary>
         Task SignAsync(Stream input, Stream output, PdfSigningOptions options, CancellationToken cancellationToken = default);

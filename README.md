@@ -48,7 +48,7 @@ All-around security building blocks, ready to be used in your project. Targets *
 ### PDF signing
 - **Digital signatures for PDF** (PAdES-B-B style, `adbe.pkcs7.detached`) behind `IPdfSigner` — `MicrosoftPdfSigner` (platform `SignedCms`, works with non-exportable and hardware-backed keys) and `BouncyCastlePdfSigner`, producing structurally identical documents. The signature is appended as an incremental update (the original bytes are never modified) with an invisible signature field, a `signingCertificateV2` attribute and no CMS signing-time (the time is stored in `/M`). RSA and ECDSA certificates, SHA-256/384/512.
 - Takes a path, a `Stream` or a `byte[]` and returns the signed PDF; signing in place is safe (written to a temporary file first). Tested against documents produced by [QuestPDF](https://www.questpdf.com) (plain, PDF/A, PDF/UA, qpdf-processed and linearized).
-- **Scope:** unencrypted documents with a classic cross-reference table, a cross-reference stream (PDF 1.5+), object streams or a hybrid-reference file. The update is written in the same form the document already uses. Documents that already have form fields or signatures can be signed again (each signature gets the next free `SignatureN` field; earlier signatures stay valid). Encrypted files and documents certified with DocMDP level 1 are rejected with `NotSupportedException` instead of being signed incorrectly. Signing must be the **last** step: any later rewrite invalidates the signature. Not yet supported: visible signatures, timestamps (PAdES-B-T) and long-term validation.
+- **Scope:** unencrypted documents with a classic cross-reference table, a cross-reference stream (PDF 1.5+), object streams or a hybrid-reference file. The update is written in the same form the document already uses. Documents that already have form fields or signatures can be signed again (each signature gets the next free `SignatureN` field; earlier signatures stay valid). Encrypted files and documents certified with DocMDP level 1 are rejected with `NotSupportedException` instead of being signed incorrectly. Signing must be the **last** step: any later rewrite invalidates the signature. Not yet supported: visible signatures and long-term validation (PAdES-B-LT).
 
 ```csharp
 var signer = new MicrosoftPdfSigner(); // or new BouncyCastlePdfSigner()
@@ -58,10 +58,13 @@ signer.Sign("report.pdf", "report.signed.pdf", new PdfSigningOptions
     Certificate = certificate,                 // X509Certificate2 with a private key
     AdditionalCertificates = intermediates,    // optional chain embedded for offline validation
     Reason = "Approved",
-    Location = "Warsaw"
+    Location = "Warsaw",
+    Format = PdfSignatureFormat.CadesDetached,                                  // optional
+    TimestampClient = new MicrosoftTimestampClient(new Uri("https://tsa.example/")) // optional
 });
 ```
 
+- **Timestamps (PAdES-B-T):** set `PdfSigningOptions.TimestampClient` to an RFC 3161 client — `MicrosoftTimestampClient` or `BouncyCastleTimestampClient` (both send the same request over HTTP; credentials/proxy are configured on the `HttpClient` you pass) — and the signature is stamped by the authority. `Format = PdfSignatureFormat.CadesDetached` writes `ETSI.CAdES.detached`, the sub-filter PAdES asks for. The token enlarges the signature: raise `SignatureSize` if it does not fit.
 - **Validation** behind `IPdfSignatureValidator` (`MicrosoftPdfSignatureValidator`, `BouncyCastlePdfSignatureValidator`; both give the same verdicts): checks every signature of a document — signed bytes vs. signature, the `signingCertificate(V2)` binding, whether the signature covers the whole file, and optionally the certificate chain.
 
 ```csharp

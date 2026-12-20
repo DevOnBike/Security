@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
@@ -51,6 +52,19 @@ namespace DevOnBike.Heimdall.PdfSigning
         public string FieldName { get; init; }
 
         /// <summary>
+        /// Signature container: <c>adbe.pkcs7.detached</c> (default, accepted by every viewer) or
+        /// <c>ETSI.CAdES.detached</c> (the sub-filter PAdES asks for). The CMS inside is identical.
+        /// </summary>
+        public PdfSignatureFormat Format { get; init; } = PdfSignatureFormat.Pkcs7Detached;
+
+        /// <summary>
+        /// When set, the signature is stamped by a time-stamping authority (RFC 3161) and the token is stored as an
+        /// unsigned attribute: PAdES-B-T. Proves the signature existed at that time, even after the signer certificate expires.
+        /// The token (with the authority's certificate) enlarges the signature: raise <see cref="SignatureSize"/> if signing fails to fit.
+        /// </summary>
+        public ITimestampClient TimestampClient { get; init; }
+
+        /// <summary>
         /// Bytes reserved for the DER-encoded signature. Raise it when embedding long certificate chains;
         /// signing fails with <see cref="InvalidOperationException"/> if the signature does not fit.
         /// </summary>
@@ -86,5 +100,18 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new ArgumentException("FieldName must not be empty.", nameof(FieldName));
             }
         }
+    }
+}
+
+namespace DevOnBike.Heimdall.PdfSigning
+{
+    /// <summary>The <c>/SubFilter</c> a signature is written with.</summary>
+    public enum PdfSignatureFormat
+    {
+        /// <summary><c>adbe.pkcs7.detached</c>.</summary>
+        Pkcs7Detached = 0,
+
+        /// <summary><c>ETSI.CAdES.detached</c> (PAdES).</summary>
+        CadesDetached = 1
     }
 }

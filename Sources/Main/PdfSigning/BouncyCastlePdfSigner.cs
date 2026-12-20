@@ -71,6 +71,24 @@ namespace DevOnBike.Heimdall.PdfSigning
             return generator.Generate(new CmsProcessableByteArray(content), encapsulate: false).GetEncoded("DER");
         }
 
+        /// <inheritdoc />
+        protected override byte[] GetSignatureValue(byte[] cms) =>
+            new CmsSignedData(cms).GetSignerInfos().GetSigners().First().GetSignature();
+
+        /// <inheritdoc />
+        protected override byte[] AddSignatureTimestamp(byte[] cms, byte[] timestampToken)
+        {
+            var data = new CmsSignedData(cms);
+            var signer = data.GetSignerInfos().GetSigners().First();
+
+            var attributes = (signer.UnsignedAttributes ?? new Org.BouncyCastle.Asn1.Cms.AttributeTable(new Asn1EncodableVector()))
+                .Add(new DerObjectIdentifier(AbstractPdfSignatureValidator.SignatureTimeStampOid), Asn1Object.FromByteArray(timestampToken));
+
+            var updated = SignerInformation.ReplaceUnsignedAttributes(signer, attributes);
+
+            return CmsSignedData.ReplaceSigners(data, new SignerInformationStore(updated)).GetEncoded("DER");
+        }
+
         private delegate bool TryExport(Span<byte> destination, out int bytesWritten);
 
         private static AsymmetricKeyParameter ImportKey(TryExport tryExport)
