@@ -3,3 +3,4 @@
 - format preserving encryption (FPE using BouncyCastle)
 - default (recommended) IRandom implementation
 - hashers abstractions and implementation (for calculating digest and password hashers)
+- PDF signing (PAdES-B-B style invisible signatures, pure .net `SignedCms` + BouncyCastle - can be used interchangeably)

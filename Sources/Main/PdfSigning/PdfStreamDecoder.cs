@@ -1,0 +1,169 @@
+using System.IO.Compression;
+
+namespace DevOnBike.Heimdall.PdfSigning
+{
+    /// <summary>
+    /// Decodes the streams the signer has to read itself: cross-reference streams and object streams.
+    /// Supports no filter or <c>/FlateDecode</c>, optionally with a PNG predictor (the form every
+    /// xref stream writer uses). Page content and images are never decoded.
+    /// </summary>
+    internal static class PdfStreamDecoder
+    {
+        /// <summary>Upper bound for a decoded structural stream; protects against decompression bombs.</summary>
+        private const int MaxDecodedLength = 256 * 1024 * 1024;
+
+        public static byte[] Decode(PdfDictionary dictionary, byte[] raw)
+        {
+            var filters = ReadFilters(dictionary);
+
+            if (filters.Count == 0)
+            {
+                return raw;
+            }
+
+            if (filters.Count > 1 || filters[0] is not ("/FlateDecode" or "/Fl"))
+            {
+                throw new NotSupportedException(
+                    $"A structural stream uses the filter chain '{string.Join(' ', filters)}'; only /FlateDecode is supported.");
+            }
+
+            byte[] inflated;
+
+            try
+            {
+                using var source = new MemoryStream(raw);
+                using var zlib = new ZLibStream(source, CompressionMode.Decompress);
+                using var sink = new MemoryStream();
+
+                var buffer = new byte[8192];
+                int read;
+
+                while ((read = zlib.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    if (sink.Length + read > MaxDecodedLength)
+                    {
+                        throw new FormatException("Malformed PDF: a structural stream is implausibly large once decompressed.");
+                    }
+
+                    sink.Write(buffer, 0, read);
+                }
+
+                inflated = sink.ToArray();
+            }
+            catch (InvalidDataException exception)
+            {
+                throw new FormatException("Malformed PDF: a structural stream does not inflate.", exception);
+            }
+
+            var parameters = ReadDecodeParameters(dictionary);
+
+            if (parameters is null || !parameters.TryGetInt("/Predictor", out var predictor) || predictor == 1)
+            {
+                return inflated;
+            }
+
+            if (predictor < 10)
+            {
+                throw new NotSupportedException($"The TIFF predictor ({predictor}) is not supported in structural streams.");
+            }
+
+            parameters.TryGetInt("/Colors", out var colors);
+            parameters.TryGetInt("/BitsPerComponent", out var bits);
+            parameters.TryGetInt("/Columns", out var columns);
+
+            return UndoPngPredictor(inflated, colors == 0 ? 1 : colors, bits == 0 ? 8 : bits, columns == 0 ? 1 : columns);
+        }
+
+        private static List<string> ReadFilters(PdfDictionary dictionary)
+        {
+            var filters = new List<string>();
+
+            if (!dictionary.TryGet("/Filter", out var entry))
+            {
+                return filters;
+            }
+
+            foreach (var part in dictionary.Text(entry).Split(['[', ']', ' ', '\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                filters.Add(part);
+            }
+
+            return filters;
+        }
+
+        private static PdfDictionary ReadDecodeParameters(PdfDictionary dictionary)
+        {
+            if (!dictionary.TryGet("/DecodeParms", out var entry))
+            {
+                return null;
+            }
+
+            var scanner = new PdfScanner(dictionary.Data, entry.ValueStart);
+
+            if (scanner.Peek("["))
+            {
+                scanner.Position++;
+            }
+
+            return scanner.Peek("<<") ? scanner.ReadDictionary() : null;
+        }
+
+        private static byte[] UndoPngPredictor(byte[] data, int colors, int bitsPerComponent, int columns)
+        {
+            var bytesPerPixel = Math.Max(1, colors * bitsPerComponent / 8);
+            var rowLength = (colors * bitsPerComponent * columns + 7) / 8;
+            var stride = rowLength + 1;
+
+            if (rowLength <= 0 || data.Length % stride != 0)
+            {
+                throw new FormatException("Malformed PDF: the predictor row layout does not match the stream length.");
+            }
+
+            var rows = data.Length / stride;
+            var result = new byte[rows * rowLength];
+
+            for (var row = 0; row < rows; row++)
+            {
+                var filter = data[row * stride];
+                var source = row * stride + 1;
+                var target = row * rowLength;
+                var above = target - rowLength;
+
+                for (var i = 0; i < rowLength; i++)
+                {
+                    var raw = data[source + i];
+                    var left = i >= bytesPerPixel ? result[target + i - bytesPerPixel] : 0;
+                    var up = row > 0 ? result[above + i] : 0;
+                    var upLeft = row > 0 && i >= bytesPerPixel ? result[above + i - bytesPerPixel] : 0;
+
+                    result[target + i] = filter switch
+                    {
+                        0 => raw,
+                        1 => (byte)(raw + left),
+                        2 => (byte)(raw + up),
+                        3 => (byte)(raw + ((left + up) >> 1)),
+                        4 => (byte)(raw + Paeth(left, up, upLeft)),
+                        _ => throw new FormatException($"Malformed PDF: unknown PNG predictor filter {filter}.")
+                    };
+                }
+            }
+
+            return result;
+        }
+
+        private static int Paeth(int left, int up, int upLeft)
+        {
+            var estimate = left + up - upLeft;
+            var distanceLeft = Math.Abs(estimate - left);
+            var distanceUp = Math.Abs(estimate - up);
+            var distanceUpLeft = Math.Abs(estimate - upLeft);
+
+            if (distanceLeft <= distanceUp && distanceLeft <= distanceUpLeft)
+            {
+                return left;
+            }
+
+            return distanceUp <= distanceUpLeft ? up : upLeft;
+        }
+    }
+}
