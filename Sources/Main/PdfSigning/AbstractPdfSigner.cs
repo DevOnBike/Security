@@ -44,12 +44,12 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new NotSupportedException("The document already has an /AcroForm (form fields or signatures); this is not supported yet.");
             }
 
-            if (!root.Dictionary.TryGet("/Pages", out var pagesEntry))
+            if (!root.Dictionary.Contains("/Pages"))
             {
                 throw new FormatException("Malformed PDF: the catalog has no /Pages.");
             }
 
-            var page = structure.FindFirstPage(structure.ReadRef(pagesEntry));
+            var page = structure.FindFirstPage(structure.ReadRef(root.Dictionary, "/Pages"));
 
             var signatureNumber = structure.Size;
             var widgetNumber = structure.Size + 1;
@@ -62,7 +62,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             // 1. catalog with /AcroForm
             offsets[root.Reference.Number] = (baseLength + update.Length, root.Reference.Generation);
 
-            WriteObject(update, root.Reference, EditDictionary(structure, root.Dictionary,
+            WriteObject(update, root.Reference, EditDictionary(root.Dictionary,
                 (root.Dictionary.End - 2, $" /AcroForm << /Fields [{widgetReference}] /SigFlags 3 >> ")));
 
             // 2. first page with the widget in /Annots
@@ -74,7 +74,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 annotsPosition = page.Dictionary.End - 2;
                 annotsText = $" /Annots [{widgetReference}] ";
             }
-            else if (structure.Data[annots.ValueStart] == (byte)'[')
+            else if (page.Dictionary.Data[annots.ValueStart] == (byte)'[')
             {
                 annotsPosition = annots.ValueEnd - 1;
                 annotsText = $" {widgetReference} ";
@@ -86,7 +86,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             offsets[page.Reference.Number] = (baseLength + update.Length, page.Reference.Generation);
 
-            WriteObject(update, page.Reference, EditDictionary(structure, page.Dictionary, (annotsPosition, annotsText)));
+            WriteObject(update, page.Reference, EditDictionary(page.Dictionary, (annotsPosition, annotsText)));
 
             // 3. signature dictionary
             var signingTime = options.SigningTime ?? DateTimeOffset.UtcNow;
@@ -140,51 +140,17 @@ namespace DevOnBike.Heimdall.PdfSigning
                 $"<< /Type /Annot /Subtype /Widget /FT /Sig /Rect [0 0 0 0] /F 132 /T {PdfString(options.FieldName)} " +
                 $"/V {signatureNumber} 0 R /P {page.Reference} >>");
 
-            // 5. xref section + trailer
+            // 5. cross-reference section + trailer, in the same form the document already uses
             var xrefOffset = baseLength + update.Length;
 
-            update.Append("xref\n");
-
-            var numbers = offsets.Keys.ToList();
-
-            for (var i = 0; i < numbers.Count;)
+            if (structure.UsesXrefStream)
             {
-                var runEnd = i;
-
-                while (runEnd + 1 < numbers.Count && numbers[runEnd + 1] == numbers[runEnd] + 1)
-                {
-                    runEnd++;
-                }
-
-                update.Append(numbers[i].ToString(CultureInfo.InvariantCulture)).Append(' ')
-                    .Append((runEnd - i + 1).ToString(CultureInfo.InvariantCulture)).Append('\n');
-
-                for (var j = i; j <= runEnd; j++)
-                {
-                    var (offset, generation) = offsets[numbers[j]];
-
-                    update.Append(offset.ToString("D10", CultureInfo.InvariantCulture)).Append(' ')
-                        .Append(generation.ToString("D5", CultureInfo.InvariantCulture)).Append(" n \n");
-                }
-
-                i = runEnd + 1;
+                AppendXrefStream(update, structure, offsets, structure.Size + 2, xrefOffset);
             }
-
-            update.Append("trailer\n<< /Size ").Append(structure.Size + 2).Append(" /Root ").Append(structure.Root);
-
-            if (structure.Info is { } info)
+            else
             {
-                update.Append(" /Info ").Append(info);
+                AppendClassicXref(update, structure, offsets, xrefOffset);
             }
-
-            update.Append(" /Prev ").Append(structure.StartXref);
-
-            if (structure.Id is not null)
-            {
-                update.Append(" /ID ").Append(structure.Id);
-            }
-
-            update.Append(" >>\nstartxref\n").Append(xrefOffset).Append("\n%%EOF\n");
 
             // 6. assemble, compute byte ranges, sign, embed
             var tail = Encoding.Latin1.GetBytes(update.ToString());
@@ -311,6 +277,111 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
         }
 
+        private static void AppendClassicXref(StringBuilder update, PdfStructure structure,
+            SortedDictionary<int, (long Offset, int Generation)> offsets, long xrefOffset)
+        {
+            update.Append("xref\n");
+
+            foreach (var (first, count) in Runs(offsets.Keys))
+            {
+                update.Append(first.ToString(CultureInfo.InvariantCulture)).Append(' ')
+                    .Append(count.ToString(CultureInfo.InvariantCulture)).Append('\n');
+
+                for (var number = first; number < first + count; number++)
+                {
+                    var (offset, generation) = offsets[number];
+
+                    update.Append(offset.ToString("D10", CultureInfo.InvariantCulture)).Append(' ')
+                        .Append(generation.ToString("D5", CultureInfo.InvariantCulture)).Append(" n \n");
+                }
+            }
+
+            update.Append("trailer\n<< /Size ").Append(structure.Size + 2).Append(" /Root ").Append(structure.Root);
+
+            AppendTrailerEntries(update, structure);
+
+            update.Append(" >>\nstartxref\n").Append(xrefOffset).Append("\n%%EOF\n");
+        }
+
+        /// <summary>
+        /// Writes the update's cross-reference as an uncompressed xref stream (one row per object, including
+        /// the stream itself). The binary rows are emitted as Latin-1 characters, one byte each.
+        /// </summary>
+        private static void AppendXrefStream(StringBuilder update, PdfStructure structure,
+            SortedDictionary<int, (long Offset, int Generation)> offsets, int streamNumber, long xrefOffset)
+        {
+            var entries = new SortedDictionary<int, (long Offset, int Generation)>(offsets)
+            {
+                [streamNumber] = (xrefOffset, 0)
+            };
+
+            var offsetWidth = xrefOffset > uint.MaxValue ? 8 : 4;
+            var rows = new StringBuilder();
+
+            foreach (var (_, (offset, generation)) in entries)
+            {
+                rows.Append((char)1);
+
+                for (var shift = (offsetWidth - 1) * 8; shift >= 0; shift -= 8)
+                {
+                    rows.Append((char)((offset >> shift) & 0xFF));
+                }
+
+                rows.Append((char)((generation >> 8) & 0xFF)).Append((char)(generation & 0xFF));
+            }
+
+            var index = new StringBuilder();
+
+            foreach (var (first, count) in Runs(entries.Keys))
+            {
+                index.Append(first).Append(' ').Append(count).Append(' ');
+            }
+
+            update.Append(streamNumber).Append(" 0 obj\n<< /Type /XRef /Size ").Append(structure.Size + 3)
+                .Append(" /W [1 ").Append(offsetWidth).Append(" 2] /Index [").Append(index.ToString().TrimEnd())
+                .Append("] /Root ").Append(structure.Root);
+
+            AppendTrailerEntries(update, structure);
+
+            update.Append(" /Length ").Append(rows.Length).Append(" >>\nstream\n").Append(rows).Append("\nendstream\nendobj\n")
+                .Append("startxref\n").Append(xrefOffset).Append("\n%%EOF\n");
+        }
+
+        private static void AppendTrailerEntries(StringBuilder update, PdfStructure structure)
+        {
+            if (structure.Info is { } info)
+            {
+                update.Append(" /Info ").Append(info);
+            }
+
+            update.Append(" /Prev ").Append(structure.StartXref);
+
+            if (structure.Id is not null)
+            {
+                update.Append(" /ID ").Append(structure.Id);
+            }
+        }
+
+        /// <summary>Groups ascending object numbers into (first, count) runs of consecutive numbers.</summary>
+        private static IEnumerable<(int First, int Count)> Runs(IEnumerable<int> numbers)
+        {
+            var list = numbers.ToList();
+
+            for (var i = 0; i < list.Count;)
+            {
+                var end = i;
+
+                while (end + 1 < list.Count && list[end + 1] == list[end] + 1)
+                {
+                    end++;
+                }
+
+                yield return (list[i], end - i + 1);
+
+                i = end + 1;
+            }
+        }
+
         private static string GetTemporaryPath(string outputPath)
         {
             var fullPath = Path.GetFullPath(outputPath);
@@ -339,11 +410,9 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>
         /// Re-emits <paramref name="dictionary"/> with <paramref name="insertion"/> spliced in at an absolute file offset.
         /// </summary>
-        private static string EditDictionary(PdfStructure structure, PdfDictionary dictionary, (int Position, string Text) insertion)
+        private static string EditDictionary(PdfDictionary dictionary, (int Position, string Text) insertion)
         {
-            var original = structure.Text(dictionary.Start, dictionary.End);
-
-            return original.Insert(insertion.Position - dictionary.Start, insertion.Text);
+            return dictionary.Text().Insert(insertion.Position - dictionary.Start, insertion.Text);
         }
 
         private static string FormatDate(DateTimeOffset time)

@@ -9,8 +9,9 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
     /// linearize, re-encrypt) invalidates the signature.
     /// </para>
     /// <para>
-    /// Version 1 supports unencrypted documents with a classic cross-reference table and no
-    /// existing <c>/AcroForm</c>; anything else raises <see cref="NotSupportedException"/>.
+    /// Unencrypted documents are supported with a classic cross-reference table, a cross-reference
+    /// stream, object streams or a hybrid-reference file (the update uses the same form). Documents with an existing
+    /// <c>/AcroForm</c> are not supported yet; anything unsupported raises <see cref="NotSupportedException"/>.
     /// </para>
     /// </summary>
     public interface IPdfSigner

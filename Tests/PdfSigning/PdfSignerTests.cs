@@ -296,7 +296,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var page = structure.ReadObject(new(3, 0));
 
             Assert.True(page.Dictionary.TryGet("/Annots", out var annots));
-            Assert.Contains("6 0 R", structure.Text(annots.ValueStart, annots.ValueEnd));
+            Assert.Contains("6 0 R", page.Dictionary.Text(annots));
         }
 
         [Theory]
@@ -311,7 +311,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Assert.True(structure.ReadObject(new(3, 0)).Dictionary.TryGet("/Annots", out var annots));
 
-            var text = structure.Text(annots.ValueStart, annots.ValueEnd);
+            var text = structure.ReadObject(new(3, 0)).Dictionary.Text(annots);
 
             Assert.Contains("4 0 R", text);
             Assert.Contains("6 0 R", text);
@@ -333,7 +333,6 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Assert.Throws<NotSupportedException>(() => signer.Sign(TestPdf.Create(trailerExtras: "/Encrypt 4 0 R"), Options()));
             Assert.Throws<NotSupportedException>(() => signer.Sign(TestPdf.Create(catalogExtras: "/AcroForm << /Fields [] >>"), Options()));
             Assert.Throws<NotSupportedException>(() => signer.Sign(TestPdf.Create(pageExtras: "/Annots 4 0 R"), Options()));
-            Assert.Throws<NotSupportedException>(() => signer.Sign(TestPdf.CreateWithXrefStream(), Options()));
         }
 
         [Theory]
@@ -399,7 +398,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
         private static PdfStructure PdfStructureFor(byte[] pdf) => PdfStructure.Parse(pdf);
 
-        private static (int First, int SecondStart, int SecondLength) ReadByteRange(byte[] signed)
+        internal static (int First, int SecondStart, int SecondLength) ReadByteRange(byte[] signed)
         {
             var match = ByteRangeRegex().Match(Encoding.Latin1.GetString(signed));
 
@@ -410,7 +409,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         }
 
         /// <summary>Re-reads the signature from the file and checks it against the covered byte ranges.</summary>
-        private static SignedCms VerifySignature(byte[] signed)
+        internal static SignedCms VerifySignature(byte[] signed)
         {
             var (first, secondStart, secondLength) = ReadByteRange(signed);
 

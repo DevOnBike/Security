@@ -60,13 +60,187 @@ namespace DevOnBike.Security.Tests.PdfSigning
             return [.. pdf, .. Encoding.Latin1.GetBytes(builder.ToString())];
         }
 
-        /// <summary>A file whose startxref points at an xref stream object instead of a classic table.</summary>
-        public static byte[] CreateWithXrefStream()
+        /// <summary>
+        /// A document that stores its cross-reference in an xref stream, optionally Flate-compressed with a
+        /// PNG "Up" predictor (as real writers do) and optionally packing catalog, page tree and page into
+        /// an object stream. Objects: 1 catalog, 2 pages, 3 page, 4 content, 5 object stream (if used), last = xref stream.
+        /// </summary>
+        public static byte[] CreateWithXrefStream(bool compressed = true, bool objectStream = true)
         {
-            const string head = "%PDF-1.7\n";
-            const string xrefObject = "9 0 obj\n<< /Type /XRef /Size 10 /Root 1 0 R >>\nstream\n\nendstream\nendobj\n";
+            using var file = new MemoryStream();
 
-            return Encoding.Latin1.GetBytes($"{head}{xrefObject}startxref\n{head.Length}\n%%EOF\n");
+            void Write(string text) => file.Write(Encoding.Latin1.GetBytes(text));
+
+            Write("%PDF-1.7\n%\u00e2\u00e3\u00cf\u00d3\n");
+
+            var offsets = new Dictionary<int, (int Kind, long Field2, int Field3)>
+            {
+                [0] = (0, 0, 65535)
+            };
+
+            const string catalog = "<< /Type /Catalog /Pages 2 0 R >>";
+            const string pages = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
+            const string page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>";
+
+            void Object(int number, string body)
+            {
+                offsets[number] = (1, file.Length, 0);
+                Write($"{number} 0 obj\n{body}\nendobj\n");
+            }
+
+            if (!objectStream)
+            {
+                Object(1, catalog);
+                Object(2, pages);
+                Object(3, page);
+            }
+
+            const string content = "0 0 m 100 100 l S";
+
+            Object(4, $"<< /Length {content.Length} >>\nstream\n{content}\nendstream");
+
+            var size = 5;
+
+            if (objectStream)
+            {
+                var bodies = new[] { catalog, pages, page };
+                var header = new StringBuilder();
+                var objects = new StringBuilder();
+
+                for (var i = 0; i < bodies.Length; i++)
+                {
+                    header.Append(i + 1).Append(' ').Append(objects.Length).Append(' ');
+                    objects.Append(bodies[i]).Append('\n');
+                    offsets[i + 1] = (2, 5, i);
+                }
+
+                var payload = Encoding.Latin1.GetBytes(header.ToString() + objects);
+                var stored = compressed ? Deflate(payload) : payload;
+                var filter = compressed ? " /Filter /FlateDecode" : "";
+
+                offsets[5] = (1, file.Length, 0);
+                Write($"5 0 obj\n<< /Type /ObjStm /N 3 /First {header.Length}{filter} /Length {stored.Length} >>\nstream\n");
+                file.Write(stored);
+                Write("\nendstream\nendobj\n");
+
+                size = 6;
+            }
+
+            var xrefNumber = size;
+            var xrefOffset = file.Length;
+
+            offsets[xrefNumber] = (1, xrefOffset, 0);
+
+            // rows: type(1) offset(4) generation/index(2)
+            var rows = new List<byte[]>();
+
+            for (var number = 0; number <= xrefNumber; number++)
+            {
+                var (kind, field2, field3) = offsets.TryGetValue(number, out var known) ? known : (0, 0L, 0);
+
+                rows.Add([(byte)kind, (byte)(field2 >> 24), (byte)(field2 >> 16), (byte)(field2 >> 8), (byte)field2, (byte)(field3 >> 8), (byte)field3]);
+            }
+
+            byte[] data;
+            var parameters = "";
+
+            if (compressed)
+            {
+                // PNG "Up" predictor: every row stored as the difference to the previous one
+                var predicted = new List<byte>();
+                var previous = new byte[7];
+
+                foreach (var row in rows)
+                {
+                    predicted.Add(2);
+
+                    for (var i = 0; i < row.Length; i++)
+                    {
+                        predicted.Add((byte)(row[i] - previous[i]));
+                    }
+
+                    previous = row;
+                }
+
+                data = Deflate([.. predicted]);
+                parameters = " /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 7 >>";
+            }
+            else
+            {
+                data = [.. rows.SelectMany(r => r)];
+            }
+
+            Write($"{xrefNumber} 0 obj\n<< /Type /XRef /Size {xrefNumber + 1} /W [1 4 2] /Root 1 0 R " +
+                "/ID [<0123456789ABCDEF0123456789ABCDEF> <0123456789ABCDEF0123456789ABCDEF>]" +
+                $"{parameters} /Length {data.Length} >>\nstream\n");
+            file.Write(data);
+            Write($"\nendstream\nendobj\nstartxref\n{xrefOffset}\n%%EOF\n");
+
+            return file.ToArray();
+        }
+
+        /// <summary>
+        /// A hybrid-reference file: a classic table that hides the page (object 3, free in the table) plus an
+        /// <c>/XRefStm</c> stream that points it into an object stream.
+        /// </summary>
+        public static byte[] CreateHybrid()
+        {
+            using var file = new MemoryStream();
+
+            void Write(string text) => file.Write(Encoding.Latin1.GetBytes(text));
+
+            Write("%PDF-1.5\n");
+
+            var offsets = new Dictionary<int, long>();
+
+            void Object(int number, string body)
+            {
+                offsets[number] = file.Length;
+                Write($"{number} 0 obj\n{body}\nendobj\n");
+            }
+
+            Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+            Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+            Object(4, "<< /Length 0 >>\nstream\n\nendstream");
+
+            var page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>";
+            var header = "3 0 ";
+
+            offsets[5] = file.Length;
+            Write($"5 0 obj\n<< /Type /ObjStm /N 1 /First {header.Length} /Length {header.Length + page.Length} >>\nstream\n{header}{page}\nendstream\nendobj\n");
+
+            // the supplementary stream only describes object 3 (type 2: object stream 5, index 0)
+            var streamOffset = file.Length;
+            byte[] row = [2, 0, 0, 0, 5, 0, 0];
+
+            Write($"6 0 obj\n<< /Type /XRef /Size 7 /W [1 4 2] /Index [3 1] /Length {row.Length} >>\nstream\n");
+            file.Write(row);
+            Write("\nendstream\nendobj\n");
+
+            var xref = file.Length;
+
+            Write("xref\n0 7\n0000000000 65535 f \n");
+
+            for (var number = 1; number <= 6; number++)
+            {
+                Write(offsets.TryGetValue(number, out var offset) ? $"{offset:D10} 00000 n \n" : "0000000000 00000 f \n");
+            }
+
+            Write($"trailer\n<< /Size 7 /Root 1 0 R /XRefStm {streamOffset} >>\nstartxref\n{xref}\n%%EOF\n");
+
+            return file.ToArray();
+        }
+
+        private static byte[] Deflate(byte[] data)
+        {
+            using var sink = new MemoryStream();
+
+            using (var zlib = new System.IO.Compression.ZLibStream(sink, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+            {
+                zlib.Write(data);
+            }
+
+            return sink.ToArray();
         }
     }
 }
