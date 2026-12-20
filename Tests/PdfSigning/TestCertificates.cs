@@ -30,10 +30,15 @@ namespace DevOnBike.Security.Tests.PdfSigning
             // detach the certificate from the (disposed) key object that created it
             using (certificate)
             {
+                // EphemeralKeySet is not supported on macOS (PlatformNotSupportedException)
+                var flags = OperatingSystem.IsMacOS()
+                    ? X509KeyStorageFlags.Exportable
+                    : X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet;
+
                 return X509CertificateLoader.LoadPkcs12(
                     certificate.Export(X509ContentType.Pfx),
                     password: null,
-                    X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet);
+                    flags);
             }
         }
     }
