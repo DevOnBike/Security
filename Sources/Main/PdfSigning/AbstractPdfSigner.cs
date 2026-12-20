@@ -108,10 +108,15 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             EnsureNotCertified(structure, root);
 
-            var page = structure.FindFirstPage(structure.ReadRef(root.Dictionary, "/Pages"));
+            var appearance = options.Appearance;
+            var page = structure.FindPage(structure.ReadRef(root.Dictionary, "/Pages"), (appearance?.PageNumber ?? 1) - 1, out _);
 
             var signatureNumber = structure.Size;
             var widgetNumber = structure.Size + 1;
+            var nextNumber = structure.Size + 2;
+            var appearanceNumber = appearance is null ? 0 : nextNumber++;
+            var xrefNumber = nextNumber++; // used only when the update is written as an xref stream
+            var trailerSize = appearance is null ? structure.Size + 2 : structure.Size + 3;
             var widgetReference = new PdfRef(widgetNumber, 0).ToString();
 
             var baseLength = pdf.Length + (pdf[^1] is 10 or 13 ? 0 : 1);
@@ -247,23 +252,41 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             update.Append(signatureHeader).Append(signatureText).Append("\nendobj\n");
 
-            // 4. signature field / widget (invisible)
+            // 4. signature field / widget (invisible unless an appearance is requested)
             offsets[widgetNumber] = (baseLength + update.Length, 0);
 
-            WriteObject(update, new PdfRef(widgetNumber, 0),
-                $"<< /Type /Annot /Subtype /Widget /FT /Sig /Rect [0 0 0 0] /F 132 /T {PdfString(fieldName)} " +
-                $"/V {signatureNumber} 0 R /P {page.Reference} >>");
+            if (appearance is null)
+            {
+                WriteObject(update, new PdfRef(widgetNumber, 0),
+                    $"<< /Type /Annot /Subtype /Widget /FT /Sig /Rect [0 0 0 0] /F 132 /T {PdfString(fieldName)} " +
+                    $"/V {signatureNumber} 0 R /P {page.Reference} >>");
+            }
+            else
+            {
+                var rectangle = FormattableString.Invariant(
+                    $"[{Math.Round(appearance.X, 2)} {Math.Round(appearance.Y, 2)} {Math.Round(appearance.X + appearance.Width, 2)} {Math.Round(appearance.Y + appearance.Height, 2)}]");
+
+                WriteObject(update, new PdfRef(widgetNumber, 0),
+                    $"<< /Type /Annot /Subtype /Widget /FT /Sig /Rect {rectangle} /F 132 /T {PdfString(fieldName)} " +
+                    $"/V {signatureNumber} 0 R /P {page.Reference} /AP << /N {appearanceNumber} 0 R >> >>");
+
+                offsets[appearanceNumber] = (baseLength + update.Length, 0);
+
+                var text = appearance.Text ?? PdfAppearanceWriter.DefaultText(signerName, signingTime, options.Reason, options.Location);
+
+                WriteObject(update, new PdfRef(appearanceNumber, 0), PdfAppearanceWriter.Build(appearance, text));
+            }
 
             // 5. cross-reference section + trailer, in the same form the document already uses
             var xrefOffset = baseLength + update.Length;
 
             if (structure.UsesXrefStream)
             {
-                AppendXrefStream(update, structure, offsets, structure.Size + 2, xrefOffset);
+                AppendXrefStream(update, structure, offsets, xrefNumber, trailerSize + 1, xrefOffset);
             }
             else
             {
-                AppendClassicXref(update, structure, offsets, xrefOffset);
+                AppendClassicXref(update, structure, offsets, trailerSize, xrefOffset);
             }
 
             // 6. assemble, compute byte ranges, sign, embed
@@ -470,7 +493,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         private static void AppendClassicXref(StringBuilder update, PdfStructure structure,
-            SortedDictionary<int, (long Offset, int Generation)> offsets, long xrefOffset)
+            SortedDictionary<int, (long Offset, int Generation)> offsets, int trailerSize, long xrefOffset)
         {
             update.Append("xref\n");
 
@@ -488,7 +511,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 }
             }
 
-            update.Append("trailer\n<< /Size ").Append(structure.Size + 2).Append(" /Root ").Append(structure.Root);
+            update.Append("trailer\n<< /Size ").Append(trailerSize).Append(" /Root ").Append(structure.Root);
 
             AppendTrailerEntries(update, structure);
 
@@ -500,7 +523,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// the stream itself). The binary rows are emitted as Latin-1 characters, one byte each.
         /// </summary>
         private static void AppendXrefStream(StringBuilder update, PdfStructure structure,
-            SortedDictionary<int, (long Offset, int Generation)> offsets, int streamNumber, long xrefOffset)
+            SortedDictionary<int, (long Offset, int Generation)> offsets, int streamNumber, int size, long xrefOffset)
         {
             var entries = new SortedDictionary<int, (long Offset, int Generation)>(offsets)
             {
@@ -529,7 +552,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 index.Append(first).Append(' ').Append(count).Append(' ');
             }
 
-            update.Append(streamNumber).Append(" 0 obj\n<< /Type /XRef /Size ").Append(structure.Size + 3)
+            update.Append(streamNumber).Append(" 0 obj\n<< /Type /XRef /Size ").Append(size)
                 .Append(" /W [1 ").Append(offsetWidth).Append(" 2] /Index [").Append(index.ToString().TrimEnd())
                 .Append("] /Root ").Append(structure.Root);
 

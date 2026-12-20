@@ -331,31 +331,73 @@ namespace DevOnBike.Heimdall.PdfSigning
             return reference;
         }
 
-        /// <summary>Follows <c>/Kids</c> from the page tree root down to the first leaf page.</summary>
-        public PdfObject FindFirstPage(PdfRef pagesRoot)
+        /// <summary>The first leaf page of the page tree.</summary>
+        public PdfObject FindFirstPage(PdfRef pagesRoot) => FindPage(pagesRoot, 0, out _);
+
+        /// <summary>
+        /// Finds the leaf page at the zero-based <paramref name="index"/> in document order. <paramref name="pageCount"/>
+        /// is the number of pages when the whole tree had to be walked, otherwise the root's <c>/Count</c> or -1.
+        /// Throws <see cref="ArgumentOutOfRangeException"/> when the document has fewer pages.
+        /// </summary>
+        public PdfObject FindPage(PdfRef pagesRoot, int index, out int pageCount)
         {
-            var current = pagesRoot;
+            var budget = 100000;
+            var remaining = index;
+            var root = ReadObject(pagesRoot);
 
-            for (var depth = 0; depth < 64; depth++)
+            pageCount = root.Dictionary.TryGetInt("/Count", out var declared) ? declared : -1;
+
+            var found = Descend(root, ref remaining, ref budget, 0);
+
+            if (found is null)
             {
-                var obj = ReadObject(current);
+                throw new ArgumentOutOfRangeException(nameof(index), index + 1,
+                    "The document has fewer pages than the requested page number.");
+            }
 
-                if (!obj.Dictionary.TryGet("/Kids", out var kids))
+            return found;
+        }
+
+        private PdfObject Descend(PdfObject node, ref int remaining, ref int budget, int depth)
+        {
+            if (--budget < 0 || depth > 64)
+            {
+                throw new FormatException("Malformed PDF: the page tree is too large or too deep.");
+            }
+
+            if (!node.Dictionary.Contains("/Kids"))
+            {
+                if (remaining == 0)
                 {
-                    return obj;
+                    return node;
                 }
 
-                var scanner = new PdfScanner(obj.Dictionary.Data, kids.ValueStart);
+                remaining--;
 
-                scanner.Expect("[");
+                return null;
+            }
 
-                if (!scanner.TryReadRef(out current))
+            foreach (var kid in ReadReferenceArray(node.Dictionary, "/Kids"))
+            {
+                var child = ReadObject(kid);
+
+                // skip a whole subtree when its declared page count says the wanted page is not inside
+                if (child.Dictionary.Contains("/Kids") && child.Dictionary.TryGetInt("/Count", out var count) && count >= 0 && remaining >= count)
                 {
-                    throw new FormatException("Malformed PDF: the page tree has no pages.");
+                    remaining -= count;
+
+                    continue;
+                }
+
+                var found = Descend(child, ref remaining, ref budget, depth + 1);
+
+                if (found is not null)
+                {
+                    return found;
                 }
             }
 
-            throw new FormatException("Malformed PDF: the page tree is too deep.");
+            return null;
         }
 
         private (byte[] Data, int Offset) LocateCompressed(PdfRef reference, int streamNumber)

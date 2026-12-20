@@ -173,6 +173,20 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             File.WriteAllBytes(Path.Combine(directory, "test-certificate.cer"), TestCertificates.Rsa.Export(X509ContentType.Cert));
 
+            // a visible signature (Polish text is folded to WinAnsi) on the first page of a real QuestPDF document
+            var visible = Path.Combine(directory, "multi-page-visible-signature.pdf");
+
+            File.WriteAllBytes(visible, new MicrosoftPdfSigner().Sign(Generate("multi-page-with-links"), new PdfSigningOptions
+            {
+                Certificate = TestCertificates.Rsa,
+                Name = "Zażółć Gęślą",
+                Reason = "Zatwierdzenie dokumentu",
+                Location = "Łódź",
+                Appearance = new PdfSignatureAppearance { PageNumber = 2, X = 300, Y = 60, Width = 250, Height = 70 }
+            }));
+
+            written.Add(visible);
+
             // a second signature on a document that is already signed
             var twice = Path.Combine(directory, "plain-two-signatures.pdf");
 

@@ -52,6 +52,11 @@ namespace DevOnBike.Heimdall.PdfSigning
         public string FieldName { get; init; }
 
         /// <summary>
+        /// Makes the signature visible (a box with text on a page). Null (default) keeps it invisible.
+        /// </summary>
+        public PdfSignatureAppearance Appearance { get; init; }
+
+        /// <summary>
         /// Signature container: <c>adbe.pkcs7.detached</c> (default, accepted by every viewer) or
         /// <c>ETSI.CAdES.detached</c> (the sub-filter PAdES asks for). The CMS inside is identical.
         /// </summary>
@@ -81,6 +86,8 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 throw new ArgumentException("The signing certificate has no private key.", nameof(Certificate));
             }
+
+            Appearance?.Validate();
 
             if (SignatureSize < MinSignatureSize || SignatureSize > MaxSignatureSize)
             {

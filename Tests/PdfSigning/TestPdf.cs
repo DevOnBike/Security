@@ -47,6 +47,44 @@ namespace DevOnBike.Security.Tests.PdfSigning
             return Encoding.Latin1.GetBytes(builder.ToString());
         }
 
+        /// <summary>
+        /// A document with a nested page tree: root 2 (/Count 3) has kids 3 (a /Pages node with pages 5 and 6) and 4 (a page).
+        /// In document order the pages are 5, 6, 4.
+        /// </summary>
+        public static byte[] CreateNestedPages()
+        {
+            var builder = new StringBuilder("%PDF-1.7\n");
+            var offsets = new SortedDictionary<int, int>();
+
+            void Object(int number, string body)
+            {
+                offsets[number] = builder.Length;
+                builder.Append(number).Append(" 0 obj\n").Append(body).Append("\nendobj\n");
+            }
+
+            const string page = "/Type /Page /MediaBox [0 0 595 842]";
+
+            Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+            Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 3 >>");
+            Object(3, "<< /Type /Pages /Parent 2 0 R /Kids [5 0 R 6 0 R] /Count 2 >>");
+            Object(4, $"<< {page} /Parent 2 0 R >>");
+            Object(5, $"<< {page} /Parent 3 0 R >>");
+            Object(6, $"<< {page} /Parent 3 0 R >>");
+
+            var xref = builder.Length;
+
+            builder.Append("xref\n0 7\n0000000000 65535 f \n");
+
+            foreach (var offset in offsets.Values)
+            {
+                builder.Append(offset.ToString("D10")).Append(" 00000 n \n");
+            }
+
+            builder.Append("trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n").Append(xref).Append("\n%%EOF\n");
+
+            return Encoding.Latin1.GetBytes(builder.ToString());
+        }
+
         /// <summary>Appends an incremental update that redefines the first page.</summary>
         public static byte[] WithUpdatedPage(byte[] pdf, string pageExtras)
         {
