@@ -17,6 +17,25 @@ namespace DevOnBike.Security.Tests.PdfSigning
             return Reload(request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30)));
         }
 
+        /// <summary>An RSA certificate with chosen key size, key usage and extended key usage (null = extension absent).</summary>
+        public static X509Certificate2 CreateCustom(string subject, int rsaBits = 2048, X509KeyUsageFlags? usage = null, string extendedUsage = null)
+        {
+            using var key = RSA.Create(rsaBits);
+            var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+
+            if (usage is { } flags)
+            {
+                request.CertificateExtensions.Add(new X509KeyUsageExtension(flags, true));
+            }
+
+            if (extendedUsage is not null)
+            {
+                request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(extendedUsage)], false));
+            }
+
+            return Reload(request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30)));
+        }
+
         public static X509Certificate2 CreateEcdsa(string subject)
         {
             using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);

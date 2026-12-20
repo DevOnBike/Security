@@ -70,6 +70,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 SignatureValid = true,
                 Signer = signerCertificate,
                 Certificates = certificates,
+                DigestAlgorithmOid = signer.DigestAlgorithmID.Algorithm.Id,
                 SigningCertificateV2 = v2,
                 SigningCertificateV1 = v1,
                 Timestamp = CheckTimestamp(signer)

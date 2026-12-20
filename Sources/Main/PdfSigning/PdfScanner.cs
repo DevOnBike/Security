@@ -9,6 +9,7 @@ namespace DevOnBike.Heimdall.PdfSigning
     internal sealed class PdfScanner
     {
         private readonly PdfBytes _data;
+        private int _nesting;
 
         public PdfScanner(byte[] data, int position)
             : this(new PdfBytes(data), position)
@@ -181,20 +182,28 @@ namespace DevOnBike.Heimdall.PdfSigning
             if (b == (byte)'<' && Position + 1 < _data.Length && _data[Position + 1] == (byte)'<')
             {
                 Position += 2;
+                Enter();
 
-                while (true)
+                try
                 {
-                    SkipWhitespace();
-
-                    if (Peek(">>"))
+                    while (true)
                     {
-                        Position += 2;
+                        SkipWhitespace();
 
-                        return Position;
+                        if (Peek(">>"))
+                        {
+                            Position += 2;
+
+                            return Position;
+                        }
+
+                        SkipValue(); // key
+                        SkipValue(); // value
                     }
-
-                    SkipValue(); // key
-                    SkipValue(); // value
+                }
+                finally
+                {
+                    _nesting--;
                 }
             }
 
@@ -203,6 +212,11 @@ namespace DevOnBike.Heimdall.PdfSigning
                 while (Position < _data.Length && _data[Position] != (byte)'>')
                 {
                     Position++;
+                }
+
+                if (Position >= _data.Length)
+                {
+                    throw new FormatException("Malformed PDF: unterminated hexadecimal string.");
                 }
 
                 return ++Position;
@@ -236,22 +250,30 @@ namespace DevOnBike.Heimdall.PdfSigning
             if (b == (byte)'[')
             {
                 Position++;
+                Enter();
 
-                while (true)
+                try
                 {
-                    SkipWhitespace();
-
-                    if (AtEnd)
+                    while (true)
                     {
-                        throw new FormatException("Malformed PDF: unterminated array.");
-                    }
+                        SkipWhitespace();
 
-                    if (_data[Position] == (byte)']')
-                    {
-                        return ++Position;
-                    }
+                        if (AtEnd)
+                        {
+                            throw new FormatException("Malformed PDF: unterminated array.");
+                        }
 
-                    SkipValue();
+                        if (_data[Position] == (byte)']')
+                        {
+                            return ++Position;
+                        }
+
+                        SkipValue();
+                    }
+                }
+                finally
+                {
+                    _nesting--;
                 }
             }
 
@@ -295,6 +317,17 @@ namespace DevOnBike.Heimdall.PdfSigning
             return Position;
         }
 
+        /// <summary>Counts one more level of arrays/dictionaries; the scanner recurses, so the depth must stay bounded.</summary>
+        private void Enter()
+        {
+            if (++_nesting > PdfLimits.MaxNesting)
+            {
+                _nesting--;
+
+                throw new FormatException($"Malformed PDF: arrays and dictionaries are nested more than {PdfLimits.MaxNesting} levels deep.");
+            }
+        }
+
         /// <summary>
         /// Reads a dictionary at the current position and returns its entries as
         /// (name, value start, value end) offsets plus the dictionary's own span.
@@ -306,36 +339,44 @@ namespace DevOnBike.Heimdall.PdfSigning
             var start = Position;
 
             Expect("<<");
+            Enter();
 
-            var entries = new List<PdfEntry>();
-
-            while (true)
+            try
             {
-                SkipWhitespace();
+                var entries = new List<PdfEntry>();
 
-                if (Peek(">>"))
+                while (true)
                 {
-                    Position += 2;
+                    SkipWhitespace();
 
-                    return new PdfDictionary(_data, start, Position, entries);
+                    if (Peek(">>"))
+                    {
+                        Position += 2;
+
+                        return new PdfDictionary(_data, start, Position, entries);
+                    }
+
+                    if (AtEnd || _data[Position] != (byte)'/')
+                    {
+                        throw new FormatException($"Malformed PDF: dictionary key expected at offset {Position}.");
+                    }
+
+                    var keyStart = Position;
+                    SkipValue();
+
+                    var key = _data.Latin1(keyStart, Position - keyStart);
+
+                    SkipWhitespace();
+
+                    var valueStart = Position;
+                    var valueEnd = SkipValue();
+
+                    entries.Add(new PdfEntry(key, valueStart, valueEnd));
                 }
-
-                if (AtEnd || _data[Position] != (byte)'/')
-                {
-                    throw new FormatException($"Malformed PDF: dictionary key expected at offset {Position}.");
-                }
-
-                var keyStart = Position;
-                SkipValue();
-
-                var key = _data.Latin1(keyStart, Position - keyStart);
-
-                SkipWhitespace();
-
-                var valueStart = Position;
-                var valueEnd = SkipValue();
-
-                entries.Add(new PdfEntry(key, valueStart, valueEnd));
+            }
+            finally
+            {
+                _nesting--;
             }
         }
     }

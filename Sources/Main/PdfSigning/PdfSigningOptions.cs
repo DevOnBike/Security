@@ -106,6 +106,12 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 throw new ArgumentException("FieldName must not be empty.", nameof(FieldName));
             }
+
+            // a period separates the parts of a qualified field name (ISO 32000-1, 12.7.3.2), so it cannot be inside one
+            if (FieldName is not null && FieldName.Contains('.'))
+            {
+                throw new ArgumentException("FieldName must not contain a period.", nameof(FieldName));
+            }
         }
     }
 }

@@ -10,7 +10,7 @@ namespace DevOnBike.Heimdall.PdfSigning
     internal static class PdfStreamDecoder
     {
         /// <summary>Upper bound for a decoded structural stream; protects against decompression bombs.</summary>
-        private const int MaxDecodedLength = 256 * 1024 * 1024;
+        private const int MaxDecodedLength = PdfLimits.MaxDecodedStream;
 
         public static byte[] Decode(PdfDictionary dictionary, byte[] raw)
         {
@@ -50,8 +50,9 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 inflated = sink.ToArray();
             }
-            catch (InvalidDataException exception)
+            catch (Exception exception) when (exception is InvalidDataException or IOException)
             {
+                // a corrupt deflate stream surfaces as ZLibException (an IOException), not only InvalidDataException
                 throw new FormatException("Malformed PDF: a structural stream does not inflate.", exception);
             }
 
@@ -71,7 +72,17 @@ namespace DevOnBike.Heimdall.PdfSigning
             parameters.TryGetInt("/BitsPerComponent", out var bits);
             parameters.TryGetInt("/Columns", out var columns);
 
-            return UndoPngPredictor(inflated, colors == 0 ? 1 : colors, bits == 0 ? 8 : bits, columns == 0 ? 1 : columns);
+            colors = colors == 0 ? 1 : colors;
+            bits = bits == 0 ? 8 : bits;
+            columns = columns == 0 ? 1 : columns;
+
+            // the row length is computed from numbers in the file: keep them in a sane range (and compute it in long below)
+            if (colors is < 1 or > 32 || bits is not (1 or 2 or 4 or 8 or 16) || columns is < 1 or > (1 << 24))
+            {
+                throw new FormatException("Malformed PDF: the predictor parameters are out of range.");
+            }
+
+            return UndoPngPredictor(inflated, colors, bits, columns);
         }
 
         private static List<string> ReadFilters(PdfDictionary dictionary)
@@ -111,7 +122,14 @@ namespace DevOnBike.Heimdall.PdfSigning
         private static byte[] UndoPngPredictor(byte[] data, int colors, int bitsPerComponent, int columns)
         {
             var bytesPerPixel = Math.Max(1, colors * bitsPerComponent / 8);
-            var rowLength = (colors * bitsPerComponent * columns + 7) / 8;
+            var rowBytes = ((long)colors * bitsPerComponent * columns + 7) / 8;
+
+            if (rowBytes > data.Length)
+            {
+                throw new FormatException("Malformed PDF: the predictor row layout does not match the stream length.");
+            }
+
+            var rowLength = (int)rowBytes;
             var stride = rowLength + 1;
 
             if (rowLength <= 0 || data.Length % stride != 0)

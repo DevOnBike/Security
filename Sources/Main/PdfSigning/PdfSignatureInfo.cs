@@ -51,8 +51,11 @@ namespace DevOnBike.Heimdall.PdfSigning
         public IReadOnlyList<string> Errors { get; init; } = [];
 
         /// <summary>
-        /// Integrity holds, the chain (when requested) and the timestamp (when present) are valid.
-        /// Says nothing about whether the document was changed after this signature; see <see cref="CoversWholeDocument"/>.
+        /// Integrity holds, the algorithms and the certificate purpose are acceptable, the chain (when requested) and the
+        /// timestamp (when present) are valid, and no unsigned content follows the last signature of the document.
+        /// A signature followed by another signature is still valid; whether that later revision changed something
+        /// the earlier signer did not approve is not evaluated (see <see cref="CoversWholeDocument"/>
+        /// and <see cref="PdfValidationOptions.RequireWholeDocumentCoverage"/>).
         /// </summary>
         public bool IsValid { get; init; }
     }

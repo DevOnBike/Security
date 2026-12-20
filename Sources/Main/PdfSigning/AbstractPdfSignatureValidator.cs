@@ -37,6 +37,21 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             options ??= new PdfValidationOptions();
 
+            try
+            {
+                return ValidateDocument(pdf, options);
+            }
+            catch (Exception exception) when (exception is IndexOutOfRangeException or OverflowException or InvalidCastException
+                                                  or KeyNotFoundException or InvalidDataException or ArgumentOutOfRangeException
+                                                  or IOException or InvalidOperationException)
+            {
+                // the file is the untrusted party: whatever arithmetic or lookup it broke, the document is malformed
+                throw new FormatException("Malformed PDF: the document structure could not be read.", exception);
+            }
+        }
+
+        private IReadOnlyList<PdfSignatureInfo> ValidateDocument(byte[] pdf, PdfValidationOptions options)
+        {
             var structure = PdfStructure.Parse(pdf);
             var root = structure.ReadObject(structure.Root).Dictionary;
             var acroForm = structure.ReadDictionaryValue(root, "/AcroForm");
@@ -46,7 +61,55 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return [];
             }
 
-            return [.. structure.ReadSignatures(acroForm).Select(s => ValidateOne(pdf, s.FieldName, s.Signature, options))];
+            var signatures = structure.ReadSignatures(acroForm);
+
+            if (signatures.Count > PdfLimits.MaxSignatures)
+            {
+                throw new FormatException($"Malformed PDF: more than {PdfLimits.MaxSignatures} signatures.");
+            }
+
+            var results = signatures.Select(s => ValidateOne(pdf, s.FieldName, s.Signature, options)).ToList();
+
+            return ApplyDocumentPolicy(results, options);
+        }
+
+        /// <summary>
+        /// Content after the last signature is unsigned, so nothing vouches for it: a signature that is otherwise fine is then
+        /// reported invalid (the incremental-save attack appends a revision that rewrites the visible page).
+        /// </summary>
+        private static List<PdfSignatureInfo> ApplyDocumentPolicy(List<PdfSignatureInfo> results, PdfValidationOptions options)
+        {
+            // a signature only vouches for the tail when it is itself acceptable (chain, algorithms, purpose), not merely genuine:
+            // otherwise an attacker could append a revision and sign it with a throwaway certificate
+            var tailSigned = options.AllowDataAfterLastSignature || results.Any(r => r.IsValid && r.CoversWholeDocument);
+
+            for (var i = 0; i < results.Count; i++)
+            {
+                var info = results[i];
+
+                if (!info.IsValid)
+                {
+                    continue;
+                }
+
+                string error = null;
+
+                if (!tailSigned)
+                {
+                    error = "The document contains data after the last signature, which no signature covers.";
+                }
+                else if (options.RequireWholeDocumentCoverage && !info.CoversWholeDocument)
+                {
+                    error = "The document was extended after this signature (RequireWholeDocumentCoverage is on).";
+                }
+
+                if (error is not null)
+                {
+                    results[i] = Clone(info, [.. info.Errors, error], isValid: false);
+                }
+            }
+
+            return results;
         }
 
         /// <inheritdoc />
@@ -112,6 +175,13 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 AsnDecoder.ReadEncodedValue(padded, AsnEncodingRules.BER, out _, out _, out var length);
 
+                // The reserved space after the CMS is zero padding. Anything else is data smuggled into the signed
+                // document (it is not covered by the signature) and would let one signature stand for many files.
+                if (padded.AsSpan(length).IndexOfAnyExcept((byte)0) >= 0)
+                {
+                    return Finish(info, errors, "The /Contents value has data other than zero padding after the CMS structure.", integrity: false);
+                }
+
                 cms = padded[..length];
             }
             catch (Exception exception) when (exception is FormatException or AsnContentException or ArgumentException)
@@ -144,10 +214,32 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 errors.Add(check.Error ?? "The signature does not match the signed bytes.");
             }
-            else if (!MatchesSigningCertificate(check, out var bindingError))
+            else if (!MatchesSigningCertificate(check, subFilter, out var bindingError))
             {
                 integrity = false;
                 errors.Add(bindingError);
+            }
+
+            if (integrity)
+            {
+                // the signature is genuine; these decide whether it is also worth anything
+                try
+                {
+                    if (!options.AllowWeakAlgorithms && WeakAlgorithm(check) is { } weak)
+                    {
+                        errors.Add(weak);
+                    }
+
+                    if (!options.AllowAnyCertificatePurpose && check.Signer is not null && PurposeError(check.Signer) is { } purpose)
+                    {
+                        errors.Add(purpose);
+                    }
+                }
+                catch (CryptographicException exception)
+                {
+                    // a malformed certificate extension or key: fail closed, and the same way for both validators
+                    errors.Add($"The signer certificate could not be evaluated: {exception.Message}");
+                }
             }
 
             PdfTimestampInfo timestamp = null;
@@ -223,6 +315,88 @@ namespace DevOnBike.Heimdall.PdfSigning
             };
         }
 
+        private static PdfSignatureInfo Clone(PdfSignatureInfo info, IReadOnlyList<string> errors, bool isValid)
+        {
+            return new PdfSignatureInfo
+            {
+                FieldName = info.FieldName,
+                SubFilter = info.SubFilter,
+                SignerName = info.SignerName,
+                Reason = info.Reason,
+                Location = info.Location,
+                ClaimedSigningTime = info.ClaimedSigningTime,
+                SignerCertificate = info.SignerCertificate,
+                SignedLength = info.SignedLength,
+                CoversWholeDocument = info.CoversWholeDocument,
+                CertificateChainValid = info.CertificateChainValid,
+                Timestamp = info.Timestamp,
+                IntegrityValid = info.IntegrityValid,
+                Errors = errors,
+                IsValid = isValid
+            };
+        }
+
+        private static string WeakAlgorithm(CmsCheck check)
+        {
+            var digest = check.DigestAlgorithmOid switch
+            {
+                "1.3.14.3.2.26" => "SHA-1",
+                "1.2.840.113549.2.5" => "MD5",
+                "1.2.840.113549.2.4" => "MD4",
+                "1.2.840.113549.2.2" => "MD2",
+                _ => null
+            };
+
+            if (digest is not null)
+            {
+                return $"The signature uses the weak digest algorithm {digest}.";
+            }
+
+            if (check.Signer is null)
+            {
+                return null;
+            }
+
+            using var rsa = check.Signer.GetRSAPublicKey();
+
+            if (rsa is { KeySize: < 2048 })
+            {
+                return $"The signer's RSA key has only {rsa.KeySize} bits (at least 2048 are required).";
+            }
+
+            using var ecdsa = check.Signer.GetECDsaPublicKey();
+
+            if (ecdsa is { KeySize: < 224 })
+            {
+                return $"The signer's EC key has only {ecdsa.KeySize} bits (at least 224 are required).";
+            }
+
+            return null;
+        }
+
+        /// <summary>Extended key usages under which a certificate may sign documents: e-mail protection, Microsoft and Adobe document signing, any.</summary>
+        private static readonly string[] DocumentSigningUsages =
+            ["1.3.6.1.5.5.7.3.4", "1.3.6.1.4.1.311.10.3.12", "1.2.840.113583.1.1.5", "2.5.29.37.0"];
+
+        private static string PurposeError(X509Certificate2 certificate)
+        {
+            var usage = certificate.Extensions.OfType<X509KeyUsageExtension>().FirstOrDefault();
+
+            if (usage is not null && (usage.KeyUsages & (X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation)) == 0)
+            {
+                return "The signer certificate's key usage does not allow digital signatures.";
+            }
+
+            var extended = certificate.Extensions.OfType<X509EnhancedKeyUsageExtension>().FirstOrDefault();
+
+            if (extended is not null && !extended.EnhancedKeyUsages.Cast<Oid>().Any(oid => DocumentSigningUsages.Contains(oid.Value)))
+            {
+                return "The signer certificate is not intended for signing documents (extended key usage).";
+            }
+
+            return null;
+        }
+
         private static PdfSignatureInfo Copy(PdfSignatureInfo info, long? signedLength = null, bool? coversWhole = null,
             X509Certificate2 certificate = null, PdfTimestampInfo timestamp = null, bool? chainValid = null)
         {
@@ -246,12 +420,25 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// The <c>signingCertificate(V2)</c> attribute pins the signer certificate; if it is present it must
         /// describe the certificate the signature was verified with (blocks certificate substitution).
         /// </summary>
-        private static bool MatchesSigningCertificate(CmsCheck check, out string error)
+        private static bool MatchesSigningCertificate(CmsCheck check, string subFilter, out string error)
         {
             error = null;
 
-            if (check.Signer is null || (check.SigningCertificateV2 is null && check.SigningCertificateV1 is null))
+            if (check.Signer is null)
             {
+                return true;
+            }
+
+            if (check.SigningCertificateV2 is null && check.SigningCertificateV1 is null)
+            {
+                // ETSI.CAdES requires the attribute (it is what stops the certificate from being swapped); plain PKCS#7 may omit it
+                if (subFilter == "/ETSI.CAdES.detached")
+                {
+                    error = "An ETSI.CAdES.detached signature must carry the signingCertificate (V2) attribute.";
+
+                    return false;
+                }
+
                 return true;
             }
 
@@ -304,6 +491,8 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             chain.ChainPolicy.RevocationMode = options.RevocationMode;
             chain.ChainPolicy.VerificationTime = time.LocalDateTime;
+            chain.ChainPolicy.DisableCertificateDownloads = !options.AllowCertificateDownloads;
+            chain.ChainPolicy.UrlRetrievalTimeout = options.UrlRetrievalTimeout;
 
             if (extra is not null)
             {
@@ -363,13 +552,14 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 return new DateTimeOffset(local, offset);
             }
-            catch (ArgumentException)
+            catch (Exception exception) when (exception is ArgumentException or FormatException or OverflowException)
             {
                 return null;
             }
         }
 
-        [GeneratedRegex(@"^D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?(?:([Z+-])(?:(\d{2})'?(?:(\d{2})'?)?)?)?$")]
+        // ASCII digits only: \d would also match digits of other scripts, which int.Parse rejects
+        [GeneratedRegex(@"^D:([0-9]{4})([0-9]{2})?([0-9]{2})?([0-9]{2})?([0-9]{2})?([0-9]{2})?(?:([Z+-])(?:([0-9]{2})'?(?:([0-9]{2})'?)?)?)?$")]
         private static partial Regex PdfDateRegex();
 
         /// <summary>What an implementation found out about one detached CMS signature.</summary>
@@ -381,6 +571,9 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             /// <summary>The signer's certificate as embedded in the CMS.</summary>
             public X509Certificate2 Signer { get; init; }
+
+            /// <summary>OID of the digest algorithm the signer used over the signed attributes.</summary>
+            public string DigestAlgorithmOid { get; init; }
 
             /// <summary>All certificates embedded in the CMS (candidates for chain building).</summary>
             public X509Certificate2Collection Certificates { get; init; } = new();
