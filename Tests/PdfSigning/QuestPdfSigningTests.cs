@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using DevOnBike.Heimdall.PdfSigning;
@@ -102,6 +103,68 @@ namespace DevOnBike.Security.Tests.PdfSigning
             {
                 directory.Delete(recursive: true);
             }
+        }
+
+        /// <summary>
+        /// Writes signed sample documents to disk so they can be uploaded to external validators
+        /// (EU DSS, veraPDF, Adobe Reader). The directory is <c>HEIMDALL_PDF_SAMPLES</c> when set,
+        /// otherwise <c>pdf-samples</c> next to the test binaries. The test certificate is exported
+        /// (public part only) as <c>test-certificate.cer</c> so it can be trusted in a viewer.
+        /// Contents are throw-away test documents; never upload real data to public validators.
+        /// </summary>
+        [Fact]
+        public void Export_SignedSamples_ForExternalValidation()
+        {
+            var directory = Environment.GetEnvironmentVariable("HEIMDALL_PDF_SAMPLES");
+
+            if (string.IsNullOrWhiteSpace(directory))
+            {
+                directory = Path.Combine(AppContext.BaseDirectory, "pdf-samples");
+            }
+
+            Directory.CreateDirectory(directory);
+
+            var signers = new (string Name, IPdfSigner Signer)[]
+            {
+                ("microsoft", new MicrosoftPdfSigner()),
+                ("bouncycastle", new BouncyCastlePdfSigner())
+            };
+
+            var documents = new[] { "plain", "pdfa-2b", "pdfa-3a-pdfua", "multi-page-with-links", "qpdf-linearized" };
+            var written = new List<string>();
+
+            foreach (var document in documents)
+            {
+                var original = Generate(document);
+
+                foreach (var (name, signer) in signers)
+                {
+                    var path = Path.Combine(directory, $"{document}-{name}.pdf");
+
+                    File.WriteAllBytes(path, signer.Sign(original, new PdfSigningOptions
+                    {
+                        Certificate = TestCertificates.Rsa,
+                        Reason = "Heimdall validation sample",
+                        Location = "Warsaw"
+                    }));
+
+                    written.Add(path);
+                }
+            }
+
+            var ecdsaPath = Path.Combine(directory, "plain-ecdsa-microsoft.pdf");
+
+            File.WriteAllBytes(ecdsaPath, new MicrosoftPdfSigner().Sign(Generate("plain"), new PdfSigningOptions
+            {
+                Certificate = TestCertificates.Ecdsa,
+                Reason = "Heimdall validation sample (ECDSA)"
+            }));
+
+            written.Add(ecdsaPath);
+
+            File.WriteAllBytes(Path.Combine(directory, "test-certificate.cer"), TestCertificates.Rsa.Export(X509ContentType.Cert));
+
+            Assert.All(written, path => Assert.True(new FileInfo(path).Length > 0));
         }
 
         [Fact]
