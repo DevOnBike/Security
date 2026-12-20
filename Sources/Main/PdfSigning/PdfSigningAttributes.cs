@@ -37,6 +37,26 @@ namespace DevOnBike.Heimdall.PdfSigning
             throw new ArgumentException("Only SHA-256, SHA-384 and SHA-512 are supported.", nameof(algorithm));
         }
 
+        public static byte[] Hash(HashAlgorithmName algorithm, byte[] data)
+        {
+            if (algorithm == HashAlgorithmName.SHA256)
+            {
+                return SHA256.HashData(data);
+            }
+
+            if (algorithm == HashAlgorithmName.SHA384)
+            {
+                return SHA384.HashData(data);
+            }
+
+            if (algorithm == HashAlgorithmName.SHA512)
+            {
+                return SHA512.HashData(data);
+            }
+
+            throw new ArgumentException("Only SHA-256, SHA-384 and SHA-512 are supported.", nameof(algorithm));
+        }
+
         /// <summary>
         /// DER encoding of <c>SigningCertificateV2</c> binding the signature to <paramref name="certificate"/>
         /// (ESSCertIDv2 with certificate hash and issuer/serial).

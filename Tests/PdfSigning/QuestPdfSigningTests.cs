@@ -55,6 +55,14 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Assert.True(structure.ReadObject(new(structure.Size - 2, 0)).Dictionary.Contains("/ByteRange"));
 
             VerifySignature(signed);
+
+            foreach (var validator in new IPdfSignatureValidator[] { new MicrosoftPdfSignatureValidator(), new BouncyCastlePdfSignatureValidator() })
+            {
+                var result = Assert.Single(validator.Validate(signed));
+
+                Assert.True(result.IsValid, string.Join("; ", result.Errors));
+                Assert.True(result.CoversWholeDocument);
+            }
         }
 
         [Theory]
@@ -110,6 +118,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         /// (EU DSS, veraPDF, Adobe Reader). The directory is <c>HEIMDALL_PDF_SAMPLES</c> when set,
         /// otherwise <c>pdf-samples</c> next to the test binaries. The test certificate is exported
         /// (public part only) as <c>test-certificate.cer</c> so it can be trusted in a viewer.
+        /// Set <c>HEIMDALL_TSA_URL</c> to also get a document stamped by a real RFC 3161 authority.
         /// Contents are throw-away test documents; never upload real data to public validators.
         /// </summary>
         [Fact]
@@ -163,6 +172,58 @@ namespace DevOnBike.Security.Tests.PdfSigning
             written.Add(ecdsaPath);
 
             File.WriteAllBytes(Path.Combine(directory, "test-certificate.cer"), TestCertificates.Rsa.Export(X509ContentType.Cert));
+
+            // a visible signature (Polish text is folded to WinAnsi) on the first page of a real QuestPDF document
+            var visible = Path.Combine(directory, "multi-page-visible-signature.pdf");
+
+            File.WriteAllBytes(visible, new MicrosoftPdfSigner().Sign(Generate("multi-page-with-links"), new PdfSigningOptions
+            {
+                Certificate = TestCertificates.Rsa,
+                Name = "Zażółć Gęślą",
+                Reason = "Zatwierdzenie dokumentu",
+                Location = "Łódź",
+                Appearance = new PdfSignatureAppearance { PageNumber = 2, X = 300, Y = 60, Width = 250, Height = 70 }
+            }));
+
+            written.Add(visible);
+
+            // a second signature on a document that is already signed
+            var twice = Path.Combine(directory, "plain-two-signatures.pdf");
+
+            File.WriteAllBytes(twice, new BouncyCastlePdfSigner().Sign(
+                new MicrosoftPdfSigner().Sign(Generate("plain"), new PdfSigningOptions { Certificate = TestCertificates.Rsa, Reason = "First" }),
+                new PdfSigningOptions { Certificate = TestCertificates.Ecdsa, Reason = "Second" }));
+
+            written.Add(twice);
+
+            // PAdES-B-T with ETSI.CAdES.detached, stamped by an in-process authority (its certificate is exported too)
+            var authority = new FakeTimestampAuthority();
+            var stamped = Path.Combine(directory, "plain-pades-bt-fake-tsa.pdf");
+
+            File.WriteAllBytes(stamped, new MicrosoftPdfSigner().Sign(Generate("plain"), new PdfSigningOptions
+            {
+                Certificate = TestCertificates.Rsa,
+                Format = PdfSignatureFormat.CadesDetached,
+                TimestampClient = new MicrosoftTimestampClient(new Uri("https://tsa.example.test/"), authority.CreateClient())
+            }));
+
+            File.WriteAllBytes(Path.Combine(directory, "fake-tsa-certificate.cer"), authority.Certificate.Export(X509ContentType.Cert));
+            written.Add(stamped);
+
+            // optional: a real authority, when HEIMDALL_TSA_URL is set (only a digest of the signature leaves the machine)
+            if (Uri.TryCreate(Environment.GetEnvironmentVariable("HEIMDALL_TSA_URL"), UriKind.Absolute, out var tsaUrl))
+            {
+                var real = Path.Combine(directory, "plain-pades-bt-real-tsa.pdf");
+
+                File.WriteAllBytes(real, new MicrosoftPdfSigner().Sign(Generate("plain"), new PdfSigningOptions
+                {
+                    Certificate = TestCertificates.Rsa,
+                    Format = PdfSignatureFormat.CadesDetached,
+                    TimestampClient = new MicrosoftTimestampClient(tsaUrl)
+                }));
+
+                written.Add(real);
+            }
 
             Assert.All(written, path => Assert.True(new FileInfo(path).Length > 0));
         }

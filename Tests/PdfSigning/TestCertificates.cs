@@ -25,6 +25,19 @@ namespace DevOnBike.Security.Tests.PdfSigning
             return Reload(request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30)));
         }
 
+        /// <summary>A self-signed certificate that may be used for time stamping only (critical id-kp-timeStamping EKU).</summary>
+        public static X509Certificate2 CreateTimestampAuthority(string subject)
+        {
+            using var key = RSA.Create(2048);
+            var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+
+            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.8")], true));
+
+            return Reload(request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30)));
+        }
+
         private static X509Certificate2 Reload(X509Certificate2 certificate)
         {
             // detach the certificate from the (disposed) key object that created it

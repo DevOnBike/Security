@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
@@ -43,8 +44,30 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>Signing time stored in <c>/M</c>. Defaults to the current time.</summary>
         public DateTimeOffset? SigningTime { get; init; }
 
-        /// <summary>Name of the signature form field.</summary>
-        public string FieldName { get; init; } = "Signature1";
+        /// <summary>
+        /// Name of the signature form field. When null (default) the first free name of the form
+        /// <c>Signature1</c>, <c>Signature2</c>, ... is used, so documents that already carry signatures
+        /// can be signed again. An explicit name that is already taken is rejected.
+        /// </summary>
+        public string FieldName { get; init; }
+
+        /// <summary>
+        /// Makes the signature visible (a box with text on a page). Null (default) keeps it invisible.
+        /// </summary>
+        public PdfSignatureAppearance Appearance { get; init; }
+
+        /// <summary>
+        /// Signature container: <c>adbe.pkcs7.detached</c> (default, accepted by every viewer) or
+        /// <c>ETSI.CAdES.detached</c> (the sub-filter PAdES asks for). The CMS inside is identical.
+        /// </summary>
+        public PdfSignatureFormat Format { get; init; } = PdfSignatureFormat.Pkcs7Detached;
+
+        /// <summary>
+        /// When set, the signature is stamped by a time-stamping authority (RFC 3161) and the token is stored as an
+        /// unsigned attribute: PAdES-B-T. Proves the signature existed at that time, even after the signer certificate expires.
+        /// The token (with the authority's certificate) enlarges the signature: raise <see cref="SignatureSize"/> if signing fails to fit.
+        /// </summary>
+        public ITimestampClient TimestampClient { get; init; }
 
         /// <summary>
         /// Bytes reserved for the DER-encoded signature. Raise it when embedding long certificate chains;
@@ -64,6 +87,8 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new ArgumentException("The signing certificate has no private key.", nameof(Certificate));
             }
 
+            Appearance?.Validate();
+
             if (SignatureSize < MinSignatureSize || SignatureSize > MaxSignatureSize)
             {
                 throw new ArgumentOutOfRangeException(nameof(SignatureSize), SignatureSize,
@@ -77,10 +102,23 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new ArgumentException("Only SHA-256, SHA-384 and SHA-512 are supported.", nameof(HashAlgorithm));
             }
 
-            if (string.IsNullOrWhiteSpace(FieldName))
+            if (FieldName is not null && string.IsNullOrWhiteSpace(FieldName))
             {
                 throw new ArgumentException("FieldName must not be empty.", nameof(FieldName));
             }
         }
+    }
+}
+
+namespace DevOnBike.Heimdall.PdfSigning
+{
+    /// <summary>The <c>/SubFilter</c> a signature is written with.</summary>
+    public enum PdfSignatureFormat
+    {
+        /// <summary><c>adbe.pkcs7.detached</c>.</summary>
+        Pkcs7Detached = 0,
+
+        /// <summary><c>ETSI.CAdES.detached</c> (PAdES).</summary>
+        CadesDetached = 1
     }
 }

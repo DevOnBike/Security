@@ -1,0 +1,413 @@
+using System.Formats.Asn1;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.RegularExpressions;
+using DevOnBike.Heimdall.PdfSigning.Abstractions;
+
+namespace DevOnBike.Heimdall.PdfSigning
+{
+    /// <summary>
+    /// PDF side of verification, shared by every implementation: finds the signature fields through
+    /// <c>/AcroForm</c>, validates the <c>/ByteRange</c> and extracts the CMS from <c>/Contents</c>, checks the
+    /// signer binding and the certificate chains. Subclasses only verify the detached CMS signature and the
+    /// RFC 3161 timestamp token it may carry.
+    /// </summary>
+    public abstract partial class AbstractPdfSignatureValidator : IPdfSignatureValidator
+    {
+        private const string SigningCertificateV1Oid = "1.2.840.113549.1.9.16.2.12";
+        private const string SigningCertificateV2Oid = PdfSigningAttributes.SigningCertificateV2Oid;
+
+        /// <summary>id-aa-signatureTimeStampToken: the unsigned attribute that carries the RFC 3161 token.</summary>
+        internal const string SignatureTimeStampOid = "1.2.840.113549.1.9.16.2.14";
+
+        private static readonly string[] SupportedSubFilters = ["/adbe.pkcs7.detached", "/ETSI.CAdES.detached"];
+
+        /// <summary>
+        /// Validates the detached CMS <paramref name="cms"/> over <paramref name="content"/> against the signer's
+        /// own embedded certificate (no chain building) and reports its attributes and timestamp.
+        /// Must not throw for a merely invalid signature; report it through <see cref="CmsCheck.SignatureValid"/>.
+        /// </summary>
+        private protected abstract CmsCheck CheckDetachedSignature(byte[] content, byte[] cms);
+
+        /// <inheritdoc />
+        public IReadOnlyList<PdfSignatureInfo> Validate(byte[] pdf, PdfValidationOptions options = null)
+        {
+            ArgumentNullException.ThrowIfNull(pdf);
+
+            options ??= new PdfValidationOptions();
+
+            var structure = PdfStructure.Parse(pdf);
+            var root = structure.ReadObject(structure.Root).Dictionary;
+            var acroForm = structure.ReadDictionaryValue(root, "/AcroForm");
+
+            if (acroForm is null)
+            {
+                return [];
+            }
+
+            return [.. structure.ReadSignatures(acroForm).Select(s => ValidateOne(pdf, s.FieldName, s.Signature, options))];
+        }
+
+        /// <inheritdoc />
+        public IReadOnlyList<PdfSignatureInfo> Validate(Stream input, PdfValidationOptions options = null)
+        {
+            ArgumentNullException.ThrowIfNull(input);
+
+            using var buffer = new MemoryStream();
+
+            input.CopyTo(buffer);
+
+            return Validate(buffer.ToArray(), options);
+        }
+
+        /// <inheritdoc />
+        public IReadOnlyList<PdfSignatureInfo> Validate(string path, PdfValidationOptions options = null)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(path);
+
+            return Validate(File.ReadAllBytes(path), options);
+        }
+
+        private PdfSignatureInfo ValidateOne(byte[] pdf, string fieldName, PdfDictionary signature, PdfValidationOptions options)
+        {
+            var errors = new List<string>();
+            var subFilter = signature.GetName("/SubFilter");
+
+            var info = new PdfSignatureInfo
+            {
+                FieldName = fieldName,
+                SubFilter = subFilter,
+                SignerName = ReadString(signature, "/Name"),
+                Reason = ReadString(signature, "/Reason"),
+                Location = ReadString(signature, "/Location"),
+                ClaimedSigningTime = ParseDate(ReadString(signature, "/M"))
+            };
+
+            var range = signature.GetIntArray("/ByteRange");
+
+            if (range is not { Length: 4 }
+                || range[0] != 0 || range[1] <= 0 || range[2] <= range[1] || range[3] < 0
+                || (long)range[2] + range[3] > pdf.Length
+                || pdf[range[1]] != (byte)'<' || pdf[range[2] - 1] != (byte)'>')
+            {
+                return Finish(info, errors, "The /ByteRange is missing or does not describe the /Contents gap of this file.", integrity: false);
+            }
+
+            var signedLength = (long)range[2] + range[3];
+            var coversWhole = pdf.AsSpan((int)signedLength).IndexOfAnyExcept("\r\n \t\0"u8) < 0;
+
+            info = Copy(info, signedLength: signedLength, coversWhole: coversWhole);
+
+            if (!SupportedSubFilters.Contains(subFilter))
+            {
+                return Finish(info, errors, $"The signature format '{subFilter}' is not supported (only adbe.pkcs7.detached and ETSI.CAdES.detached).", integrity: false);
+            }
+
+            byte[] cms;
+
+            try
+            {
+                var padded = Convert.FromHexString(System.Text.Encoding.ASCII.GetString(pdf, range[1] + 1, range[2] - range[1] - 2));
+
+                AsnDecoder.ReadEncodedValue(padded, AsnEncodingRules.BER, out _, out _, out var length);
+
+                cms = padded[..length];
+            }
+            catch (Exception exception) when (exception is FormatException or AsnContentException or ArgumentException)
+            {
+                return Finish(info, errors, "The /Contents value is not a valid hexadecimal CMS structure.", integrity: false);
+            }
+
+            var content = new byte[range[1] + range[3]];
+
+            Buffer.BlockCopy(pdf, 0, content, 0, range[1]);
+            Buffer.BlockCopy(pdf, range[2], content, range[1], range[3]);
+
+            CmsCheck check;
+
+            try
+            {
+                check = CheckDetachedSignature(content, cms);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // a parser of untrusted input: whatever the underlying library throws means "not a valid signature"
+                return Finish(info, errors, $"The CMS signature could not be processed: {exception.Message}", integrity: false);
+            }
+
+            info = Copy(info, certificate: check.Signer);
+
+            var integrity = check.SignatureValid;
+
+            if (!integrity)
+            {
+                errors.Add(check.Error ?? "The signature does not match the signed bytes.");
+            }
+            else if (!MatchesSigningCertificate(check, out var bindingError))
+            {
+                integrity = false;
+                errors.Add(bindingError);
+            }
+
+            PdfTimestampInfo timestamp = null;
+
+            if (check.Timestamp is { } stamp)
+            {
+                var stampChain = options.ValidateCertificateChain && stamp.Valid && stamp.Certificate is not null
+                    ? BuildChain(stamp.Certificate, stamp.Certificates, options.VerificationTime ?? stamp.Time, options)
+                    : (Valid: (bool?)null, Errors: new List<string>());
+
+                timestamp = new PdfTimestampInfo
+                {
+                    Time = stamp.Time,
+                    IsValid = stamp.Valid && stampChain.Valid != false,
+                    Certificate = stamp.Certificate,
+                    CertificateChainValid = stampChain.Valid,
+                    Error = stamp.Valid ? stampChain.Errors.FirstOrDefault() : stamp.Error
+                };
+
+                if (!timestamp.IsValid)
+                {
+                    errors.Add($"The signature timestamp is invalid: {timestamp.Error ?? "unknown reason"}");
+                }
+            }
+
+            bool? chainValid = null;
+
+            if (options.ValidateCertificateChain)
+            {
+                if (check.Signer is null)
+                {
+                    chainValid = false;
+                    errors.Add("The signature does not embed the signer certificate, so its chain cannot be checked.");
+                }
+                else
+                {
+                    var time = options.VerificationTime ?? (timestamp is { IsValid: true } ? timestamp.Time : DateTimeOffset.UtcNow);
+                    var chain = BuildChain(check.Signer, check.Certificates, time, options);
+
+                    chainValid = chain.Valid;
+                    errors.AddRange(chain.Errors.Select(e => $"Certificate chain: {e}"));
+                }
+            }
+
+            info = Copy(info, timestamp: timestamp, chainValid: chainValid);
+
+            return Finish(info, errors, null, integrity);
+        }
+
+        private static PdfSignatureInfo Finish(PdfSignatureInfo info, List<string> errors, string error, bool integrity)
+        {
+            if (error is not null)
+            {
+                errors.Add(error);
+            }
+
+            return new PdfSignatureInfo
+            {
+                FieldName = info.FieldName,
+                SubFilter = info.SubFilter,
+                SignerName = info.SignerName,
+                Reason = info.Reason,
+                Location = info.Location,
+                ClaimedSigningTime = info.ClaimedSigningTime,
+                SignerCertificate = info.SignerCertificate,
+                SignedLength = info.SignedLength,
+                CoversWholeDocument = info.CoversWholeDocument,
+                CertificateChainValid = info.CertificateChainValid,
+                Timestamp = info.Timestamp,
+                IntegrityValid = integrity,
+                Errors = errors,
+                IsValid = integrity && errors.Count == 0
+            };
+        }
+
+        private static PdfSignatureInfo Copy(PdfSignatureInfo info, long? signedLength = null, bool? coversWhole = null,
+            X509Certificate2 certificate = null, PdfTimestampInfo timestamp = null, bool? chainValid = null)
+        {
+            return new PdfSignatureInfo
+            {
+                FieldName = info.FieldName,
+                SubFilter = info.SubFilter,
+                SignerName = info.SignerName,
+                Reason = info.Reason,
+                Location = info.Location,
+                ClaimedSigningTime = info.ClaimedSigningTime,
+                SignerCertificate = certificate ?? info.SignerCertificate,
+                SignedLength = signedLength ?? info.SignedLength,
+                CoversWholeDocument = coversWhole ?? info.CoversWholeDocument,
+                CertificateChainValid = chainValid ?? info.CertificateChainValid,
+                Timestamp = timestamp ?? info.Timestamp
+            };
+        }
+
+        /// <summary>
+        /// The <c>signingCertificate(V2)</c> attribute pins the signer certificate; if it is present it must
+        /// describe the certificate the signature was verified with (blocks certificate substitution).
+        /// </summary>
+        private static bool MatchesSigningCertificate(CmsCheck check, out string error)
+        {
+            error = null;
+
+            if (check.Signer is null || (check.SigningCertificateV2 is null && check.SigningCertificateV1 is null))
+            {
+                return true;
+            }
+
+            try
+            {
+                var (attribute, defaultAlgorithm) = check.SigningCertificateV2 is not null
+                    ? (check.SigningCertificateV2, HashAlgorithmName.SHA256)
+                    : (check.SigningCertificateV1, HashAlgorithmName.SHA1);
+
+                var certificates = new AsnReader(attribute, AsnEncodingRules.BER).ReadSequence().ReadSequence();
+                var certId = certificates.ReadSequence();
+                var algorithm = defaultAlgorithm;
+
+                if (check.SigningCertificateV2 is not null && certId.PeekTag() == Asn1Tag.Sequence)
+                {
+                    var oid = certId.ReadSequence().ReadObjectIdentifier();
+
+                    algorithm = oid switch
+                    {
+                        PdfSigningAttributes.Sha256Oid => HashAlgorithmName.SHA256,
+                        PdfSigningAttributes.Sha384Oid => HashAlgorithmName.SHA384,
+                        PdfSigningAttributes.Sha512Oid => HashAlgorithmName.SHA512,
+                        _ => throw new NotSupportedException($"signingCertificateV2 uses the unsupported hash {oid}")
+                    };
+                }
+
+                var expected = certId.ReadOctetString();
+
+                if (CryptographicOperations.FixedTimeEquals(expected, check.Signer.GetCertHash(algorithm)))
+                {
+                    return true;
+                }
+
+                error = "The signingCertificate attribute does not match the certificate the signature was verified with.";
+
+                return false;
+            }
+            catch (Exception exception) when (exception is AsnContentException or NotSupportedException or InvalidOperationException)
+            {
+                error = $"The signingCertificate attribute could not be checked: {exception.Message}";
+
+                return false;
+            }
+        }
+
+        private static (bool? Valid, List<string> Errors) BuildChain(X509Certificate2 certificate, X509Certificate2Collection extra,
+            DateTimeOffset time, PdfValidationOptions options)
+        {
+            using var chain = new X509Chain();
+
+            chain.ChainPolicy.RevocationMode = options.RevocationMode;
+            chain.ChainPolicy.VerificationTime = time.LocalDateTime;
+
+            if (extra is not null)
+            {
+                chain.ChainPolicy.ExtraStore.AddRange(extra);
+            }
+
+            if (options.TrustedCertificates is { Count: > 0 })
+            {
+                chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+                chain.ChainPolicy.CustomTrustStore.AddRange(options.TrustedCertificates);
+            }
+
+            var valid = chain.Build(certificate);
+            var errors = chain.ChainStatus
+                .Select(status => $"{status.Status}: {status.StatusInformation.Trim()}")
+                .ToList();
+
+            return (valid, errors);
+        }
+
+        private static string ReadString(PdfDictionary dictionary, string key) =>
+            dictionary.TryGet(key, out var entry) ? PdfText.Decode(dictionary.Text(entry)) : null;
+
+        /// <summary>Parses a PDF date such as <c>D:20260102030405+01'00'</c>; null when malformed.</summary>
+        internal static DateTimeOffset? ParseDate(string value)
+        {
+            if (value is null)
+            {
+                return null;
+            }
+
+            var match = PdfDateRegex().Match(value.Trim());
+
+            if (!match.Success)
+            {
+                return null;
+            }
+
+            static int Part(Group group, int fallback) => group.Success ? int.Parse(group.Value, CultureInfo.InvariantCulture) : fallback;
+
+            try
+            {
+                var local = new DateTime(Part(match.Groups[1], 1970), Part(match.Groups[2], 1), Part(match.Groups[3], 1),
+                    Part(match.Groups[4], 0), Part(match.Groups[5], 0), Part(match.Groups[6], 0), DateTimeKind.Unspecified);
+
+                var offset = TimeSpan.Zero;
+
+                if (match.Groups[7].Success && match.Groups[7].Value != "Z")
+                {
+                    offset = new TimeSpan(Part(match.Groups[8], 0), Part(match.Groups[9], 0), 0);
+
+                    if (match.Groups[7].Value == "-")
+                    {
+                        offset = -offset;
+                    }
+                }
+
+                return new DateTimeOffset(local, offset);
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        [GeneratedRegex(@"^D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?(?:([Z+-])(?:(\d{2})'?(?:(\d{2})'?)?)?)?$")]
+        private static partial Regex PdfDateRegex();
+
+        /// <summary>What an implementation found out about one detached CMS signature.</summary>
+        private protected sealed class CmsCheck
+        {
+            public bool SignatureValid { get; init; }
+
+            public string Error { get; init; }
+
+            /// <summary>The signer's certificate as embedded in the CMS.</summary>
+            public X509Certificate2 Signer { get; init; }
+
+            /// <summary>All certificates embedded in the CMS (candidates for chain building).</summary>
+            public X509Certificate2Collection Certificates { get; init; } = new();
+
+            /// <summary>DER value of the signed <c>signingCertificateV2</c> attribute, or null.</summary>
+            public byte[] SigningCertificateV2 { get; init; }
+
+            /// <summary>DER value of the signed <c>signingCertificate</c> (SHA-1) attribute, or null.</summary>
+            public byte[] SigningCertificateV1 { get; init; }
+
+            /// <summary>The signature timestamp token found in the unsigned attributes, verified, or null when absent.</summary>
+            public TimestampCheck Timestamp { get; init; }
+        }
+
+        /// <summary>What an implementation found out about the RFC 3161 token of a signature.</summary>
+        private protected sealed class TimestampCheck
+        {
+            public DateTimeOffset Time { get; init; }
+
+            /// <summary>Token signature valid and message imprint equal to the digest of the stamped signature value.</summary>
+            public bool Valid { get; init; }
+
+            public string Error { get; init; }
+
+            public X509Certificate2 Certificate { get; init; }
+
+            public X509Certificate2Collection Certificates { get; init; } = new();
+        }
+    }
+}
