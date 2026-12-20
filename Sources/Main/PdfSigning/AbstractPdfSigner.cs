@@ -39,15 +39,12 @@ namespace DevOnBike.Heimdall.PdfSigning
             var structure = PdfStructure.Parse(pdf);
             var root = structure.ReadObject(structure.Root);
 
-            if (root.Dictionary.Contains("/AcroForm"))
-            {
-                throw new NotSupportedException("The document already has an /AcroForm (form fields or signatures); this is not supported yet.");
-            }
-
             if (!root.Dictionary.Contains("/Pages"))
             {
                 throw new FormatException("Malformed PDF: the catalog has no /Pages.");
             }
+
+            EnsureNotCertified(structure, root);
 
             var page = structure.FindFirstPage(structure.ReadRef(root.Dictionary, "/Pages"));
 
@@ -59,34 +56,88 @@ namespace DevOnBike.Heimdall.PdfSigning
             var update = new StringBuilder();
             var offsets = new SortedDictionary<int, (long Offset, int Generation)>();
 
-            // 1. catalog with /AcroForm
-            offsets[root.Reference.Number] = (baseLength + update.Length, root.Reference.Generation);
+            // 1. existing objects that change: the catalog (/AcroForm), the form dictionary and its /Fields array,
+            //    the first page and its /Annots array. Each is emitted once, whichever edits it collects.
+            var rewrites = new SortedDictionary<int, PdfObjectRewrite>();
 
-            WriteObject(update, root.Reference, EditDictionary(root.Dictionary,
-                (root.Dictionary.End - 2, $" /AcroForm << /Fields [{widgetReference}] /SigFlags 3 >> ")));
-
-            // 2. first page with the widget in /Annots
-            int annotsPosition;
-            string annotsText;
-
-            if (!page.Dictionary.TryGet("/Annots", out var annots))
+            PdfObjectRewrite Rewrite(PdfRef reference, byte[] data, int start, int end)
             {
-                annotsPosition = page.Dictionary.End - 2;
-                annotsText = $" /Annots [{widgetReference}] ";
+                if (!rewrites.TryGetValue(reference.Number, out var rewrite))
+                {
+                    rewrite = rewrites[reference.Number] = new PdfObjectRewrite(reference, data, start, end);
+                }
+
+                return rewrite;
             }
-            else if (page.Dictionary.Data[annots.ValueStart] == (byte)'[')
+
+            PdfObjectRewrite RewriteDictionary(PdfObject obj) =>
+                Rewrite(obj.Reference, obj.Dictionary.Data, obj.Dictionary.Start, obj.Dictionary.End);
+
+            var catalog = RewriteDictionary(root);
+            string fieldName;
+
+            if (!root.Dictionary.TryGet("/AcroForm", out var acroFormEntry))
             {
-                annotsPosition = annots.ValueEnd - 1;
-                annotsText = $" {widgetReference} ";
+                fieldName = options.FieldName ?? "Signature1";
+
+                catalog.Insert(root.Dictionary.End - 2, $" /AcroForm << /Fields [{widgetReference}] /SigFlags 3 >> ");
             }
             else
             {
-                throw new NotSupportedException("The first page keeps /Annots as an indirect object; this is not supported yet.");
+                PdfDictionary acroForm;
+                PdfObjectRewrite acroFormTarget;
+
+                if (root.Dictionary.TryGetRef("/AcroForm", out var acroFormReference))
+                {
+                    var acroFormObject = structure.ReadObject(acroFormReference);
+
+                    acroForm = acroFormObject.Dictionary;
+                    acroFormTarget = RewriteDictionary(acroFormObject);
+                }
+                else
+                {
+                    var scanner = new PdfScanner(root.Dictionary.Data, acroFormEntry.ValueStart);
+
+                    if (!scanner.Peek("<<"))
+                    {
+                        throw new FormatException("Malformed PDF: /AcroForm is neither a dictionary nor a reference.");
+                    }
+
+                    acroForm = scanner.ReadDictionary();
+                    acroFormTarget = catalog;
+                }
+
+                var existingNames = structure.ReadFieldNames(acroForm);
+
+                fieldName = ChooseFieldName(options.FieldName, existingNames);
+
+                AppendReference(structure, acroForm, "/Fields", acroFormTarget, widgetReference, Rewrite);
+
+                if (!acroForm.TryGet("/SigFlags", out var sigFlags))
+                {
+                    acroFormTarget.Insert(acroForm.End - 2, " /SigFlags 3 ");
+                }
+                else if (acroForm.TryGetInt("/SigFlags", out var flags))
+                {
+                    if ((flags & 3) != 3)
+                    {
+                        acroFormTarget.Replace(sigFlags.ValueStart, sigFlags.ValueEnd, (flags | 3).ToString(CultureInfo.InvariantCulture));
+                    }
+                }
+                else
+                {
+                    throw new NotSupportedException("The /SigFlags of the existing /AcroForm is not a plain integer.");
+                }
             }
 
-            offsets[page.Reference.Number] = (baseLength + update.Length, page.Reference.Generation);
+            AppendReference(structure, page.Dictionary, "/Annots", RewriteDictionary(page), widgetReference, Rewrite);
 
-            WriteObject(update, page.Reference, EditDictionary(page.Dictionary, (annotsPosition, annotsText)));
+            foreach (var (number, rewrite) in rewrites)
+            {
+                offsets[number] = (baseLength + update.Length, rewrite.Reference.Generation);
+
+                WriteObject(update, rewrite.Reference, rewrite.Render());
+            }
 
             // 3. signature dictionary
             var signingTime = options.SigningTime ?? DateTimeOffset.UtcNow;
@@ -137,7 +188,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             offsets[widgetNumber] = (baseLength + update.Length, 0);
 
             WriteObject(update, new PdfRef(widgetNumber, 0),
-                $"<< /Type /Annot /Subtype /Widget /FT /Sig /Rect [0 0 0 0] /F 132 /T {PdfString(options.FieldName)} " +
+                $"<< /Type /Annot /Subtype /Widget /FT /Sig /Rect [0 0 0 0] /F 132 /T {PdfString(fieldName)} " +
                 $"/V {signatureNumber} 0 R /P {page.Reference} >>");
 
             // 5. cross-reference section + trailer, in the same form the document already uses
@@ -274,6 +325,96 @@ namespace DevOnBike.Heimdall.PdfSigning
                 TryDelete(temporaryPath);
 
                 throw;
+            }
+        }
+
+        /// <summary>
+        /// Adds <paramref name="reference"/> to the array stored under <paramref name="key"/> of <paramref name="dictionary"/>:
+        /// creates the entry when missing, appends inside a direct array, or rewrites the array object when it is indirect.
+        /// </summary>
+        private static void AppendReference(PdfStructure structure, PdfDictionary dictionary, string key, PdfObjectRewrite owner,
+            string reference, Func<PdfRef, byte[], int, int, PdfObjectRewrite> rewrite)
+        {
+            if (!dictionary.TryGet(key, out var entry))
+            {
+                owner.Insert(dictionary.End - 2, $" {key} [{reference}] ");
+            }
+            else if (dictionary.Data[entry.ValueStart] == (byte)'[')
+            {
+                owner.Insert(entry.ValueEnd - 1, $" {reference} ");
+            }
+            else
+            {
+                var array = structure.ReadArrayObject(structure.ReadRef(dictionary, key));
+
+                rewrite(array.Reference, array.Data, array.Start, array.End).Insert(array.End - 1, $" {reference} ");
+            }
+        }
+
+        private static string ChooseFieldName(string requested, HashSet<string> existing)
+        {
+            if (requested is not null)
+            {
+                if (existing.Contains(requested))
+                {
+                    throw new ArgumentException($"The document already has a form field named '{requested}'. Choose another PdfSigningOptions.FieldName.", nameof(requested));
+                }
+
+                return requested;
+            }
+
+            for (var i = 1; ; i++)
+            {
+                var candidate = "Signature" + i.ToString(CultureInfo.InvariantCulture);
+
+                if (!existing.Contains(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        /// <summary>
+        /// A document certified with DocMDP level 1 allows no changes at all, so adding a signature would
+        /// invalidate the certification; refuse instead of producing a document viewers flag as tampered.
+        /// </summary>
+        private static void EnsureNotCertified(PdfStructure structure, PdfObject root)
+        {
+            if (!root.Dictionary.TryGet("/Perms", out var permsEntry))
+            {
+                return;
+            }
+
+            PdfDictionary perms;
+
+            if (root.Dictionary.TryGetRef("/Perms", out var permsReference))
+            {
+                perms = structure.ReadObject(permsReference).Dictionary;
+            }
+            else
+            {
+                var scanner = new PdfScanner(root.Dictionary.Data, permsEntry.ValueStart);
+
+                if (!scanner.Peek("<<"))
+                {
+                    return;
+                }
+
+                perms = scanner.ReadDictionary();
+            }
+
+            if (!perms.TryGetRef("/DocMDP", out var certification))
+            {
+                return;
+            }
+
+            var text = structure.ReadObject(certification).Dictionary.Text();
+            var match = System.Text.RegularExpressions.Regex.Match(text,
+                @"/TransformMethod\s*/DocMDP.*?/P\s+(\d)", System.Text.RegularExpressions.RegexOptions.Singleline);
+
+            if (match.Success && match.Groups[1].Value == "1")
+            {
+                throw new NotSupportedException("The document is certified (DocMDP level 1) and allows no changes, so it cannot be signed again.");
             }
         }
 

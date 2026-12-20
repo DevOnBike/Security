@@ -43,8 +43,12 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>Signing time stored in <c>/M</c>. Defaults to the current time.</summary>
         public DateTimeOffset? SigningTime { get; init; }
 
-        /// <summary>Name of the signature form field.</summary>
-        public string FieldName { get; init; } = "Signature1";
+        /// <summary>
+        /// Name of the signature form field. When null (default) the first free name of the form
+        /// <c>Signature1</c>, <c>Signature2</c>, ... is used, so documents that already carry signatures
+        /// can be signed again. An explicit name that is already taken is rejected.
+        /// </summary>
+        public string FieldName { get; init; }
 
         /// <summary>
         /// Bytes reserved for the DER-encoded signature. Raise it when embedding long certificate chains;
@@ -77,7 +81,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new ArgumentException("Only SHA-256, SHA-384 and SHA-512 are supported.", nameof(HashAlgorithm));
             }
 
-            if (string.IsNullOrWhiteSpace(FieldName))
+            if (FieldName is not null && string.IsNullOrWhiteSpace(FieldName))
             {
                 throw new ArgumentException("FieldName must not be empty.", nameof(FieldName));
             }

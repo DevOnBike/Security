@@ -25,6 +25,9 @@ namespace DevOnBike.Heimdall.PdfSigning
         public PdfDictionary Dictionary { get; }
     }
 
+    /// <summary>An object whose value is an array; offsets refer to <see cref="Data"/>.</summary>
+    internal sealed record PdfArrayObject(PdfRef Reference, byte[] Data, int Start, int End);
+
     /// <summary>
     /// The parts of a PDF file needed to append an incremental update: the cross-reference chain
     /// (classic tables, cross-reference streams and hybrid files), the newest trailer, and access to
@@ -101,6 +104,129 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         public PdfObject ReadObject(PdfRef reference)
         {
+            var (data, position, actual) = LocateBody(reference);
+            var scanner = new PdfScanner(data, position);
+
+            scanner.SkipWhitespace();
+
+            if (!scanner.Peek("<<"))
+            {
+                throw new NotSupportedException($"Object {reference.Number} is not a dictionary.");
+            }
+
+            return new PdfObject(actual, scanner.ReadDictionary());
+        }
+
+        /// <summary>Reads an object whose value is an array (for example an indirect <c>/Fields</c> or <c>/Annots</c>).</summary>
+        public PdfArrayObject ReadArrayObject(PdfRef reference)
+        {
+            var (data, position, actual) = LocateBody(reference);
+            var scanner = new PdfScanner(data, position);
+
+            if (!scanner.Peek("["))
+            {
+                throw new FormatException($"Malformed PDF: object {reference.Number} was expected to be an array.");
+            }
+
+            var start = scanner.Position;
+
+            return new PdfArrayObject(actual, data, start, scanner.SkipValue());
+        }
+
+        /// <summary>Indirect references listed in the array that starts at <paramref name="start"/> (other items are skipped).</summary>
+        public static List<PdfRef> ReadReferences(byte[] data, int start)
+        {
+            var scanner = new PdfScanner(data, start);
+            var references = new List<PdfRef>();
+
+            scanner.Expect("[");
+
+            while (!scanner.Peek("]"))
+            {
+                if (scanner.AtEnd)
+                {
+                    throw new FormatException("Malformed PDF: unterminated array.");
+                }
+
+                if (!scanner.TryReadRef(out var reference))
+                {
+                    scanner.SkipValue();
+
+                    continue;
+                }
+
+                references.Add(reference);
+            }
+
+            return references;
+        }
+
+        /// <summary>
+        /// Values of <paramref name="key"/> (an array of references, direct or indirect) in <paramref name="dictionary"/>;
+        /// empty when the key is missing.
+        /// </summary>
+        public List<PdfRef> ReadReferenceArray(PdfDictionary dictionary, string key)
+        {
+            if (!dictionary.TryGet(key, out var entry))
+            {
+                return [];
+            }
+
+            if (dictionary.Data[entry.ValueStart] == (byte)'[')
+            {
+                return ReadReferences(dictionary.Data, entry.ValueStart);
+            }
+
+            var array = ReadArrayObject(ReadRef(dictionary, key));
+
+            return ReadReferences(array.Data, array.Start);
+        }
+
+        /// <summary>
+        /// Fully qualified names (<c>parent.child</c>) of the existing form fields, read best-effort:
+        /// unreadable branches are skipped. Used to choose a free signature field name.
+        /// </summary>
+        public HashSet<string> ReadFieldNames(PdfDictionary acroForm)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            var budget = 10000;
+
+            void Walk(List<PdfRef> fields, string prefix, int depth)
+            {
+                foreach (var reference in fields)
+                {
+                    if (--budget < 0 || depth > 16)
+                    {
+                        return;
+                    }
+
+                    try
+                    {
+                        var field = ReadObject(reference).Dictionary;
+                        var name = prefix;
+
+                        if (field.TryGet("/T", out var title) && PdfText.Decode(field.Text(title)) is { } partial)
+                        {
+                            name = prefix.Length == 0 ? partial : prefix + "." + partial;
+                            names.Add(name);
+                        }
+
+                        Walk(ReadReferenceArray(field, "/Kids"), name, depth + 1);
+                    }
+                    catch (Exception exception) when (exception is FormatException or NotSupportedException)
+                    {
+                        // best effort only
+                    }
+                }
+            }
+
+            Walk(ReadReferenceArray(acroForm, "/Fields"), string.Empty, 0);
+
+            return names;
+        }
+
+        private (byte[] Data, int Position, PdfRef Reference) LocateBody(PdfRef reference)
+        {
             if (!_entries.TryGetValue(reference.Number, out var entry) || entry.Kind == Free)
             {
                 throw new FormatException($"Malformed PDF: object {reference.Number} is not in use (missing or free cross-reference entry).");
@@ -108,7 +234,9 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             if (entry.Kind == Compressed)
             {
-                return ReadCompressedObject(reference, (int)entry.Field2);
+                var (streamData, offset) = LocateCompressed(reference, (int)entry.Field2);
+
+                return (streamData, offset, new PdfRef(reference.Number, 0));
             }
 
             if (entry.Kind != InUse)
@@ -116,12 +244,12 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new FormatException($"Malformed PDF: object {reference.Number} has an unknown cross-reference entry type {entry.Kind}.");
             }
 
-            var offset = (int)entry.Field2;
-            var scanner = new PdfScanner(Data, offset);
+            var position = (int)entry.Field2;
+            var scanner = new PdfScanner(Data, position);
 
             if (!scanner.TryReadInt(out var number) || !scanner.TryReadInt(out var generation) || scanner.ReadToken() != "obj")
             {
-                throw new FormatException($"Malformed PDF: object header expected at offset {offset}.");
+                throw new FormatException($"Malformed PDF: object header expected at offset {position}.");
             }
 
             if (number != reference.Number)
@@ -129,7 +257,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new FormatException($"Malformed PDF: xref points object {reference.Number} at object {number}.");
             }
 
-            return new PdfObject(new PdfRef(number, generation), scanner.ReadDictionary());
+            return (Data, scanner.Position, new PdfRef(number, generation));
         }
 
         public PdfRef ReadRef(PdfDictionary dictionary, string key)
@@ -169,7 +297,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             throw new FormatException("Malformed PDF: the page tree is too deep.");
         }
 
-        private PdfObject ReadCompressedObject(PdfRef reference, int streamNumber)
+        private (byte[] Data, int Offset) LocateCompressed(PdfRef reference, int streamNumber)
         {
             if (!_objectStreams.TryGetValue(streamNumber, out var stream))
             {
@@ -182,16 +310,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new FormatException($"Malformed PDF: object {reference.Number} is not in object stream {streamNumber}.");
             }
 
-            var scanner = new PdfScanner(stream.Data, offset);
-
-            scanner.SkipWhitespace();
-
-            if (!scanner.Peek("<<"))
-            {
-                throw new NotSupportedException($"Object {reference.Number} is stored in an object stream and is not a dictionary.");
-            }
-
-            return new PdfObject(new PdfRef(reference.Number, 0), scanner.ReadDictionary());
+            return (stream.Data, offset);
         }
 
         private ObjectStream LoadObjectStream(int number)

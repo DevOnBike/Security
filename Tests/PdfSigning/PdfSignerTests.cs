@@ -319,20 +319,10 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
         [Theory]
         [MemberData(nameof(Signers))]
-        public void Sign_Should_RejectSecondSignature(IPdfSigner signer)
-        {
-            var signed = signer.Sign(TestPdf.Create(), Options());
-
-            Assert.Throws<NotSupportedException>(() => signer.Sign(signed, Options()));
-        }
-
-        [Theory]
-        [MemberData(nameof(Signers))]
         public void Sign_Should_RejectUnsupportedDocuments(IPdfSigner signer)
         {
             Assert.Throws<NotSupportedException>(() => signer.Sign(TestPdf.Create(trailerExtras: "/Encrypt 4 0 R"), Options()));
-            Assert.Throws<NotSupportedException>(() => signer.Sign(TestPdf.Create(catalogExtras: "/AcroForm << /Fields [] >>"), Options()));
-            Assert.Throws<NotSupportedException>(() => signer.Sign(TestPdf.Create(pageExtras: "/Annots 4 0 R"), Options()));
+            Assert.Throws<FormatException>(() => signer.Sign(TestPdf.Create(pageExtras: "/Annots 4 0 R"), Options())); // not an array
         }
 
         [Theory]

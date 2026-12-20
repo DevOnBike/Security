@@ -10,8 +10,8 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
     /// </para>
     /// <para>
     /// Unencrypted documents are supported with a classic cross-reference table, a cross-reference
-    /// stream, object streams or a hybrid-reference file (the update uses the same form). Documents with an existing
-    /// <c>/AcroForm</c> are not supported yet; anything unsupported raises <see cref="NotSupportedException"/>.
+    /// stream, object streams or a hybrid-reference file (the update uses the same form). Documents that already have form fields or
+    /// signatures can be signed again; encrypted and DocMDP-level-1 certified documents raise <see cref="NotSupportedException"/>.
     /// </para>
     /// </summary>
     public interface IPdfSigner

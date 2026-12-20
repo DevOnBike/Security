@@ -7,7 +7,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
     /// </summary>
     internal static class TestPdf
     {
-        public static byte[] Create(string pageExtras = "", string catalogExtras = "", string trailerExtras = "")
+        public static byte[] Create(string pageExtras = "", string catalogExtras = "", string trailerExtras = "", params string[] extraObjects)
         {
             var builder = new StringBuilder("%PDF-1.7\n%\u00e2\u00e3\u00cf\u00d3\n");
             var offsets = new List<int>();
@@ -26,16 +26,22 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Object($"<< /Length {content.Length} >>\nstream\n{content}\nendstream");
 
+            foreach (var body in extraObjects)
+            {
+                Object(body); // objects 5, 6, ...
+            }
+
+            var size = offsets.Count + 1;
             var xref = builder.Length;
 
-            builder.Append("xref\n0 5\n0000000000 65535 f \n");
+            builder.Append("xref\n0 ").Append(size).Append("\n0000000000 65535 f \n");
 
             foreach (var offset in offsets)
             {
                 builder.Append(offset.ToString("D10")).Append(" 00000 n \n");
             }
 
-            builder.Append("trailer\n<< /Size 5 /Root 1 0 R /ID [<0123456789ABCDEF0123456789ABCDEF> <0123456789ABCDEF0123456789ABCDEF>] ")
+            builder.Append("trailer\n<< /Size ").Append(size).Append(" /Root 1 0 R /ID [<0123456789ABCDEF0123456789ABCDEF> <0123456789ABCDEF0123456789ABCDEF>] ")
                 .Append(trailerExtras).Append(">>\nstartxref\n").Append(xref).Append("\n%%EOF\n");
 
             return Encoding.Latin1.GetBytes(builder.ToString());
