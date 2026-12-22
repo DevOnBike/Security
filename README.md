@@ -108,7 +108,7 @@ Found a vulnerability? Report it privately: see [SECURITY.md](SECURITY.md) for t
 policy. Please do not open a public issue for it.
 
 Security fixes: the 11.x line until December 2031, in its latest version. The 10.x and 0.0.x lines are not
-supported: move to 11.2.0 or later, which also runs on .NET 10. Details: [SECURITY.md](SECURITY.md), section
+supported: move to 11.2.0 or later, which also runs on .NET 10. What changes with a version is in [CHANGELOG.md](CHANGELOG.md). Details: [SECURITY.md](SECURITY.md), section
 "Supported versions".
 
 ### Conditions of secure use
