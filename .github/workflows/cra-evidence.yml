@@ -138,24 +138,72 @@ jobs:
         dotnet list Security.sln package --vulnerable --include-transitive > evidence/scan/vulnerable-packages.txt
         report=evidence/scan/vulnerable-packages.json
         library='select(.path | endswith("Sources/Main/Main.csproj"))'
-        count=$(jq '[.. | objects | select(has("vulnerabilities")) | .vulnerabilities[]] | length' "$report")
-        scanned=$(jq "[.projects[] | $library] | length" "$report")
-        shipped=$(jq "[.projects[] | $library | .. | objects | select(has(\"vulnerabilities\")) | .vulnerabilities[]] | length" "$report")
+        findings='[.. | objects | select(has("vulnerabilities")) | .vulnerabilities[]] | length'
+
+        # gate <report> <mode>: 0 = the run continues, 1 = a release is stopped, 2 = the report cannot be evaluated
+        gate() {
+          local scanned shipped
+          scanned=$(jq "[.projects[] | $library] | length" "$1") || return 2
+          [ "$scanned" -eq 1 ] || return 2
+          shipped=$(jq "[.projects[] | $library] | $findings" "$1") || return 2
+          if [ "$2" = "release" ] && [ "$shipped" -gt 0 ]; then
+            return 1
+          fi
+          return 0
+        }
+
+        # Self-test of the gate, on every run: the gate has to stop a release that it should stop. The samples are
+        # the report of this run without its real findings, with one made-up finding put into one project.
+        sample="$RUNNER_TEMP/scan-gate-self-test"
+        mkdir -p "$sample"
+        made_up='.frameworks = [{"framework": "self-test", "topLevelPackages": [{"id": "Scan.Gate.SelfTest", "requestedVersion": "0.0.0", "resolvedVersion": "0.0.0", "vulnerabilities": [{"severity": "High", "advisoryurl": "https://example.invalid/scan-gate-self-test"}]}]}]'
+        jq 'del(.. | objects | .vulnerabilities?)' "$report" > "$sample/clean.json"
+        jq "(.projects[] | $library) |= ($made_up)" "$sample/clean.json" > "$sample/library.json"
+        jq "(.projects[] | select(.path | endswith(\"Tests/Tests.csproj\"))) |= ($made_up)" "$sample/clean.json" > "$sample/tests.json"
+        jq "del(.projects[] | $library)" "$sample/clean.json" > "$sample/missing.json"
+        for name in library tests; do
+          if [ "$(jq "$findings" "$sample/$name.json")" -ne 1 ]; then
+            echo "::error::scan gate self-test: the sample '$name' does not hold exactly one made-up finding"
+            exit 1
+          fi
+        done
+        expect() { # expect <exit code> <sample> <mode> <what>
+          local got=0
+          gate "$sample/$2.json" "$3" || got=$?
+          if [ "$got" -ne "$1" ]; then
+            echo "::error::scan gate self-test: $4: expected $1, got $got"
+            exit 1
+          fi
+          echo "scan gate self-test: $4: $got, as expected"
+        }
+        expect 0 clean   release  "no finding, release"
+        expect 1 library release  "finding in the released library, release"
+        expect 0 library evidence "finding in the released library, no release"
+        expect 0 tests   release  "finding in a test dependency only, release"
+        expect 2 missing release  "library missing from the report"
+
+        # The real report.
+        count=$(jq "$findings" "$report")
+        shipped=$(jq "[.projects[] | $library] | $findings" "$report")
         {
           echo "## Dependency vulnerability scan"
           echo ""
           echo "Known vulnerabilities reported by \`dotnet list package --vulnerable --include-transitive\`: **$count**"
           echo ""
           echo "Of these, in the dependencies of the released library (\`Sources/Main/Main.csproj\`): **$shipped**"
+          echo ""
+          echo "Self-test of the release gate: passed (5 cases; see the log of this step)."
         } >> "$GITHUB_STEP_SUMMARY"
-        if [ "$scanned" -ne 1 ]; then
-          echo "::error::the scan report does not contain Sources/Main/Main.csproj exactly once; the release gate cannot be evaluated"
-          exit 1
-        fi
         if [ "$count" -gt 0 ]; then
           echo "::warning::$count known vulnerabilities in the dependencies; see the vulnerability-scan artefact"
         fi
-        if [ "$MODE" = "release" ] && [ "$shipped" -gt 0 ]; then
+        result=0
+        gate "$report" "$MODE" || result=$?
+        if [ "$result" -eq 2 ]; then
+          echo "::error::the scan report does not contain Sources/Main/Main.csproj exactly once; the release gate cannot be evaluated"
+          exit 1
+        fi
+        if [ "$result" -eq 1 ]; then
           echo "::error::$shipped known vulnerabilities in the dependencies of the released library; a release is not made"
           exit 1
         fi
