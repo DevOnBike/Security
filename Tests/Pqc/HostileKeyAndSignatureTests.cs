@@ -36,6 +36,18 @@ namespace DevOnBike.Security.Tests.Pqc
     public sealed class HostileKeyAndSignatureTests
     {
         private const int Seed = 20261222;
+
+        /// <summary>
+        /// The .NET classes on the OpenSSL back end throw a private subclass (<c>OpenSslCryptographicException</c>)
+        /// where Windows throws <see cref="CryptographicException"/> itself, so the base type is what is pinned.
+        /// A failed authentication tag has its own subclass and its own assertions; it does not count here.
+        /// </summary>
+        private static void ThrowsCryptographic(Action action)
+        {
+            var exception = Assert.ThrowsAny<CryptographicException>(action);
+
+            Assert.IsNotType<AuthenticationTagMismatchException>(exception);
+        }
         private const int MlKem768CiphertextLength = 1088;
 
         private static readonly byte[] Data = Encoding.UTF8.GetBytes("message under a signature that must not be forged");
@@ -503,20 +515,20 @@ namespace DevOnBike.Security.Tests.Pqc
             var signer = MicrosoftMlDsaCase.Value;
             var random = new Random(Seed);
 
-            Assert.Throws<CryptographicException>(() => signer.Verify(Data, signer.Signature, []));
-            Assert.Throws<CryptographicException>(() => signer.Verify(Data, signer.Signature, Append(signer.PublicKey, 0x00)));
-            Assert.Throws<CryptographicException>(() => signer.Verify(Data, signer.Signature, signer.PrivateKey));
+            ThrowsCryptographic(() => signer.Verify(Data, signer.Signature, []));
+            ThrowsCryptographic(() => signer.Verify(Data, signer.Signature, Append(signer.PublicKey, 0x00)));
+            ThrowsCryptographic(() => signer.Verify(Data, signer.Signature, signer.PrivateKey));
 
             foreach (var length in SamplePrefixes(signer.PublicKey))
             {
-                Assert.Throws<CryptographicException>(() => signer.Verify(Data, signer.Signature, signer.PublicKey[..length]));
+                ThrowsCryptographic(() => signer.Verify(Data, signer.Signature, signer.PublicKey[..length]));
             }
 
             foreach (var length in RandomKeyLengths(random, signer.PublicKey.Length))
             {
                 var key = RandomBytes(random, length);
 
-                Assert.Throws<CryptographicException>(() => signer.Verify(Data, signer.Signature, key));
+                ThrowsCryptographic(() => signer.Verify(Data, signer.Signature, key));
             }
         }
 
@@ -538,10 +550,10 @@ namespace DevOnBike.Security.Tests.Pqc
                     continue;
                 }
 
-                Assert.Throws<CryptographicException>(() => signer.Verify(Data, signer.Signature, foreignKey));
+                ThrowsCryptographic(() => signer.Verify(Data, signer.Signature, foreignKey));
             }
 
-            Assert.Throws<CryptographicException>(() => signer.Verify(Data, signer.Signature, HssCase.Value.PublicKey));
+            ThrowsCryptographic(() => signer.Verify(Data, signer.Signature, HssCase.Value.PublicKey));
         }
 
         // implementations differ: MlDsaSigner throws NullReferenceException for a null key or signature and reads null data as ""
@@ -588,7 +600,7 @@ namespace DevOnBike.Security.Tests.Pqc
 
             var signer = MicrosoftMlDsaCase.Value;
 
-            Assert.Throws<CryptographicException>(() => signer.Verify(Data, signer.Signature, ToIndefiniteLengthBer(signer.PublicKey)));
+            ThrowsCryptographic(() => signer.Verify(Data, signer.Signature, ToIndefiniteLengthBer(signer.PublicKey)));
         }
 
         // ------------------------------------------------------------------
@@ -625,10 +637,10 @@ namespace DevOnBike.Security.Tests.Pqc
             var fixture = SlhDsaCase.Value;
             var random = new Random(Seed);
 
-            Assert.Throws<CryptographicException>(() => signer.VerifySignature(Data, fixture.Signature, Array.Empty<byte>()));
-            Assert.Throws<CryptographicException>(() => signer.VerifySignature(Data, fixture.Signature, fixture.PublicKey[..^1]));
-            Assert.Throws<CryptographicException>(() => signer.VerifySignature(Data, fixture.Signature, Append(fixture.PublicKey, 0x00)));
-            Assert.Throws<CryptographicException>(() => signer.VerifySignature(Data, fixture.Signature, RandomBytes(random, fixture.PublicKey.Length)));
+            ThrowsCryptographic(() => signer.VerifySignature(Data, fixture.Signature, Array.Empty<byte>()));
+            ThrowsCryptographic(() => signer.VerifySignature(Data, fixture.Signature, fixture.PublicKey[..^1]));
+            ThrowsCryptographic(() => signer.VerifySignature(Data, fixture.Signature, Append(fixture.PublicKey, 0x00)));
+            ThrowsCryptographic(() => signer.VerifySignature(Data, fixture.Signature, RandomBytes(random, fixture.PublicKey.Length)));
             Assert.Throws<ArgumentNullException>(() => signer.VerifySignature(Data, fixture.Signature, (byte[])null));
         }
 
@@ -841,26 +853,26 @@ namespace DevOnBike.Security.Tests.Pqc
             var ciphertext = kem.Encapsulate(MlKem.Value.Public).Encapsulation;
             var random = new Random(Seed);
 
-            Assert.Throws<CryptographicException>(() => kem.Decapsulate(PrivateKey([]), ciphertext));
-            Assert.Throws<CryptographicException>(() => kem.Decapsulate(PrivateKey(Append(privateKey, 0x00)), ciphertext));
-            Assert.Throws<CryptographicException>(() => kem.Decapsulate(PrivateKey(RandomBytes(random, 16)), ciphertext));
-            Assert.Throws<CryptographicException>(() => kem.Decapsulate(PrivateKey(RandomBytes(random, privateKey.Length)), ciphertext));
-            Assert.Throws<CryptographicException>(() => kem.Decapsulate(PrivateKey(MlKem.Value.Public.Content), ciphertext));
+            ThrowsCryptographic(() => kem.Decapsulate(PrivateKey([]), ciphertext));
+            ThrowsCryptographic(() => kem.Decapsulate(PrivateKey(Append(privateKey, 0x00)), ciphertext));
+            ThrowsCryptographic(() => kem.Decapsulate(PrivateKey(RandomBytes(random, 16)), ciphertext));
+            ThrowsCryptographic(() => kem.Decapsulate(PrivateKey(RandomBytes(random, privateKey.Length)), ciphertext));
+            ThrowsCryptographic(() => kem.Decapsulate(PrivateKey(MlKem.Value.Public.Content), ciphertext));
 
             foreach (var length in SamplePrefixes(privateKey))
             {
-                Assert.Throws<CryptographicException>(() => kem.Decapsulate(PrivateKey(privateKey[..length]), ciphertext));
+                ThrowsCryptographic(() => kem.Decapsulate(PrivateKey(privateKey[..length]), ciphertext));
             }
 
             foreach (var index in new[] { 30, 100, 1300, privateKey.Length - 1 })
             {
-                Assert.Throws<CryptographicException>(() => kem.Decapsulate(PrivateKey(FlipBit(privateKey, index)), ciphertext));
+                ThrowsCryptographic(() => kem.Decapsulate(PrivateKey(FlipBit(privateKey, index)), ciphertext));
             }
 
             // a private key of another algorithm is a CryptographicException too (InvalidCastException in MlKemEncapsulation)
-            Assert.Throws<CryptographicException>(() => kem.Decapsulate(PrivateKey(MlDsaCase.Value.PrivateKey), ciphertext));
-            Assert.Throws<CryptographicException>(() => kem.Decapsulate(Ec.Value.Private, ciphertext));
-            Assert.Throws<CryptographicException>(() => kem.Decapsulate(X25519.Value.Private, ciphertext));
+            ThrowsCryptographic(() => kem.Decapsulate(PrivateKey(MlDsaCase.Value.PrivateKey), ciphertext));
+            ThrowsCryptographic(() => kem.Decapsulate(Ec.Value.Private, ciphertext));
+            ThrowsCryptographic(() => kem.Decapsulate(X25519.Value.Private, ciphertext));
         }
 
         // records current behaviour: the key of another parameter set is imported, the failure is only the ciphertext length
@@ -989,21 +1001,21 @@ namespace DevOnBike.Security.Tests.Pqc
             var publicKey = MlKem.Value.Public.Content;
             var random = new Random(Seed);
 
-            Assert.Throws<CryptographicException>(() => kem.Encapsulate(PublicKey([])));
-            Assert.Throws<CryptographicException>(() => kem.Encapsulate(PublicKey(Append(publicKey, 0x00))));
-            Assert.Throws<CryptographicException>(() => kem.Encapsulate(PublicKey(RandomBytes(random, 16))));
-            Assert.Throws<CryptographicException>(() => kem.Encapsulate(PublicKey(RandomBytes(random, publicKey.Length))));
-            Assert.Throws<CryptographicException>(() => kem.Encapsulate(PublicKey(MlKem.Value.Private.Content)));
+            ThrowsCryptographic(() => kem.Encapsulate(PublicKey([])));
+            ThrowsCryptographic(() => kem.Encapsulate(PublicKey(Append(publicKey, 0x00))));
+            ThrowsCryptographic(() => kem.Encapsulate(PublicKey(RandomBytes(random, 16))));
+            ThrowsCryptographic(() => kem.Encapsulate(PublicKey(RandomBytes(random, publicKey.Length))));
+            ThrowsCryptographic(() => kem.Encapsulate(PublicKey(MlKem.Value.Private.Content)));
 
             foreach (var length in SamplePrefixes(publicKey))
             {
-                Assert.Throws<CryptographicException>(() => kem.Encapsulate(PublicKey(publicKey[..length])));
+                ThrowsCryptographic(() => kem.Encapsulate(PublicKey(publicKey[..length])));
             }
 
-            Assert.Throws<CryptographicException>(() => kem.Encapsulate(PublicKey(WithUnreducedCoefficient(publicKey))));
-            Assert.Throws<CryptographicException>(() => kem.Encapsulate(PublicKey(MlDsaCase.Value.PublicKey)));
-            Assert.Throws<CryptographicException>(() => kem.Encapsulate(Ec.Value.Public));
-            Assert.Throws<CryptographicException>(() => kem.Encapsulate(X25519.Value.Public));
+            ThrowsCryptographic(() => kem.Encapsulate(PublicKey(WithUnreducedCoefficient(publicKey))));
+            ThrowsCryptographic(() => kem.Encapsulate(PublicKey(MlDsaCase.Value.PublicKey)));
+            ThrowsCryptographic(() => kem.Encapsulate(Ec.Value.Public));
+            ThrowsCryptographic(() => kem.Encapsulate(X25519.Value.Public));
         }
 
         // records current behaviour: no parameter set is enforced, so a weaker ML-KEM-512 key is accepted (MlKemEncapsulation refuses it)
@@ -1407,7 +1419,7 @@ namespace DevOnBike.Security.Tests.Pqc
         [InlineData(15)]
         public void HybridDecryptor_Should_ThrowCryptographicException_ForCiphertextShorterThanTag(int length)
         {
-            Assert.Throws<CryptographicException>(() => DecryptHybrid(ciphertext: new byte[length]));
+            ThrowsCryptographic(() => DecryptHybrid(ciphertext: new byte[length]));
         }
 
         [Fact]
@@ -1629,8 +1641,8 @@ namespace DevOnBike.Security.Tests.Pqc
             var kek = RandomBytes(random, 32);
             var input = RandomBytes(random, length);
 
-            Assert.Throws<CryptographicException>(() => new MicrosoftAesKeyWrap().Unwrap(kek, input));
-            Assert.Throws<CryptographicException>(() => new MicrosoftAesKeyWrap().Unwrap(kek, new byte[length]));
+            ThrowsCryptographic(() => new MicrosoftAesKeyWrap().Unwrap(kek, input));
+            ThrowsCryptographic(() => new MicrosoftAesKeyWrap().Unwrap(kek, new byte[length]));
         }
 
         // records current behaviour: two exception types for one damaged input, by length alone
@@ -1648,7 +1660,7 @@ namespace DevOnBike.Security.Tests.Pqc
             {
                 if (length >= 16 && length % 8 == 0)
                 {
-                    Assert.Throws<CryptographicException>(() => wrapper.Unwrap(kek, wrapped[..length]));
+                    ThrowsCryptographic(() => wrapper.Unwrap(kek, wrapped[..length]));
                 }
                 else
                 {
@@ -1657,7 +1669,7 @@ namespace DevOnBike.Security.Tests.Pqc
             }
 
             Assert.Throws<ArgumentException>(() => wrapper.Unwrap(kek, Append(wrapped, 0x00)));
-            Assert.Throws<CryptographicException>(() => wrapper.Unwrap(kek, wrapped.Concat(new byte[8]).ToArray()));
+            ThrowsCryptographic(() => wrapper.Unwrap(kek, wrapped.Concat(new byte[8]).ToArray()));
         }
 #endif
 
@@ -1765,8 +1777,8 @@ namespace DevOnBike.Security.Tests.Pqc
             using var publicOnly = MLKem.ImportSubjectPublicKeyInfo(MlKem.Value.Public.Content);
 
             Assert.Equal(MlKem.Value.Public.Content, AsymmetricPublicKey.Create(publicOnly).Content);
-            Assert.Throws<CryptographicException>(() => AsymmetricPrivateKey.Create(publicOnly));
-            Assert.Throws<CryptographicException>(() => AsymmetricKeyPair.Create(publicOnly));
+            ThrowsCryptographic(() => AsymmetricPrivateKey.Create(publicOnly));
+            ThrowsCryptographic(() => AsymmetricKeyPair.Create(publicOnly));
         }
 
         // ------------------------------------------------------------------
