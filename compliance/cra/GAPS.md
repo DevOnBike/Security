@@ -15,9 +15,10 @@ How to read this file:
 - No item, and no sum of items, is a statement that the product meets the
   regulation. Closing every item here would not be such a statement either:
   that judgement is not made in this folder.
-- The state described is the source at commit `0153e95` on branch `cra-file`
+- The state described is the source at commit `d00ce82` on branch `cra-file`
   (package version 11.2.0, not released), and the versions on nuget.org where
-  an item says so.
+  an item says so. For the commits after `0153e95` the tests were run
+  locally on Windows; for CI see the checks of pull request #9.
 - This file fixes nothing. Each proposed fix is a proposal. Effort and
   priority are estimates made for this file; the owner has not confirmed
   them.
@@ -68,7 +69,7 @@ this folder and not a decision of the publisher.
 | --- | --- | --- | --- | --- |
 | a | The ratings are not confirmed by the owner | Read [02-risk-assessment.md](02-risk-assessment.md); confirm or change each rating and the three proposed changes (P2-3, P12-3, P15-1) | S | Owner |
 | b | One residual risk is High (C-1): the released versions predate the hardening | Release 11.2.0 (item G-I-2a) | S | Owner, pipeline |
-| c | Nine findings of the key and signature tests are open and not rated | Item G-K | See G-K | Owner |
+| c | Of the nine findings of the key and signature tests, two are fixed, tested and reviewed, and seven are deferred; none is rated in the assessment | Item G-K | See G-K | Product work, owner |
 | d | No independent review of the assessment and no cryptographic review of the constructions; none by an outside party is planned (owner's decision of 2026-12-22) | Keep the decision on record as it is, or order a review of the hybrid constructions (P15-2) and the PDF validator | L | Owner |
 
 Priority: 1 (a residual risk rated High).
@@ -85,7 +86,7 @@ only row with the status "not met".
 | a | No released version has the fixes; 11.2.0 has no release date | Merge the branch and release 11.2.0 from the default branch; check the release against [evidence/README.md](evidence/README.md), section 6 | S | Owner, pipeline |
 | b | The 10.x versions stay on nuget.org with the weaknesses of HEIM-2026-002 and are not marked as deprecated | Mark them as deprecated on nuget.org at the release of 11.2.0 (owner's decision of 2026-12-22) | S | Owner |
 | c | The severity of the two entries is a proposal; the affected versions of HEIM-2026-002 are not determined | Approve or change the severity; compare the hashers and `EmailFpe` of the released versions with the fix to find the affected versions | S | Owner |
-| d | HEIM-2026-003 (nine findings) is not triaged | Item G-K, sub-point a | S | Owner |
+| d | HEIM-2026-003: K-1 and K-4 are fixed on this branch, not in a release; seven findings are deferred and stay in 11.2.0; no severity, affected versions or advisory decision | Item G-K, sub-points a and b | S | Owner |
 | e | The proposal for the 19 open code scanning alerts is not applied | Item G-A | S | Owner |
 
 Priority: 1 (a known weakness in a released version).
@@ -103,7 +104,7 @@ by default (P2-3).
 | c | With an empty `TrustedCertificates` the trust store of the operating system is the anchor (P2-3) | Keep as a documented condition of use, or decide to require explicit anchors in a later major version | S to decide | Owner |
 | d | The default document limit of 256 MiB is large for a server that takes uploads (P2-1) | Keep the condition in the user information; decide on a lower default | S | Owner, then product work |
 | e | The PBKDF2 lower bound on verification is 1 000 iterations (P6-2) | Decide whether to raise the bound; old records then need a migration path | M | Owner, then product work |
-| f | Two .NET classes accept a key of another parameter set (finding K-2) | Item G-K | See G-K | Owner |
+| f | Two .NET classes accept a key of another parameter set (finding K-2, deferred by the owner) | Item G-K, sub-point e | S | Product work |
 
 Priority: 1 for sub-point a (released versions); 2 for the others (residual
 risks rated Medium).
@@ -129,8 +130,8 @@ what an integrator can rely on without extra measures of its own.
 | --- | --- | --- | --- | --- |
 | a | No associated data in the AEAD interfaces (P8-3) | The queued work "associated data and versioned format" of `docs/hardening-plan.md` (12.0) | L | Product work |
 | b | `MlKemEnvelopedCms` is not authenticated (P16-1); stated on the class | Keep the documented condition, or offer an authenticated envelope | L | Owner, then product work |
-| c | The hybrid key derivation does not bind its context (P15-2); one message has several valid hybrid ciphertexts (finding K-1) | Item G-K; the queued work "X-Wing and context strings" of `docs/hardening-plan.md` | M | Product work |
-| d | The key classes keep the caller's array and wipe it on dispose (finding K-8) | Item G-K | See G-K | Owner |
+| c | The hybrid key derivation is bound to both encapsulations since commit `886797c` (finding K-1), but the public keys of the recipient are not bound (P15-2), and earlier ciphertexts are still read by default | Item G-K, sub-points c, d and l; the queued work "X-Wing and context strings" of `docs/hardening-plan.md` | L | Product work |
+| d | The key classes keep the caller's array and wipe it on dispose (finding K-8, deferred by the owner) | Item G-K, sub-point g | S | Product work |
 | e | No known-answer vectors for ML-KEM, ML-DSA, SLH-DSA, Argon2id and HPKE (P11-1) | Pin NIST ACVP, RFC 9106 and RFC 9180 vectors in the tests | M | Product work |
 | f | Copies of keys outside the library's buffers (B4-1) | None proposed: accepted by the owner on 2026-12-22 as a limit of a managed runtime | None | None |
 
@@ -146,7 +147,7 @@ source.
 | --- | --- | --- | --- | --- |
 | a | Changes made by a later signed revision of a PDF are not evaluated (P2-2) | The queued work on DocMDP and FieldMDP of `docs/hardening-plan.md`; until then the condition in the user information | L | Product work |
 | b | Who counts as a trusted signer depends on the anchors, and a caller can turn the chain check off (P2-3) | Keep as a documented condition of use | None | None |
-| c | Open findings in signature verification: K-2, K-3, K-9 | Item G-K | See G-K | Owner |
+| c | Open findings in signature verification: K-2, K-3, K-9 (deferred by the owner) | Item G-K, sub-points e and h | S | Product work |
 | d | The `publish` and `release` jobs have not run | Release 11.2.0 and check it (item G-I-2a) | S | Owner, pipeline |
 | e | The package has no author signature | Decide whether to sign packages; it needs a code signing certificate | L | Owner |
 
@@ -161,7 +162,7 @@ application does not expect, can stop a service.
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
 | a | Validation holds the whole document in memory; the default limit is 256 MiB (P2-1) | Streaming validation (queued in `docs/hardening-plan.md`); until then the condition in the user information | L | Product work |
-| b | Exception types for bad keys and ciphertexts are not unified; `InvalidCastException`, `IndexOutOfRangeException` and `NullReferenceException` can reach the caller (findings K-4 to K-7) | Item G-K | See G-K | Owner |
+| b | Exception types for bad keys and ciphertexts are not unified; `InvalidCastException` and `NullReferenceException` can reach the caller (findings K-5 to K-7, deferred by the owner). Two points of the review of the hybrid fix are deferred: double work for a forged envelope in the default mode (R-4) and a costly refusal of explicit curve parameters (R-5) | Item G-K, sub-points e, f, j and k | M | Product work |
 | c | The two chain tests of `Tests/PdfSigning/HostileInputTests.cs` pass on Linux in CI, but the review and the mutation of chain building were made on Windows and `net10.0` only; macOS is not tested at all (P2-5) | Repeat the review and the mutation on Linux; on macOS when a runner is available | M | Product work |
 | d | No fuzz harness | The queued fuzz harness for the PDF parser of `docs/hardening-plan.md` | M | Product work |
 
@@ -214,7 +215,7 @@ expires after 90 days.
 | --- | --- | --- | --- | --- |
 | a | No SBOM for a released version | The release workflow attaches it to the GitHub release | S | Pipeline |
 | b | The SBOM does not list the .NET runtime or the build tools | State the limit with each release (it is in [evidence/README.md](evidence/README.md)), or extend the SBOM | M | Owner, then this folder |
-| c | Severity of two entries only proposed; affected versions of HEIM-2026-002 not determined; HEIM-2026-003 not triaged | Items G-I-2a, sub-point c, and G-K | S | Owner |
+| c | Severity of two entries only proposed; affected versions of HEIM-2026-002 not determined; HEIM-2026-003 without severity, affected versions or advisory decision | Items G-I-2a, sub-point c, and G-K, sub-point b | S | Owner |
 | d | The proposal for the 19 alerts is not applied | Item G-A | S | Owner |
 
 Priority: 1 (sub-point a is due at the release of 11.2.0).
@@ -245,7 +246,7 @@ that one was made.
 | c | No fuzz harness and no vectors from NIST ACVP | Items G-I-2j, sub-point a, and G-I-2e, sub-point e | M | Product work |
 | d | The coverage figures are from a run before the last product commits | Read them again from a run on the release commit | S | This folder |
 | e | No review by a party outside the project, and none is planned | See G-I-1, sub-point d | L | Owner |
-| f | The alerts were read but the proposal is not applied; nine findings wait for a decision | Items G-A and G-K | S | Owner |
+| f | The alerts were read but the proposal is not applied; seven findings and three points of the review of the hybrid fix are deferred | Items G-A and G-K | S | Owner, product work |
 | g | The pipeline does not validate signed sample documents with independent tools, although the owner decided that it should ([evidence/README.md](evidence/README.md), section 6) | Add the step to the evidence workflow | M | This folder, with the owner's go-ahead |
 
 Priority: 1 (sub-point a is due before the release of 11.2.0).
@@ -312,30 +313,48 @@ Priority: 1 (a known weakness in a released version).
 
 ## 2. Gaps that are not a row of Annex I
 
-### G-K: The nine findings of the key and signature tests
+### G-K: The findings of the key and signature tests
 
 Source: [02-risk-assessment.md](02-risk-assessment.md), section 6.24, and
 `Tests/Pqc/HostileKeyAndSignatureTests.cs`. Register entry HEIM-2026-003.
+The work that is deferred is listed in `docs/hardening-plan.md`, section
+"Deferred findings of the key and signature tests (2026-12-22)".
 
-Why it matters: the tests record nine behaviours that an integrator would
-not expect. None is fixed, none is rated, and it is not established whether
-one of them can be exploited in an application. Each test pins the behaviour
-as it is today, so a fix has to change that test.
+Why it matters: the tests recorded nine behaviours that an integrator would
+not expect. Owner's decision of 2026-12-22 (third message, relayed by the
+main session, not verified): fix everything from medium upward now, in this
+pull request; the minor findings wait. Two findings, K-1 and K-4, are fixed
+and tested (commits `886797c` and `d00ce82`), and an independent review of
+the fix by a reviewer agent of this project is done. Seven findings are
+deferred, and the review left three more deferred points. It is not
+established whether one of the nine can be exploited in an application.
 
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
-| a | A triage of the nine findings: is each a vulnerability, and for each: fix, document as a condition of use, or accept | Decide on each finding; record the result in the register and, for a vulnerability, in a private advisory | S | Owner |
-| b | K-1: one message has several valid hybrid ciphertexts | Bind the encapsulations into the key derivation. This changes the format of ciphertexts and belongs with the queued context binding (P15-2) | M | Product work |
-| c | K-2: two .NET classes accept a key of another parameter set | Check the parameter set of the key against the one configured | S | Product work |
-| d | K-3: null data verifies as the empty message in two signers | Refuse null data with an argument exception | S | Product work |
-| e | K-4, K-5, K-6, K-7: exception types that are not documented, and no single type for a bad key or ciphertext | Define one documented exception type for each operation and convert the others; this changes observable behaviour | M | Product work |
-| f | K-8: the key classes validate nothing, keep the caller's array and wipe it on dispose | Decide: copy the array, or document the ownership rule | S | Owner, then product work |
-| g | K-9: a BER-encoded key is accepted by one implementation | Decide: refuse, or document | S | Owner, then product work |
-| h | Limits of the tests: the .NET SLH-DSA class was tested only on a platform without SLH-DSA support; HPKE (P11) and `MlKemEnvelopedCms` (P16) are not covered | Extend the tests when a platform with SLH-DSA support is in CI | M | Product work |
+| a | The fix of K-1 and K-4 was run on Windows only (1007 tests on `net10.0`, 1031 on `net11.0`, 0 failed, at commit `d00ce82`); the reviewer ran nothing on Linux or macOS, and no workflow run of these commits was read for this file | Read the checks of pull request #9 for the commit that is released; macOS when a runner is available | S | Owner, this folder |
+| b | HEIM-2026-003 has no severity and no affected versions, and no decision says whether the fixed findings get an advisory with 11.2.0 | Decide; K-1 is in released versions | S | Owner |
+| c | Ciphertexts of versions before 11.2.0 are still read by default and keep the property of K-1 | Tell users to pass `acceptLegacyKeyDerivation: false` when no earlier ciphertext is left ([05-user-information.md](05-user-information.md), item 5, point 18); decide when the default changes | S | Owner |
+| d | The public keys of the recipient are not bound into the hybrid key derivation (P15-2) | Deferred by the owner to 12.0, with a versioned format | L | Product work |
+| e | K-2 (another parameter set accepted), K-3 (null data verifies as the empty message), K-5 (`InvalidCastException` for a key of another algorithm), K-6 (`NullReferenceException` for null arguments): deferred | The entries of `docs/hardening-plan.md`; recommended there for the next version after 11.2.0 | S each; M for K-6 | Product work |
+| f | K-7 (no single exception type for a bad ciphertext): deferred | A short plan first, because the change alters what callers can catch | M | Product work |
+| g | K-8 (the key classes validate nothing and keep the caller's array): deferred | Document the ownership; consider a copy in 12.0 | S, then M | Product work |
+| h | K-9 (a BER-encoded key is accepted by one implementation): deferred | Recommended: accept and document | S | Owner, then this folder |
+| i | Limits of the tests: the .NET SLH-DSA class was tested only on a platform without SLH-DSA support; HPKE (P11) and `MlKemEnvelopedCms` (P16) are not covered | Extend the tests when a platform with SLH-DSA support is in CI | M | Product work |
+| j | Review finding R-4, envelope part: in the default mode a forged or earlier envelope makes `PqcEnvelopedCryptoService` run the key agreement and the decapsulation twice. Deferred | Recover the secrets once; until then strict mode avoids it | S | Product work |
+| k | Review finding R-5: an EC ephemeral key with explicit curve parameters costs 30 to 70 ms before it is refused (the reviewer's measurement). Deferred | Refuse parameters that are not the named curve of the recipient, after a compatibility check for earlier ciphertexts | M | Product work |
+| l | A subclass of `PqcEnvelopedCryptoService` written before 11.2.0 can stop reading what the base class writes until it follows the new contract (review findings R-1 and R-2), and a key derivation function of the caller that ignores its context removes the binding | Not solvable in code. The contract for subclasses is stated in the class comment, in `README.md` and in [05-user-information.md](05-user-information.md), item 5, point 18. The condition on the key derivation function is in that file only: add it to the comment of the constructor of `PqcEnvelopedCryptoService` | S | Product work |
 
-Priority: 1 for sub-point a (the triage decides whether the row (2)(a) is
-affected, and it belongs to the review before the release of 11.2.0); 2 for
-the fixes, until the triage says otherwise.
+Every deferred sub-point (d to h, j and k) is not started and needs the
+owner's go-ahead: ten deferred points in all (seven findings, the
+recipient's public keys, R-4 and R-5). The fixes proposed for them are
+recommendations of the main session, not decisions of the owner. The same
+section of `docs/hardening-plan.md` also lists six points found while the
+documentation comments were written; they are not part of this item.
+
+Priority: 1 for sub-points a and b (a fix that ships in 11.2.0 is checked on
+the release commit, and the review before a release covers the register); 2
+for sub-points c and d (P15-2 is rated Medium); 3 for the deferred findings
+of sub-points e to k (graded minor by the owner, or low by the reviewer).
 
 ### G-A: The 19 open code scanning alerts
 
@@ -409,7 +428,7 @@ that the library cannot enforce.
 | --- | --- | --- | --- | --- |
 | a | Item 1: the address is a city only | Give the full postal address | S | Owner |
 | b | Item 5: the changes behind points 2 and 6 and the new documentation comments are not released | Release 11.2.0 | S | Owner, pipeline |
-| c | Item 5: the conditions do not cover the nine findings | After the triage of G-K, add the findings that become conditions of use | S | This folder, after the owner's decision |
+| c | Item 5: the conditions do not cover the seven deferred findings; the owner has not decided which of them becomes a condition of use | When a deferred finding is documented and not fixed (recommended for K-8 and K-9), add it as a condition | S | This folder, after the owner's decision |
 | d | Item 6: no declaration exists | Item G-AV | See G-AV | Owner |
 | e | Item 7: the version that users of 10.x are sent to has no release date | Release 11.2.0 | S | Owner |
 | f | The file is not inside the package; the link from the package readme works after the merge | Merge to the default branch | S | Owner |
@@ -491,7 +510,7 @@ urgent. Effort is that of the largest sub-point with a proposed fix.
 | 1 | G-II-6 | Part II, (6) | partly met | S | Owner |
 | 1 | G-II-7 | Part II, (7) | partly met | L | Owner, pipeline |
 | 1 | G-II-8 | Part II, (8) | partly met | S | Owner, pipeline |
-| 1 | G-K | Nine findings of the key and signature tests | not a row | M | Owner |
+| 1 | G-K | Findings of the key and signature tests | not a row | L | Owner, product work |
 | 1 | G-A | 19 code scanning alerts | not a row | S | Owner |
 | 1 | G-S | Repository settings | not a row | M | Owner |
 | 1 | G-VII | Annex VII | not a row | L | Pipeline, owner |
@@ -526,5 +545,5 @@ read again against its evidence.
 - "Must be closed before or at the release of 11.2.0" is read from the rules
   of this folder and from the owner's decisions of 2026-12-22. The owner
   decides what stops a release.
-- The nine findings of G-K are not triaged. Their priority after the triage
-  can be higher or lower than proposed here.
+- The grading of the findings of G-K into "medium upward" and "minor" was
+  relayed by the main session; its basis is not recorded in this folder.

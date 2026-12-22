@@ -193,6 +193,31 @@ and the evidence are.
 17. **Keys in memory.** The library zeroes its own key buffers. Copies held by
     the application, by the runtime or by Bouncy Castle, and passwords passed
     as `string`, are outside its control. (B4-1)
+18. **Hybrid ciphertexts and versions.** Since 11.2.0 the key of
+    `HybridEncryptor`/`HybridDecryptor` and of `PqcEnvelopedCryptoService` is
+    bound to both encapsulations of the ciphertext. A hybrid ciphertext
+    written by 11.2.0 or later cannot be read by an earlier version, so
+    update every reader before the first writer. Ciphertexts written by
+    earlier versions stay readable by default; for such a ciphertext one
+    message has several valid forms (a changed encoding of the ephemeral key
+    is not detected). When no earlier ciphertext is left, construct the
+    decrypting class with `acceptLegacyKeyDerivation: false`, which refuses
+    them; it also avoids double work for a forged envelope. The public keys
+    of the recipient are not bound into the key. In
+    `PqcEnvelopedCryptoService` the binding goes through the context of the
+    key derivation function: an `IKeyDerivationFunction` of your own must
+    use its context, or the binding is lost. If you subclass
+    `PqcEnvelopedCryptoService`: new envelopes derive their key with
+    `DeriveKey(byte[], byte[])`, so an override of `DeriveKey(byte[])` alone
+    no longer changes it (that overload is marked obsolete); override both,
+    and override `CreateLegacyKeyWrappingKeyForDecryption` together with
+    `CreateKeyWrappingKeyForDecryption`. A subclass written before 11.2.0
+    whose `CreateKeyWrappingKeyForDecryption` returns the earlier key cannot
+    open what the base class writes until it is updated. A malformed
+    ephemeral key in a ciphertext raises `CryptographicException`.
+    (P15-1, P15-2; commits `886797c` and `d00ce82`; tests in
+    `Tests/Pqc/HybridKeyBindingTests.cs` and
+    `Tests/Pqc/PqcEnvelopeExtensionTests.cs`.)
 
 Where these conditions are stated outside this file. Points 1, 6, 7, 9 and 14
 were in this file only until 2026-12-22. They are now also in the
@@ -206,6 +231,13 @@ section "Conditions of secure use":
 | 7 | `IChaCha20Poly1305.cs`, `IXChaCha20Poly1305.cs`, `IAesGcm.cs`, `IAesGcmSiv.cs`, `IAsconAead128.cs` in `Sources/Main/Cryptography/Abstractions/` |
 | 9 | `Sources/Main/Cryptography/Abstractions/IStreamingAead.cs` |
 | 14 | `Sources/Main/PdfSigning/Abstractions/ITimestampClient.cs` |
+
+Point 18 is stated in the class summaries of
+`Sources/Main/PostQuantumCryptography/HybridEncryptor.cs`,
+`HybridDecryptor.cs` and `PqcEnvelopedCryptoService.cs`, in `README.md`
+(the paragraph "Changed in 11.2.0") and, in short, in the readme inside the
+package (`Sources/Main/README.md`), since commit `d00ce82`. The condition
+on a key derivation function of the caller is in this file only.
 
 These changes, and the changes behind points 2 and 6, are in commit `49fa812`
 on this branch. They are not released. The readme inside the package
@@ -268,6 +300,22 @@ active ([09-support-period.md](09-support-period.md)).
 - **Wire formats.** Both implementations of an algorithm read each other's
   output. The formats have no version mark; a versioned format is queued for
   a future major version (`docs/hardening-plan.md`, queued items).
+- **Hybrid encryption, from 11.1.0 or earlier to 11.2.0.** The key
+  derivation of `HybridEncryptor`/`HybridDecryptor` and of
+  `PqcEnvelopedCryptoService` changed in 11.2.0 (item 5, point 18). Data
+  written by 11.2.0 cannot be read by an earlier version: an application
+  that goes back to an earlier version loses access to what 11.2.0 wrote.
+  Data written by an earlier version is read by 11.2.0 unless the caller
+  passes `acceptLegacyKeyDerivation: false`; with that setting, earlier data
+  that was not encrypted again can no longer be read. The format has no
+  version mark: the reader tries the new derivation first and then, if
+  allowed, the earlier one. Order of an update: the readers first, then the
+  writers. A subclass of `PqcEnvelopedCryptoService` written before 11.2.0
+  must follow the contract of item 5, point 18, before it can read what
+  11.2.0 writes. Earlier ciphertexts in the tests
+  (`Tests/Pqc/HybridLegacyVectors.cs`) are output of the code before the
+  change, and `Tests/Pqc/HybridKeyBindingTests.cs` pins that they stay
+  readable.
 
 ### 8(c) How to install security updates
 
@@ -327,10 +375,15 @@ section 2). No SBOM exists for the versions released so far.
 - Item 1: the address is a city only; a full postal address is missing. The
   name and the legal form are the owner's statements and were not verified.
 - Item 5: the changes behind points 2 and 6, and the documentation comments
-  for points 1, 6, 7, 9 and 14, are not released (commit `49fa812`). The
-  conditions do not cover the nine findings of the key and signature tests
-  ([02-risk-assessment.md](02-risk-assessment.md), section 6.24): the owner
-  has not decided which of them becomes a condition of use.
+  for points 1, 6, 7, 9 and 14, are not released (commit `49fa812`). Point 18
+  is not released either (commits `886797c` and `d00ce82`); its condition on
+  a key derivation function of the caller is not in the documentation
+  comments or in `README.md`. No release notes exist for 11.2.0. The
+  conditions do not cover the seven
+  deferred findings of the key and signature tests
+  ([02-risk-assessment.md](02-risk-assessment.md), section 6.24;
+  `docs/hardening-plan.md`): the owner has not decided which of them becomes
+  a condition of use.
 - Item 6: no declaration exists.
 - Item 7: the release of 11.2.0, which users of 10.x are sent to, has no
   date.

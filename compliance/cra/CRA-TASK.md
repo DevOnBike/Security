@@ -403,6 +403,14 @@ compliance/cra/
       release exists yet.
     - Effort and priority in `GAPS.md` are estimates; the owner has not
       confirmed them, nor the risk ratings.
+  - Note of 2026-12-22, after the result above: the owner decided to fix the
+    findings of the key and signature tests from medium upward in this pull
+    request and to defer the minor ones. K-1 and K-4 are fixed in commits
+    `886797c` and `d00ce82`, with tests and an independent review; seven
+    findings and three points of that review are deferred and listed in
+    `docs/hardening-plan.md`, with six points from the comment audit.
+    `GAPS.md` still has 26 items; the list at the end of `README.md` now
+    has 40 lines.
 
 ## Finished when
 

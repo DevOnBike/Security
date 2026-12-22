@@ -15,7 +15,7 @@ Rules:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | HEIM-2026-001 | 2026-12-20 | Internal review of `master` after the 11.1.0 release (`docs/hardening-plan.md`, stage 1) | 11.1.0 (PDF signing and validation) | Proposal, not approved by the owner: CVSS 4.0 base score 8.7 (High). See "Proposed severity" | Fix | 11.2.0, not released yet | None yet. Owner's decision of 2026-12-22: a public GitHub security advisory after 11.2.0 is on nuget.org |
 | HEIM-2026-002 | 2026-12-20 | The same review (`docs/hardening-plan.md`, stage 2) | Not determined: password hashers and `EmailFpe` in 11.1.0 and earlier. TODO(owner) | Proposal, not approved by the owner: CVSS 4.0 base score 6.9 (Medium). See "Proposed severity" | Fix in 11.2.0. No fix for the 10.x and 0.0.x lines, which are not supported (owner's decision of 2026-12-22) | 11.2.0, not released yet | None yet. Owner's decision of 2026-12-22: a public GitHub security advisory after 11.2.0 is on nuget.org |
-| HEIM-2026-003 | 2026-12-22 | Tests added on this branch (`Tests/Pqc/HostileKeyAndSignatureTests.cs`, commits `fc8e800` and `0153e95`) | Not determined | Not rated: not triaged | None yet. TODO(owner): decide on each of the nine findings | None | None |
+| HEIM-2026-003 | 2026-12-22 | Tests added on this branch (`Tests/Pqc/HostileKeyAndSignatureTests.cs`, commits `fc8e800` and `0153e95`) | Not determined | Not rated. Owner's grading of 2026-12-22, as relayed: two findings "from medium upward", seven "minor" | Owner's decision of 2026-12-22: fix the two (K-1, K-4) in this pull request; defer the seven (`docs/hardening-plan.md`). TODO(owner): severity, affected versions and whether the fixed findings get an advisory | 11.2.0, not released yet, for K-1 and K-4 (commits `886797c` and `d00ce82`; tested; independent review done on 2026-12-22). None for the seven deferred findings | None |
 
 ## Notes
 
@@ -35,12 +35,28 @@ Rules:
   `Tests/Hashing/HostileRecordTests.cs`,
   `Tests/FormatPreservingEncryption/EmailFpeTests.cs`).
 - **HEIM-2026-003** groups nine behaviours that the tests named in the row
-  record as they are today. They are not triaged: it is not established
-  whether one of them is a vulnerability, and nothing is fixed (the owner
-  approved tests only). The list is in
+  recorded. It is not established whether one of them is a vulnerability.
+  Owner's decision of 2026-12-22 (third message, relayed by the main
+  session, not verified): fix everything from medium upward now, in this
+  pull request; the minor findings wait and are written down as work to do.
+  K-1 and K-4 are fixed in commits `886797c` and `d00ce82`. The fix has
+  tests (`Tests/Pqc/HybridKeyBindingTests.cs`,
+  `Tests/Pqc/PqcEnvelopeExtensionTests.cs`,
+  `Tests/Pqc/HostileKeyAndSignatureTests.cs`), and an independent review by
+  a reviewer agent of this project is done; its findings and what happened
+  with each are in section 6.24 of the risk assessment. The suite passed
+  locally on Windows at commit `d00ce82` (1007 tests on `net10.0`, 1031 on
+  `net11.0`); for CI see the checks of pull request #9. Nothing was run on
+  Linux or macOS by the reviewer. The fix of K-1 changes the format of
+  hybrid ciphertexts
+  ([05-user-information.md](../05-user-information.md), item 8(b)). K-2,
+  K-3, K-5, K-6, K-7, K-8 and K-9 are deferred and not started
+  (`docs/hardening-plan.md`, section "Deferred findings of the key and
+  signature tests (2026-12-22)"); their behaviour stays in 11.2.0. The row
+  stays open until the deferred findings are closed or accepted. The list is in
   [02-risk-assessment.md](../02-risk-assessment.md), section 6.24. The test
   file, which is on a public branch, describes each behaviour, and section
-  6.24 repeats that at the request of the main session. If the triage finds
+  6.24 repeats that at the request of the main session. If a later triage finds
   that one of them is a vulnerability, this is again against the rule above;
   it is recorded here as it happened. No private advisory exists for the
   row.

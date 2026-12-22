@@ -32,7 +32,7 @@ Read this first:
 | [07-vulnerability-handling.md](07-vulnerability-handling.md) | Intake, triage, fix, release, advisory; coordinated disclosure policy | T4 | Done; never used |
 | [08-reporting-procedure.md](08-reporting-procedure.md) | Procedure for Art. 14: roles, deadlines, steps, templates | T4 | Done; applies only in the manufacturer or steward role |
 | [09-support-period.md](09-support-period.md) | The support period and how it was set | T4 | Done; value set by the owner: 11.x only |
-| [registers/vulnerabilities.md](registers/vulnerabilities.md) | One row for each report or finding | T4 | 3 entries, all open; severity of two proposed, not approved; the third not triaged |
+| [registers/vulnerabilities.md](registers/vulnerabilities.md) | One row for each report or finding | T4 | 3 entries, all open; severity of two proposed, not approved; the third: two findings fixed and tested (not released), seven deferred |
 | [evidence/README.md](evidence/README.md) | Which evidence the pipeline produces, where it is kept, how to check a package | T2, T3 | Done; no release made with the pipeline yet |
 | [GAPS.md](GAPS.md) | One item for each "partly met" or "not met" row of Annex I, and the gaps outside Annex I; what is missing, proposed fix, effort, priority | T9 | Written; no gap is fixed by it |
 
@@ -44,8 +44,12 @@ vulnerability, supported versions), `.github/workflows/cra-evidence.yml` and
 ## Status against Annex I
 
 Details, the evidence in full and the meaning of each status are in
-[03-annex-I-mapping.md](03-annex-I-mapping.md). State: commit `0153e95` on branch
-`cra-file`, with the owner's decisions of 2026-12-22 (second round).
+[03-annex-I-mapping.md](03-annex-I-mapping.md). State: commit `d00ce82` on branch
+`cra-file`, with the owner's decisions of 2026-12-22 (second round, and the
+third message on the findings of the key and signature tests). The workflow
+runs named are those of commit `0153e95`. For the commits after it the
+suite was run locally on Windows (1007 tests on `net10.0`, 1031 on
+`net11.0`, 0 failed); for CI see the checks of pull request #9.
 Version 11.2.0 is not released and has no release date.
 
 | Status | Requirements |
@@ -59,15 +63,15 @@ Version 11.2.0 is not released and has no release date.
 
 | Requirement | Status | Evidence | Gap | Owner action |
 | --- | --- | --- | --- | --- |
-| I (1) Security appropriate to the risks | partly met | [02-risk-assessment.md](02-risk-assessment.md); 866 and 890 tests pass on commit `0153e95` (runs 51146982144, 51146982080) | Ratings not confirmed; one High and 21 Medium residual risks; nine findings of the key and signature tests open; no outside review, and none planned | Read the assessment and confirm the ratings; decide on the rows of its section 8 that are still open, and on the nine findings |
-| I (2)(a) No known exploitable vulnerabilities at release | not met | Fixes on this branch; scan of run 51146982080 clean; the 19 alerts read | Released versions lack the fixes of HEIM-2026-001 and HEIM-2026-002; 11.2.0 has no date; 10.x gets no fix; severity only proposed; HEIM-2026-003 not triaged; alert proposal not applied | Release 11.2.0; mark 10.x as deprecated; approve the severity; decide on HEIM-2026-003; apply the alert proposal |
-| I (2)(b) Secure by default configuration | partly met | Defaults in [00-inventory.md](00-inventory.md), section 4.2; `ValidationOptions_Should_BeSafeByDefault`; certificate chain checked by default in 11.2.0 (commit `49fa812`, reviewed) | Revocation not checked by default; broad trust store when no anchors are given; another parameter set accepted by two .NET classes (K-2); the change is not released | Release 11.2.0; decide on finding K-2 |
+| I (1) Security appropriate to the risks | partly met | [02-risk-assessment.md](02-risk-assessment.md); 866 and 890 tests pass on commit `0153e95` (runs 51146982144, 51146982080) | Ratings not confirmed; one High and 21 Medium residual risks; of nine findings of the key and signature tests, two fixed, tested and reviewed (commits `886797c`, `d00ce82`) and seven deferred; no outside review, and none planned | Read the assessment and confirm the ratings; decide on the rows of its section 8 that are still open |
+| I (2)(a) No known exploitable vulnerabilities at release | not met | Fixes on this branch; scan of run 51146982080 clean; the 19 alerts read | Released versions lack the fixes of HEIM-2026-001 and HEIM-2026-002; 11.2.0 has no date; 10.x gets no fix; severity only proposed; HEIM-2026-003: two findings fixed on this branch and not released, seven findings deferred; alert proposal not applied | Release 11.2.0; mark 10.x as deprecated; approve the severity; decide severity and advisory for HEIM-2026-003; apply the alert proposal |
+| I (2)(b) Secure by default configuration | partly met | Defaults in [00-inventory.md](00-inventory.md), section 4.2; `ValidationOptions_Should_BeSafeByDefault`; certificate chain checked by default in 11.2.0 (commit `49fa812`, reviewed) | Revocation not checked by default; broad trust store when no anchors are given; another parameter set accepted by two .NET classes (K-2, deferred); the change is not released | Release 11.2.0; go-ahead for the deferred work on K-2 |
 | I (2)(c) Security updates possible | partly met | `.github/workflows/publish-nuget.yml`; `SECURITY.md` | No release with the pipeline yet; only 11.x gets updates, and the API change from 10.x was not checked | Release 11.2.0; mark 10.x as deprecated |
 | I (2)(d) Protection from unauthorised access | not applicable | The library has no users or accounts | | None; confirmed on 2026-12-22 |
-| I (2)(e) Confidentiality | partly met | Ciphers with known-answer and cross-implementation tests; key buffers zeroed; hostile points refused (`Tests/Pqc/HostileKeyAndSignatureTests.cs`) | No associated data; missing test vectors; hybrid context binding, with several valid ciphertexts for one message (K-1) | Go-ahead for the queued product work; decide on findings K-1 and K-8 |
-| I (2)(f) Integrity | partly met | Tamper tests; PDF validator policy; build provenance (dry run 51097220172) | Later PDF revisions not evaluated; open findings in signature verification (K-2, K-3, K-9); no author signature; release jobs never ran | Release 11.2.0 and check it; go-ahead for the queued work; decide on the findings |
+| I (2)(e) Confidentiality | partly met | Ciphers with known-answer and cross-implementation tests; key buffers zeroed; hostile points refused (`Tests/Pqc/HostileKeyAndSignatureTests.cs`) | No associated data; missing test vectors; hybrid key bound to the encapsulations (K-1; commits `886797c`, `d00ce82`; tested and reviewed), not to the recipient's public keys; earlier ciphertexts still read by default | Go-ahead for the queued and the deferred product work (K-8; binding of the public keys in 12.0) |
+| I (2)(f) Integrity | partly met | Tamper tests; PDF validator policy; build provenance (dry run 51097220172) | Later PDF revisions not evaluated; open findings in signature verification (K-2, K-3, K-9, deferred); no author signature; release jobs never ran | Release 11.2.0 and check it; go-ahead for the queued and the deferred work |
 | I (2)(g) Data minimisation | met | No storage, no telemetry; only a digest goes to a time-stamping authority | None known | None |
-| I (2)(h) Availability | partly met | `PdfLimits.cs`, bounds on password records, damage tests; `MaxDocumentLength` and `MaxChainCertificates` for validation (commit `49fa812`); hostile-input tests for keys and signatures | Validation holds the document in memory and the default limit is 256 MiB; exception types for bad keys and ciphertexts not unified (K-4 to K-7); no fuzz harness | Go-ahead for a fuzz harness and for streaming validation; decide on the findings |
+| I (2)(h) Availability | partly met | `PdfLimits.cs`, bounds on password records, damage tests; `MaxDocumentLength` and `MaxChainCertificates` for validation (commit `49fa812`); hostile-input tests for keys and signatures | Validation holds the document in memory and the default limit is 256 MiB; exception types for bad keys and ciphertexts not unified (K-5 to K-7, deferred; K-4 fixed and tested); two points of the review of the hybrid fix deferred (R-4, R-5); no fuzz harness | Go-ahead for a fuzz harness, for streaming validation and for the deferred work |
 | I (2)(i) No negative impact on other services | partly met | No listener; time-stamping, certificate downloads and revocation checks off by default | Chain building now runs by default; the reviewer's probe saw no request (Windows), but no repository test shows that validation with default options sends no request | Go-ahead for such a test |
 | I (2)(j) Limited attack surface | partly met | No listener, no `unsafe` code, network features off by default | Hand-written PDF parser without a fuzz harness; time-stamping over `http` (risk accepted by the owner) | Go-ahead for a fuzz harness |
 | I (2)(k) Reduced impact of an incident | partly met | Zeroed key buffers, fail-closed validator, fixed limits | No help to separate contexts under one key | Go-ahead for associated data (12.0) |
@@ -78,9 +82,9 @@ Version 11.2.0 is not released and has no release date.
 
 | Requirement | Status | Evidence | Gap | Owner action |
 | --- | --- | --- | --- | --- |
-| II (1) Vulnerabilities and components documented; SBOM | partly met | [registers/vulnerabilities.md](registers/vulnerabilities.md); SBOM artefact of run 51146982080 | No SBOM for a released version; severity only proposed; HEIM-2026-003 not triaged; alert proposal not applied | Release 11.2.0; approve the severity; decide on HEIM-2026-003; apply the alert proposal |
+| II (1) Vulnerabilities and components documented; SBOM | partly met | [registers/vulnerabilities.md](registers/vulnerabilities.md); SBOM artefact of run 51146982080 | No SBOM for a released version; severity only proposed; HEIM-2026-003 without severity, affected versions or advisory decision; alert proposal not applied | Release 11.2.0; approve the severity; decide severity and advisory for HEIM-2026-003; apply the alert proposal |
 | II (2) Remediation without delay | partly met | [07-vulnerability-handling.md](07-vulnerability-handling.md), sections 3 to 5; fixes on this branch | Fixes not released; no fix for 10.x, which is not supported | Release 11.2.0 |
-| II (3) Regular tests and reviews | partly met | CI on Linux and Windows, CodeQL, hostile-input tests, coverage 90.5 %; review of the validator change; a review before each major and minor release is defined ([07-vulnerability-handling.md](07-vulnerability-handling.md), section 11) | No record of such a review yet; macOS off; no outside review; nine findings wait for a decision | Write the first review record with 11.2.0 |
+| II (3) Regular tests and reviews | partly met | CI on Linux and Windows, CodeQL, hostile-input tests, coverage 90.5 %; review of the validator change; a review before each major and minor release is defined ([07-vulnerability-handling.md](07-vulnerability-handling.md), section 11) | No record of such a review yet; macOS off; no outside review; seven findings and three points of the review of the hybrid fix deferred | Write the first review record with 11.2.0 |
 | II (4) Disclosure of fixed vulnerabilities | partly met | [07-vulnerability-handling.md](07-vulnerability-handling.md), section 6 | Never used | Publish advisories after 11.2.0 |
 | II (5) Coordinated disclosure policy | partly met | `SECURITY.md`; [07-vulnerability-handling.md](07-vulnerability-handling.md), section 8; private reporting enabled | Not on the default branch yet; never used | Merge to the default branch |
 | II (6) Contact address | partly met | Private reporting form and e-mail address in `SECURITY.md`; the form is linked from `README.md` | Not on the default branch yet; never used | Merge to the default branch |
@@ -122,8 +126,10 @@ What the decisions leave for the owner to do:
 - Give the full postal address.
 - Take legal advice on the role
   ([01-scope-and-role.md](01-scope-and-role.md), section 7).
-- Decide on each of the nine findings of the key and signature tests
-  ([02-risk-assessment.md](02-risk-assessment.md), section 6.24).
+- Decide the severity, the affected versions and the advisory for
+  HEIM-2026-003, and give the go-ahead for each deferred finding of the key
+  and signature tests (`docs/hardening-plan.md`, section "Deferred findings
+  of the key and signature tests (2026-12-22)").
 
 Every gap, with a proposed fix, an effort and a priority, is an item in
 [GAPS.md](GAPS.md).
@@ -131,25 +137,26 @@ Every gap, with a proposed fix, an effort and a priority, is an item in
 ## All open items for the owner
 
 Made on 2026-12-22 with the command of the section "Open items for the
-owner". The command finds 41 lines with the marker outside
-[CRA-TASK.md](CRA-TASK.md) and outside this file: 39 are items and 2 only
-name the marker. All 41 are listed below, grouped by file, with the line
-number of that day. `SECURITY.md` has none.
+owner", and made again the same day after the owner's decision on the
+findings of the key and signature tests. The command finds 40 lines with the
+marker outside [CRA-TASK.md](CRA-TASK.md) and outside this file: 38 are items
+and 2 only name the marker. All 40 are listed below, grouped by file, with
+the line number of that day. `SECURITY.md` has none.
 
-Not listed: the 11 lines of [CRA-TASK.md](CRA-TASK.md), which hold the rules
+Not listed: the 12 lines of [CRA-TASK.md](CRA-TASK.md), which hold the rules
 for the marker, the notes of finished tasks and the parameter "Manufacturer"
 at its top; and the lines of this file, which only name the marker.
-[GAPS.md](GAPS.md) does not use the marker; it names the owner in the column
-"Who acts".
+[GAPS.md](GAPS.md) and `docs/hardening-plan.md` do not use the marker; they
+say who acts and which work needs the owner's go-ahead.
 
 Several lines ask for the same thing. The full postal address is asked for in
 five files, and the alert proposal in three places.
 
 **[00-inventory.md](00-inventory.md)** (3)
 
-- Line 429: Apply the proposal for the 19 open code scanning alerts (section 6.3): dismiss 15 DevSkim alerts, decide on `cleanup.ps1`, check the 3 CodeQL alerts after the merge.
-- Line 458: Give the full postal address (section 8, item 1).
-- Line 462: Apply the alert proposal (section 8, item 4; the same action as line 429).
+- Line 444: Apply the proposal for the 19 open code scanning alerts (section 6.3): dismiss 15 DevSkim alerts, decide on `cleanup.ps1`, check the 3 CodeQL alerts after the merge.
+- Line 473: Give the full postal address (section 8, item 1).
+- Line 477: Apply the alert proposal (section 8, item 4; the same action as line 444).
 
 **[01-scope-and-role.md](01-scope-and-role.md)** (7)
 
@@ -161,13 +168,12 @@ five files, and the alert proposal in three places.
 - Line 480: Confirm that an unsigned declaration template is wanted (item 3). Written before task T8; the template exists now.
 - Line 485: Tell this folder when the paid offer starts and what it includes (item 4).
 
-**[02-risk-assessment.md](02-risk-assessment.md)** (5)
+**[02-risk-assessment.md](02-risk-assessment.md)** (4)
 
 - Line 18: Confirm or change the ratings; decide on each open risk of section 8.
-- Line 448: Approve or change the proposed severity of HEIM-2026-001 and HEIM-2026-002 (section 8, row 1).
-- Line 449: Apply the result of the review of the 19 alerts (section 8, row 2).
-- Line 459: Set branch protection and the default workflow token permission (section 8, row 12).
-- Line 461: Decide on each of the nine findings of the key and signature tests (section 8, row 14; section 6.24).
+- Line 571: Approve or change the proposed severity of HEIM-2026-001 and HEIM-2026-002 (section 8, row 1).
+- Line 572: Apply the result of the review of the 19 alerts (section 8, row 2).
+- Line 582: Set branch protection and the default workflow token permission (section 8, row 12).
 
 **[04-technical-documentation.md](04-technical-documentation.md)** (5)
 
@@ -216,5 +222,5 @@ five files, and the alert proposal in three places.
 **[registers/vulnerabilities.md](registers/vulnerabilities.md)** (3)
 
 - Line 17: Determine the affected versions of HEIM-2026-002.
-- Line 18: Decide on each of the nine findings of HEIM-2026-003.
-- Line 70: Approve or change the proposed severity of HEIM-2026-001 and HEIM-2026-002.
+- Line 18: Decide the severity, the affected versions and the advisory for HEIM-2026-003.
+- Line 86: Approve or change the proposed severity of HEIM-2026-001 and HEIM-2026-002.

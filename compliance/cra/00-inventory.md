@@ -63,8 +63,23 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
   - Commits `fc8e800` and `0153e95` added
     `Tests/Pqc/HostileKeyAndSignatureTests.cs`: tests that record how keys,
     signatures and encapsulations from outside are handled today. No product
-    change. Their nine open findings are in `02-risk-assessment.md`,
+    change. Their nine findings are in `02-risk-assessment.md`,
     section 6.24.
+  - Commits `886797c` and `d00ce82` fix two of those findings, K-1 and K-4,
+    on the owner's decision of 2026-12-22: the key of the hybrid encryption
+    classes is bound to both encapsulations, which changes the ciphertext
+    format (`05-user-information.md`, item 8(b)), and a bad ephemeral key
+    gives `CryptographicException`. Tests: `Tests/Pqc/HybridKeyBindingTests.cs`,
+    `Tests/Pqc/PqcEnvelopeExtensionTests.cs`, with earlier ciphertexts in
+    `Tests/Pqc/HybridLegacyVectors.cs`. Independent review: done on
+    2026-12-22 (`02-risk-assessment.md`, section 6.24). The other seven
+    findings are deferred (`docs/hardening-plan.md`).
+  - Commit `b0ad808` added documentation comments in 50 files under
+    `Sources/Main` (public interfaces, base classes and contract types). The
+    commit changes comment lines only.
+  - Tests on commit `d00ce82`: 1007 pass on `net10.0` and 1031 on `net11.0`
+    in a local run on Windows, in Release. CI for the commits after
+    `0153e95`: see the checks of pull request #9.
   - Tests on commit `0153e95`: 866 pass on `net10.0` and 890 on `net11.0`, on
     Linux and on Windows (runs 51146982144 and 51146982080), so the counts of
     section 6.2 no longer describe this branch.

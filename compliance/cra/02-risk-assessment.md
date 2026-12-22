@@ -33,6 +33,13 @@ P15-2, P17-2, B2-1, B4-1, B6-1, B8-1, B8-2 and B9-1, the new section 6.24,
 and sections 7, 8, 9 and 12. No rating was changed in that update. Three
 changes are proposed and marked as proposals: P2-3, P12-3 and P15-1.
 
+Third update of 2026-12-22, for the owner's decision on the findings of
+section 6.24 and for the product change of commits `886797c` and `d00ce82`
+(hybrid encryption; version 11.2.0, not released), with its tests and its
+independent review. Updated: rows P12-3, P15-1 and P15-2, section 6.24, and
+sections 7, 8 and 12. No rating was changed. The proposal for P15-1 is
+withdrawn.
+
 Requirements are named by article or annex number and a short label; the
 wording of the legal text is not reproduced.
 
@@ -298,7 +305,7 @@ Code: `Sources/Main/Cryptography/Contracts/AsymmetricPrivateKey.cs`,
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P12-1 | A malformed key stops the application with an exception of a decoder. | D | Medium | Low | Low | Reduce, partly: the decoders of the runtime and of Bouncy Castle reject malformed input. Since 2026-12-22 `Tests/Pqc/HostileKeyAndSignatureTests.cs` records the behaviour for empty, truncated, extended and random keys, keys of another algorithm or parameter set, and null (232 tests on `net10.0`, 243 on `net11.0`; commits `fc8e800` and `0153e95`; tests only, no product change, on the owner's approval). | Low. The tests pin what happens today; they do not unify it. Open findings of section 6.24: K-5 (`InvalidCastException` for a key of another algorithm), K-6 (`NullReferenceException` for null), K-8 (the key classes validate nothing), K-9 (a BER-encoded key is accepted). The exact exception types of the .NET classes were observed on Windows; Linux gives a subclass (section 12). |
 | P12-2 | A public key is used where a private key is expected, or the reverse. | T | Low | Medium | Low | Reduce: both contract classes throw `InvalidOperationException` for the wrong kind. | Low. |
-| P12-3 | A crafted public key (a point that is not on the curve, or a low-order point) makes a key agreement reveal information about the private key. | I | Low | High | Medium | Reduce: the product relies on the checks of Bouncy Castle (`PublicKeyFactory.CreateKey`, `ECDHBasicAgreement`) and of the runtime (`Sources/Main/PostQuantumCryptography/HybridKeyAgreement.cs`, `PqcEnvelopedCryptoService.cs`). Since 2026-12-22 pinned by `Tests/Pqc/HostileKeyAndSignatureTests.cs`: every tested EC point that is not on the curve, the point at infinity and every tested low-order X25519 point is refused, and no secret is returned (`HybridKeyAgreement_Should_ThrowArgumentException_ForPointNotOnCurve`, `HybridKeyAgreement_Should_ThrowInvalidOperationException_ForLowOrderX25519Point`, `Decrypt_Should_ThrowArgumentException_ForEphemeralPointNotOnCurve`, `HybridDecryptor_Should_ThrowInvalidOperationException_ForLowOrderX25519EphemeralKey`, `Ed25519Signer_Should_ThrowArgumentException_ForSmallOrderPublicKey`). | Medium, not changed. Proposed: Low, because the checks of the components are now pinned by tests. Limits: the tests cover the points they name; the refusal happens at the key agreement, not when the key object is made (K-8, section 6.24); a point of zero length gives `IndexOutOfRangeException` (K-4). |
+| P12-3 | A crafted public key (a point that is not on the curve, or a low-order point) makes a key agreement reveal information about the private key. | I | Low | High | Medium | Reduce: the product relies on the checks of Bouncy Castle (`PublicKeyFactory.CreateKey`, `ECDHBasicAgreement`) and of the runtime (`Sources/Main/PostQuantumCryptography/HybridKeyAgreement.cs`, `PqcEnvelopedCryptoService.cs`). Pinned by `Tests/Pqc/HostileKeyAndSignatureTests.cs`: every tested EC point that is not on the curve, the point at infinity and every tested low-order X25519 point is refused, and no secret is returned. Recipient side, where the key comes out of a ciphertext (`CryptographicException` since commits `886797c` and `d00ce82`, finding K-4): `HybridKeyAgreement_Should_ThrowCryptographicException_ForEphemeralPointNotOnCurve`, `HybridKeyAgreement_Should_ThrowCryptographicException_ForLowOrderX25519EphemeralPoint`, `Decrypt_Should_ThrowCryptographicException_ForEphemeralPointNotOnCurve`, `HybridDecryptor_Should_ThrowCryptographicException_ForLowOrderX25519EphemeralKey`. Sender side, where the caller supplies the key (types not changed): `HybridKeyAgreement_Should_ThrowArgumentException_ForRecipientPointNotOnCurve`, `HybridKeyAgreement_Should_ThrowInvalidOperationException_ForLowOrderX25519RecipientPoint`. Signatures: `Ed25519Signer_Should_ThrowArgumentException_ForSmallOrderPublicKey`. | Medium, not changed. Proposed: Low, because the checks of the components are pinned by tests. Limits: the tests cover the points they name; the refusal happens at the key agreement, not when the key object is made (K-8, section 6.24); an EC ephemeral key with explicit curve parameters chosen by the sender is refused only after 30 to 70 ms of work (review finding R-5, deferred; section 6.24). |
 
 ### 6.13 P13 and P14 Signatures to verify, HSS/LMS
 
@@ -320,8 +327,8 @@ Code: `Sources/Main/PostQuantumCryptography/PqcEnvelopedCryptoService.cs`,
 
 | ID | Threat | STRIDE | L | I | Risk | Treatment and evidence | Residual |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P15-1 | A modified field of an envelope (ciphertext, encapsulation, nonce, tag, wrapped key) is accepted. | T | High | High | High | Reduce: the data key and the data are each protected with AES-GCM; a changed ML-KEM encapsulation gives another key and the tag check fails. Tests: `Tests/Pqc/PqcEnvelopeHybridTests.cs` (`Decrypt_Should_Fail_WhenClassicalEncapsulationTampered`), `HybridEncryptionTests.cs` (`Decrypt_Should_Fail_ForTamperedCiphertext`, `Decrypt_Should_Fail_ForWrongClassicalKey`); since 2026-12-22 `Tests/Pqc/HostileKeyAndSignatureTests.cs`, one case for each field and each kind of damage (`PqcEnvelopedCryptoService_Should_ThrowPinnedException_ForDamagedField`, `HybridDecryptor_Should_ThrowAuthenticationTagMismatchException_ForRandomPqcEncapsulation`). | Low, not changed, for the ciphertext, the nonces, the tags, the wrapped key and the ML-KEM encapsulation. Not for the classical encapsulation: a re-encoded or negated ephemeral public key, and an X25519 key with the top bit flipped, still decrypts (K-1, section 6.24), so one message has several valid ciphertexts. Proposed: Medium, until the encapsulations are bound into the key derivation (P15-2). Also open: K-4 and K-7 (exception types). |
-| P15-2 | A weakness in one of the two key exchanges, or in how they are combined, exposes the key. | I | Low | High | Medium | Reduce: both shared secrets are concatenated and passed through a key derivation function (`CombineAndDerive`, `HybridEncryptor.DeriveKey`); the classical half uses a fresh ephemeral key for each message (`GenerateEphemeralKeyPair`; `AGENTS.md` rule). | Medium. The derivation uses fixed labels and does not include the encapsulations or public keys; "X-Wing and context strings" is queued in `docs/hardening-plan.md`. The tests of 2026-12-22 show one consequence: finding K-1 (section 6.24). No cryptographic review of the construction was made for this file. |
+| P15-1 | A modified field of an envelope (ciphertext, encapsulation, nonce, tag, wrapped key) is accepted. | T | High | High | High | Reduce: the data key and the data are each protected with AES-GCM; a changed ML-KEM encapsulation gives another key and the tag check fails. Tests: `Tests/Pqc/PqcEnvelopeHybridTests.cs` (`Decrypt_Should_Fail_WhenClassicalEncapsulationTampered`), `HybridEncryptionTests.cs` (`Decrypt_Should_Fail_ForTamperedCiphertext`, `Decrypt_Should_Fail_ForWrongClassicalKey`), and `Tests/Pqc/HostileKeyAndSignatureTests.cs`, one case for each field and each kind of damage (`PqcEnvelopedCryptoService_Should_ThrowPinnedException_ForDamagedField`). Finding K-1 (a re-encoded or negated ephemeral public key still decrypted) is fixed for 11.2.0 in commits `886797c` and `d00ce82`: the key of `HybridEncryptor`/`HybridDecryptor` and of `PqcEnvelopedCryptoService` is bound to both encapsulations (`HybridKeyAgreement.BindingInfo`). Tests in `Tests/Pqc/HybridKeyBindingTests.cs`: `HybridDecryptor_Should_Reject_AReencodedEcEphemeralKey`, `HybridDecryptor_Should_Reject_AReencodedX25519EphemeralKey`, `HybridDecryptor_Should_Reject_AnEncapsulationOfAnotherCiphertext`, `PqcEnvelopedCryptoService_Should_Reject_AReencodedEphemeralKey`, `PqcEnvelopedCryptoService_Should_Reject_AnEncapsulationOfAnotherEnvelope`. Independent review: done on 2026-12-22 (section 6.24). | Low, not changed. The proposal "Medium" of the second update is withdrawn with the fix. What remains: ciphertexts written by versions before 11.2.0 are still read by default, through one more attempt with the earlier derivation, and such a ciphertext keeps the earlier property (several valid ciphertexts for one message) until the caller passes `acceptLegacyKeyDerivation: false`; the tests pin this too (`HybridDecryptor_Should_Decrypt_ALegacyCiphertextWithReencodedEphemeralKey_UnlessLegacyDerivationIsRefused`). In the default mode a forged or earlier envelope makes `PqcEnvelopedCryptoService` run the key agreement and the decapsulation twice (R-4, deferred). The exception types for a bad ciphertext are not unified (K-7, deferred). Not run on Linux or macOS by the reviewer. |
+| P15-2 | A weakness in one of the two key exchanges, or in how they are combined, exposes the key. | I | Low | High | Medium | Reduce: both shared secrets are concatenated and passed through a key derivation function (`CombineAndDerive` in `PqcEnvelopedCryptoService.cs`, `HybridEncryptor.DeriveKey`); the classical half uses a fresh ephemeral key for each message (`AGENTS.md` rule). Since commit `886797c` (11.2.0, not released) the derivation is bound to both encapsulations: its info, or context, is a label followed by SHA-256 of the two encapsulations, each with its length (`HybridKeyAgreement.BindingInfo` in `Sources/Main/PostQuantumCryptography/HybridKeyAgreement.cs`; `AGENTS.md` records the layout as an invariant). Tests: the layout by hand (`BindingInfo_Should_MatchTheDocumentedLayout_ForAKnownAnswer` and the other `BindingInfo_Should_…` tests of `Tests/Pqc/HybridKeyBindingTests.cs`); the binding with each key derivation function of the library (`Envelope_Should_RoundTrip_AndRejectAReencodedEphemeralKey_ForEveryKdf` in `Tests/Pqc/PqcEnvelopeExtensionTests.cs`); earlier ciphertexts from `Tests/Pqc/HybridLegacyVectors.cs`. Independent review: done on 2026-12-22 (section 6.24). | Medium. Not bound: the public keys of the recipient. ML-KEM binds its own key inside the KEM; the classical half does not. Binding them is a further change of the format, deferred by the owner to 12.0 with a versioned format (`docs/hardening-plan.md`). The binding goes through the context of `IKeyDerivationFunction`: a key derivation function of the caller that ignores its context removes it (a condition of use, [05-user-information.md](05-user-information.md), item 5, point 18). A subclass of `PqcEnvelopedCryptoService` written before 11.2.0 has to follow the contract in the class comment (R-1, R-2, section 6.24). "X-Wing and context strings" stays queued. The earlier derivation stays in the code to read earlier ciphertexts (P15-1). The review was of the code and its behaviour; no cryptographic review of the construction by a cryptographer was made. |
 | P15-3 | Temporary keys stay in memory after use. | I | Low | High | Medium | Reduce: `CryptographicOperations.ZeroMemory` in `finally` blocks of `PqcEnvelopedCryptoService`; `SafeByteArray` in `HybridDecryptor`. | See B4-1. |
 | P16-1 | A modified CMS `EnvelopedData` is decrypted to altered data, or a malformed one exploits a defect of the decoder. | T, D | Medium | Medium | Medium | Transfer, with reduction: checked on 2026-12-22, the content is encrypted with AES-256-CBC, which is not authenticated. The class now sets that algorithm explicitly and states the limit in its summary (`MlKemEnvelopedCms.cs`). `Tests/Pqc/MlKemEnvelopedCmsTests.cs`: `Encrypt_Should_UseAes256Cbc_OnSupportedPlatforms` and `Decrypt_Should_NotDetectAModifiedEnvelope_OnSupportedPlatforms`, which documents that a changed envelope decrypts without an error. Decoding is done by `System.Security.Cryptography.Pkcs`. | Medium. The envelope gives confidentiality only; the integrator must sign the content when integrity matters (T8, user information). The API is experimental (`SYSLIB5006`). The tests of this class run only on a platform with ML-KEM support in the runtime, which today is the Linux runner of CI. |
 
@@ -388,25 +395,36 @@ Code: `Sources/Main/PostQuantumCryptography/PqcEnvelopedCryptoService.cs`,
 ### 6.24 Findings of the tests for keys, signatures and encapsulations
 
 `Tests/Pqc/HostileKeyAndSignatureTests.cs` (commits `fc8e800` and `0153e95`)
-records the current behaviour of the code that takes keys, signatures and
-encapsulations from outside. The owner approved tests only, with no product
-change. The tests showed nine behaviours that need a decision of the owner.
-None is fixed. They are not rated one by one, and they were not triaged as
-vulnerabilities: whether one of them can be exploited in an application is
-not established. Each test named below pins the behaviour as it is today, so
-a later fix has to change that test.
+recorded the behaviour, at that time, of the code that takes keys,
+signatures and encapsulations from outside. The owner first approved tests
+only, with no product change. The tests showed nine behaviours that needed a
+decision of the owner.
 
-| ID | Finding | Where | Test that records it | Related rows |
-| --- | --- | --- | --- | --- |
-| K-1 | A re-encoded or negated ephemeral public key, and an X25519 key with the top bit flipped, still decrypts. The bytes of the encapsulation are not bound into the key derivation, so one message has several valid ciphertexts. The tests show no exposure of the key or the plaintext | `Sources/Main/PostQuantumCryptography/HybridDecryptor.cs`, `HybridEncryptor.cs` (`DeriveKey`), `PqcEnvelopedCryptoService.cs` (`CombineAndDerive`) | `HybridDecryptor_Should_Decrypt_ForReencodedEphemeralKey`, `PqcEnvelopedCryptoService_Should_Decrypt_ForReencodedEphemeralKey`, `HybridDecryptor_Should_Decrypt_ForX25519EphemeralKeyWithTopBitFlipped` | P15-1, P15-2 |
-| K-2 | The .NET classes accept another parameter set: `MicrosoftMlDsaSigner` verifies an ML-DSA-44 signature, and `MicrosoftMlKemEncapsulation` encapsulates to an ML-KEM-512 or ML-KEM-1024 key. The Bouncy Castle classes refuse. The two implementations of one interface differ | `Sources/Main/PostQuantumCryptography/MicrosoftMlDsaSigner.cs`, `MicrosoftMlKemEncapsulation.cs` | `MicrosoftMlDsaSigner_Should_ReturnTrue_ForKeyOfAnotherParameterSet`, `MicrosoftMlKemEncapsulation_Should_Encapsulate_ForKeyOfAnotherParameterSet`; for Bouncy Castle `MlDsaSigner_Should_ThrowArgumentException_ForKeyOfAnotherParameterSet` | P12-1, P13-1 |
-| K-3 | Null data verifies as the empty message in the Bouncy Castle ML-DSA and SLH-DSA signers | `Sources/Main/PostQuantumCryptography/MlDsaSigner.cs`, `SlhDsaSigner.cs` | `MlDsaSigner_Should_ReturnTrue_ForNullDataWhenSignatureCoversEmptyMessage`, `SlhDsaSigner_Should_ReturnTrue_ForNullDataWhenSignatureCoversEmptyMessage` | P13-1 |
-| K-4 | `InvalidCastException` and `IndexOutOfRangeException` can be reached from a field of a ciphertext | `Sources/Main/PostQuantumCryptography/PqcEnvelopedCryptoService.cs`, `HybridKeyAgreement.cs` | `Decrypt_Should_ThrowDifferentExceptions_ForEphemeralKeyOfAnotherType`, `Decrypt_Should_ThrowIndexOutOfRangeException_ForEmptyEphemeralPoint`, `HybridKeyAgreement_Should_ThrowIndexOutOfRangeException_ForEmptyPoint` | P12-3, P15-1 |
-| K-5 | A well-formed key of another algorithm gives `InvalidCastException` in the Bouncy Castle signers and key encapsulation | `Sources/Main/PostQuantumCryptography/MlDsaSigner.cs`, `SlhDsaSigner.cs`, `Ed25519Signer.cs`, `MlKemEncapsulation.cs` | `BouncyCastleSigner_Should_ThrowInvalidCastException_ForPublicKeyOfAnotherAlgorithm`, `MlKemEncapsulation_Should_ThrowInvalidCastException_ForPublicKeyOfAnotherAlgorithm`, `MlKemEncapsulation_Should_ThrowInvalidCastException_ForPrivateKeyOfAnotherAlgorithm` | P12-1, P13-2 |
-| K-6 | Null arguments give `NullReferenceException` in many places, not an argument exception | The classes of K-1 to K-5 | `BouncyCastleSigner_Should_ThrowNullReferenceException_ForNullSignature`, `BouncyCastleSigner_Should_ThrowNullReferenceException_ForNullPublicKey`, `Kem_Should_ThrowNullReferenceException_ForNullKeyObject`, `HybridDecryptor_Should_ThrowNullReferenceException_ForNullArgument`, `PqcEnvelopedCryptoService_Should_ThrowNullReferenceException_ForNullOrBlankEnvelope` | P12-1, P13-2 |
-| K-7 | No single exception type for a bad ciphertext. Seven types leave the two `Decrypt` methods (the count was reported with the tests and not made again for this file). `BouncyCastleAesKeyWrap.Unwrap` throws `InvalidCipherTextException` where `MicrosoftAesKeyWrap` throws `ArgumentException` or `CryptographicException` | `Sources/Main/PostQuantumCryptography/HybridDecryptor.cs`, `PqcEnvelopedCryptoService.cs`; `Sources/Main/Cryptography/BouncyCastleAesKeyWrap.cs`, `MicrosoftAesKeyWrap.cs` | `PqcEnvelopedCryptoService_Should_ThrowPinnedException_ForDamagedField`, `HybridDecryptor_Should_ThrowDifferentExceptions_ForNullField`, `BouncyCastleAesKeyWrap_Should_ThrowInvalidCipherTextException_ForRandomInputOfValidLength`, `MicrosoftAesKeyWrap_Should_ThrowDifferentExceptions_ForTruncatedOrExtendedWrappedKey` | P10-1, P15-1 |
-| K-8 | The key classes validate nothing, keep the caller's array, and `Dispose` of a private key wipes the caller's buffer | `Sources/Main/Cryptography/Contracts/AsymmetricPublicKey.cs`, `AsymmetricPrivateKey.cs` | `AsymmetricPublicKey_Should_AcceptAnyContent_ForEmptyTruncatedOrRandomInput`, `AsymmetricPrivateKey_Should_AcceptAnyContent_ForEmptyTruncatedOrRandomInput`, `AsymmetricKey_Should_KeepCallerArray_ForContent`, `AsymmetricPublicKey_Should_AcceptLowOrderPoint_ForX25519KeyParameters` | P12-1, P12-2, P12-3, B4-1 |
-| K-9 | The Bouncy Castle ML-DSA signer accepts a BER-encoded key, so one key has several encodings. The .NET class refuses it | `Sources/Main/PostQuantumCryptography/MlDsaSigner.cs` | `MlDsaSigner_Should_ReturnTrue_ForBerEncodedPublicKey`; for .NET `MicrosoftMlDsaSigner_Should_ThrowCryptographicException_ForBerEncodedPublicKey` | P12-1, P13-1 |
+Owner's decision of 2026-12-22 (third message, as the main session relayed
+it; not verified): fix everything from medium upward now, in this pull
+request; the minor findings can wait and are written down as work to do. The
+main session named K-1 and K-4 as the findings from medium upward and the
+other seven as minor. This file has no rating for the single findings, and
+the basis of that grading is not recorded here. Whether one of the nine can
+be exploited in an application is not established.
+
+State at commit `d00ce82`: K-1 and K-4 are fixed and tested, and the fix was
+reviewed; the other seven are deferred. For a deferred finding, the test
+named below pins the behaviour as it is, so a fix has to change that test.
+For K-1 and K-4 the tests now pin the corrected behaviour (commit `d00ce82`
+changed 53 cases of the test file).
+
+| ID | Finding | Where | Test that records it | Related rows | State |
+| --- | --- | --- | --- | --- | --- |
+| K-1 | A re-encoded or negated ephemeral public key, and an X25519 key with the top bit flipped, still decrypted. The bytes of the encapsulation were not bound into the key derivation, so one message had several valid ciphertexts. The tests showed no exposure of the key or the plaintext | `Sources/Main/PostQuantumCryptography/HybridDecryptor.cs`, `HybridEncryptor.cs`, `PqcEnvelopedCryptoService.cs`, `HybridKeyAgreement.cs` | Now pinned as rejected: `HybridDecryptor_Should_Reject_AReencodedEphemeralKey`, `PqcEnvelopedCryptoService_Should_Reject_AReencodedEphemeralKey`, `HybridDecryptor_Should_Reject_AnX25519EphemeralKeyWithTopBitFlipped`; `Tests/Pqc/HybridKeyBindingTests.cs` | P15-1, P15-2 | Fixed for 11.2.0 (not released) in commits `886797c` and `d00ce82`. Tested; independent review done on 2026-12-22. See "The fix of K-1 and K-4" below |
+| K-2 | The .NET classes accept another parameter set: `MicrosoftMlDsaSigner` verifies an ML-DSA-44 signature, and `MicrosoftMlKemEncapsulation` encapsulates to an ML-KEM-512 or ML-KEM-1024 key. The Bouncy Castle classes refuse. The two implementations of one interface differ | `Sources/Main/PostQuantumCryptography/MicrosoftMlDsaSigner.cs`, `MicrosoftMlKemEncapsulation.cs` | `MicrosoftMlDsaSigner_Should_ReturnTrue_ForKeyOfAnotherParameterSet`, `MicrosoftMlKemEncapsulation_Should_Encapsulate_ForKeyOfAnotherParameterSet`; for Bouncy Castle `MlDsaSigner_Should_ThrowArgumentException_ForKeyOfAnotherParameterSet` | P12-1, P13-1 | Deferred by the owner on 2026-12-22. Not started; see `docs/hardening-plan.md` |
+| K-3 | Null data verifies as the empty message in the Bouncy Castle ML-DSA and SLH-DSA signers | `Sources/Main/PostQuantumCryptography/MlDsaSigner.cs`, `SlhDsaSigner.cs` | `MlDsaSigner_Should_ReturnTrue_ForNullDataWhenSignatureCoversEmptyMessage`, `SlhDsaSigner_Should_ReturnTrue_ForNullDataWhenSignatureCoversEmptyMessage` | P13-1 | Deferred by the owner on 2026-12-22. Not started; see `docs/hardening-plan.md` |
+| K-4 | `InvalidCastException` and `IndexOutOfRangeException` could be reached from a field of a ciphertext (the ephemeral key) | `Sources/Main/PostQuantumCryptography/PqcEnvelopedCryptoService.cs`, `HybridKeyAgreement.cs` | Now pinned as `CryptographicException`: `Decrypt_Should_ThrowCryptographicException_ForEphemeralKeyOfAnotherType`, `Decrypt_Should_ThrowCryptographicException_ForEmptyEphemeralPoint`, `HybridKeyAgreement_Should_ThrowCryptographicException_ForEmptyEphemeralPoint`, `HybridKeyAgreement_Should_ThrowCryptographicException_ForEphemeralKeyOfUnknownAlgorithm`, `HybridKeyAgreement_Should_ThrowCryptographicException_ForEphemeralEcKeyWithImplicitCurve` | P12-3, P15-1 | Fixed for 11.2.0 (not released) in commits `886797c` and `d00ce82`, for the recipient side. Tested; independent review done on 2026-12-22. See "The fix of K-1 and K-4" below |
+| K-5 | A well-formed key of another algorithm gives `InvalidCastException` in the Bouncy Castle signers and key encapsulation | `Sources/Main/PostQuantumCryptography/MlDsaSigner.cs`, `SlhDsaSigner.cs`, `Ed25519Signer.cs`, `MlKemEncapsulation.cs` | `BouncyCastleSigner_Should_ThrowInvalidCastException_ForPublicKeyOfAnotherAlgorithm`, `MlKemEncapsulation_Should_ThrowInvalidCastException_ForPublicKeyOfAnotherAlgorithm`, `MlKemEncapsulation_Should_ThrowInvalidCastException_ForPrivateKeyOfAnotherAlgorithm` | P12-1, P13-2 | Deferred by the owner on 2026-12-22. Not started; see `docs/hardening-plan.md` |
+| K-6 | Null arguments give `NullReferenceException` in many places, not an argument exception | The classes of K-1 to K-5 | `BouncyCastleSigner_Should_ThrowNullReferenceException_ForNullSignature`, `BouncyCastleSigner_Should_ThrowNullReferenceException_ForNullPublicKey`, `Kem_Should_ThrowNullReferenceException_ForNullKeyObject`, `HybridDecryptor_Should_ThrowNullReferenceException_ForNullArgument`, `PqcEnvelopedCryptoService_Should_ThrowNullReferenceException_ForNullEnvelope` | P12-1, P13-2 | Deferred by the owner on 2026-12-22. Not started; see `docs/hardening-plan.md` |
+| K-7 | No single exception type for a bad ciphertext. Several types still leave the two `Decrypt` methods: for example a post-quantum encapsulation or a nonce of a wrong length gives `ArgumentException`, and a null field gives different types. Seven types were reported at commit `0153e95`; the types were not counted again after the fix of K-4. `BouncyCastleAesKeyWrap.Unwrap` throws `InvalidCipherTextException` where `MicrosoftAesKeyWrap` throws `ArgumentException` or `CryptographicException` | `Sources/Main/PostQuantumCryptography/HybridDecryptor.cs`, `PqcEnvelopedCryptoService.cs`; `Sources/Main/Cryptography/BouncyCastleAesKeyWrap.cs`, `MicrosoftAesKeyWrap.cs` | `PqcEnvelopedCryptoService_Should_ThrowPinnedException_ForDamagedField`, `HybridDecryptor_Should_ThrowDifferentExceptions_ForNullFieldOtherThanClassicalEncapsulation`, `HybridDecryptor_Should_ThrowArgumentException_ForEmptyOrWrongLengthPqcEncapsulation`, `BouncyCastleAesKeyWrap_Should_ThrowInvalidCipherTextException_ForRandomInputOfValidLength`, `MicrosoftAesKeyWrap_Should_ThrowDifferentExceptions_ForTruncatedOrExtendedWrappedKey` | P10-1, P15-1 | Deferred by the owner on 2026-12-22. Not started; see `docs/hardening-plan.md` |
+| K-8 | The key classes validate nothing, keep the caller's array, and `Dispose` of a private key wipes the caller's buffer | `Sources/Main/Cryptography/Contracts/AsymmetricPublicKey.cs`, `AsymmetricPrivateKey.cs` | `AsymmetricPublicKey_Should_AcceptAnyContent_ForEmptyTruncatedOrRandomInput`, `AsymmetricPrivateKey_Should_AcceptAnyContent_ForEmptyTruncatedOrRandomInput`, `AsymmetricKey_Should_KeepCallerArray_ForContent`, `AsymmetricPublicKey_Should_AcceptLowOrderPoint_ForX25519KeyParameters` | P12-1, P12-2, P12-3, B4-1 | Deferred by the owner on 2026-12-22. Not started; see `docs/hardening-plan.md` |
+| K-9 | The Bouncy Castle ML-DSA signer accepts a BER-encoded key, so one key has several encodings. The .NET class refuses it | `Sources/Main/PostQuantumCryptography/MlDsaSigner.cs` | `MlDsaSigner_Should_ReturnTrue_ForBerEncodedPublicKey`; for .NET `MicrosoftMlDsaSigner_Should_ThrowCryptographicException_ForBerEncodedPublicKey` | P12-1, P13-1 | Deferred by the owner on 2026-12-22. Not started; see `docs/hardening-plan.md` |
 
 What the same tests show without a finding: a malformed, truncated, extended
 or random signature gives `false` in all five signers; every tested EC point
@@ -414,6 +432,109 @@ off the curve, the point at infinity and every tested low-order X25519 point
 is refused and no secret is returned; a wrong ML-KEM ciphertext of the right
 length gives a pseudo-random secret, which is the design of ML-KEM
 (`Kem_Should_ReturnPseudoRandomSecret_ForWrongCiphertextOfRightLength`).
+
+#### The fix of K-1 and K-4
+
+Commits `886797c` (the fix) and `d00ce82` (tests, fixes after the review,
+the contract for subclasses); version 11.2.0, not released. Commit `b0ad808`
+between them changes documentation comments only.
+
+What changed:
+
+- K-1. The key of `HybridEncryptor`/`HybridDecryptor` and the key that wraps
+  the data key in `PqcEnvelopedCryptoService` are bound to both
+  encapsulations. The info of the key derivation, or its context, is a label
+  followed by SHA-256 of the classical and the post-quantum encapsulation,
+  each with its length (`HybridKeyAgreement.BindingInfo`).
+- Effect on stored data. A ciphertext written by 11.2.0 cannot be read by an
+  earlier version. A ciphertext written by an earlier version is still read
+  by default: when the tag check with the bound key fails, decryption makes
+  one more attempt with the earlier derivation. The constructor overloads
+  with `acceptLegacyKeyDerivation: false` refuse the earlier ciphertexts.
+- K-4. On the recipient side, every defect of the ephemeral key out of a
+  ciphertext raises `CryptographicException` (`HybridKeyAgreement.Agree`,
+  which `PqcEnvelopedCryptoService` now uses too). The first patch
+  translated a list of exception types and let two more through (an unknown
+  algorithm, and a curve given as NULL); the test work found it, and commit
+  `d00ce82` translates every exception of the decoder. Errors of the
+  caller's own private key keep their types.
+- The change adds public constructors and protected members, marks one
+  protected method as obsolete, and changes which exception types a caller
+  sees. It was made on the owner's decision above.
+
+Tests (all in `Tests/Pqc/`):
+
+- `HybridKeyBindingTests.cs`: earlier ciphertexts are read by default and
+  refused in strict mode (`HybridDecryptor_Should_Decrypt_ALegacyCiphertext`,
+  `HybridDecryptor_Should_Reject_ALegacyCiphertext_WhenLegacyDerivationIsRefused`,
+  `PqcEnvelopedCryptoService_Should_Decrypt_ALegacyEnvelope`,
+  `PqcEnvelopedCryptoService_Should_Reject_ALegacyEnvelope_WhenLegacyDerivationIsRefused`);
+  an altered encapsulation of a new ciphertext is refused in every mode
+  (`HybridDecryptor_Should_Reject_AReencodedEcEphemeralKey`,
+  `PqcEnvelopedCryptoService_Should_Reject_AReencodedEphemeralKey`); a new
+  ciphertext cannot be read with the earlier derivation
+  (`HybridEncryptor_Should_NotProduceACiphertextReadableWithTheLegacyDerivation`,
+  `PqcEnvelopedCryptoService_Should_NotProduceAnEnvelopeReadableWithTheLegacyDerivation`);
+  the layout of the binding is computed by hand
+  (`BindingInfo_Should_MatchTheDocumentedLayout_ForAKnownAnswer`).
+- `HybridLegacyVectors.cs`: ciphertexts made by the code of commit
+  `b0e2115`, before the key was bound, with throw-away keys.
+- `PqcEnvelopeExtensionTests.cs`: the binding with each key derivation
+  function of the library, and which virtual member makes the key of a new
+  envelope (`NewEnvelope_Should_UseTheBoundDerivationOnly`,
+  `LegacyEnvelope_Should_UseTheLegacyMembers_OnlyWhenLegacyIsAccepted`).
+- `HostileKeyAndSignatureTests.cs`: the cases for the ephemeral key, named in
+  rows K-1 and K-4 of the table above.
+- Run for this file on 2026-12-22, on Windows, in Release, at commit
+  `d00ce82`: 1007 tests passed on `net10.0` and 1031 on `net11.0`, 0 failed.
+  The main session reported the same numbers. CI for these commits: see the
+  checks of pull request #9; no run was read for this file.
+- Mutation checks, as the test agent reported them (`net10.0`; not repeated
+  by the main session or for this file). Number of failing tests when the
+  code is changed: binding without the classical encapsulation 56; without
+  the post-quantum encapsulation 6; without the length prefixes 6; the
+  second attempt made also in strict mode 7 (decryptor) and 6 (service); no
+  second attempt 9 and 7; no translation of exceptions 42.
+
+Independent review: done on 2026-12-22 by the read-only reviewer agent for
+hostile input of this project. It is not a review by a party outside the
+project. Its result is recorded as the main session reported it:
+
+- It found no way to open or alter a ciphertext of the new format through
+  the second attempt.
+- About 190 000 mutated ephemeral keys: none was accepted, and only
+  `CryptographicException` types came out.
+- The legacy vectors were confirmed against a build of commit `b0e2115`.
+- The binding holds with the SP 800-108 class and both HKDF classes.
+
+| Review finding | Grade given by the reviewer | What happened |
+| --- | --- | --- |
+| R-1 | Medium | An override of `DeriveKey(byte[])` alone was bypassed for new envelopes. That overload is now marked `[Obsolete]` with a message, the contract is in the class comment, and a test was added. Fixed in commit `d00ce82` |
+| R-2 | Medium | The recovery of the earlier key was private, so a subclass that recovers the secrets in another way could not read earlier envelopes. `CreateLegacyKeyWrappingKeyForDecryption` is now `protected virtual`; contract documented; test added. Fixed in commit `d00ce82`. Limit that code cannot remove: a subclass written before 11.2.0 whose override of `CreateKeyWrappingKeyForDecryption` returns the earlier key cannot open what the base class writes until it is updated (class comment and `README.md`) |
+| R-3 | Low | A comment promised more than the code does. Corrected in commit `b0ad808` |
+| R-4 | Low | A forged input costs twice in the default mode. The second plaintext buffer of `HybridDecryptor` is removed (fixed). `PqcEnvelopedCryptoService` still runs the key agreement and the decapsulation twice for a forged or an earlier envelope, about twice the processor time. Deferred; strict mode avoids it |
+| R-5 | Low; existed before | An EC ephemeral key with explicit curve parameters chosen by the sender costs 30 to 70 ms before it is refused, against 0.14 ms for an honest key (the reviewer's measurement). Deferred: refuse parameters that are not the named curve of the recipient; needs a check of compatibility with earlier ciphertexts |
+| R-7 | Nit | Secrets were not zeroed on two narrow paths. Fixed in commit `d00ce82` |
+
+No finding R-6 was reported to this file.
+
+Remaining limits:
+
+- The public keys of the recipient are not bound into the derivation; ML-KEM
+  binds its own key inside the KEM, the classical half does not (deferred to
+  12.0).
+- While earlier ciphertexts are accepted, each of them keeps the property of
+  K-1.
+- A key derivation function of the caller (`IKeyDerivationFunction`) that
+  ignores its context removes the binding in `PqcEnvelopedCryptoService`.
+  That is the caller's responsibility.
+- The sender side, where the caller supplies the recipient's public key, is
+  not changed. A post-quantum encapsulation of a wrong length still gives
+  `ArgumentException` (K-7;
+  `HybridDecryptor_Should_ThrowArgumentException_ForEmptyOrWrongLengthPqcEncapsulation`).
+- R-4 (the envelope part) and R-5 are deferred (`docs/hardening-plan.md`).
+- Nothing was run on Linux or macOS by the reviewer, by the main session or
+  for this file.
 
 Limits of these tests: the .NET SLH-DSA class was tested only on a platform
 without SLH-DSA support (Windows); the exact exception types of the .NET
@@ -427,12 +548,14 @@ HPKE (P11) and `MlKemEnvelopedCms` (P16) are not covered by this test file.
 | High | C-1 |
 | Medium | P1-4, P2-1, P2-2, P2-3, P2-4, P6-2, P8-3, P9-2, P11-1, P12-3, P14-1, P15-2, P16-1, B4-1, B6-1, B6-2, B7-2, B8-1, B8-2, B8-3, B9-1 |
 | Low | All other rated rows |
-| Not rated | C-2; the nine findings of section 6.24 |
+| Not rated | C-2; the findings of section 6.24 (the owner's grading of them is recorded there) |
 
-State after the update of 2026-12-22: no residual rating changed. Accepted by
+State after the updates of 2026-12-22: no residual rating changed. Accepted by
 the owner: B4-1, B8-2 and P4-3. Proposed, not applied: P2-3 from Medium to
-Low when 11.2.0 is released; P12-3 from Medium to Low; P15-1 from Low to
-Medium. The ratings as a whole still wait for the owner.
+Low when 11.2.0 is released; P12-3 from Medium to Low. The proposal for
+P15-1 (Low to Medium) is withdrawn after the fix of K-1 in commits `886797c`
+and `d00ce82`.
+The ratings as a whole still wait for the owner.
 
 Coverage of the tests, as supporting information: the report of run
 51131762766 (artefact `code-coverage-report`, both target frameworks merged)
@@ -450,7 +573,7 @@ is treated.
 | 3 | Default of PDF validation | P2-3, P2-4 | Done for 11.2.0 on the owner's decision of 2026-12-22 (commit `49fa812`): the certificate chain is checked by default; integrity-only validation is the explicit opt-out. Independent review: done on 2026-12-22 (section 12). Revocation checking stays off by default (P2-4, unchanged). Not released |
 | 4 | Time-stamping over `http` and without a check of the authority at signing time | P4-3 | Accepted by the owner on 2026-12-22, and documented (row P4-3) |
 | 5 | Associated data and a versioned wire format for AEAD and streaming | P8-3, P9-4 | Queued in `docs/hardening-plan.md` (12.0); needs the owner's go-ahead |
-| 6 | Context binding of the hybrid key derivation | P15-2 | Queued in `docs/hardening-plan.md`; needs the owner's go-ahead |
+| 6 | Context binding of the hybrid key derivation | P15-2 | Binding to both encapsulations: done for 11.2.0 in commits `886797c` and `d00ce82` (owner's decision of 2026-12-22; tested; independent review done; not released). Binding the public keys of the recipient: deferred by the owner to 12.0 with a versioned format. X-Wing and context strings: queued in `docs/hardening-plan.md`; needs the owner's go-ahead |
 | 7 | `MlKemEnvelopedCms` is not authenticated: verified, documented on the class and pinned by tests on 2026-12-22. An authenticated envelope (CMS AuthEnvelopedData) is not offered by the .NET class used | P16-1 | Documented; a different construction is product work and needs the owner's go-ahead |
 | 8 | Hostile-input tests for keys and signatures; known-answer vectors (ACVP, RFC 9106, RFC 9180); a test for `BouncyCastleRandom` | P11-1, P12-1, P12-3, P13-1, P13-2, B5-1 | Hostile-input tests for keys, signatures and encapsulations: done on 2026-12-22 as tests that record the current behaviour (`Tests/Pqc/HostileKeyAndSignatureTests.cs`; owner's approval; no product change). Their findings are row 14. The rest is partly queued in `docs/hardening-plan.md` ("Test vectors"; the fuzz harness named there is for the PDF parser only) and needs the owner's go-ahead |
 | 9 | Evaluation of DocMDP and FieldMDP, long-term validation, streaming validation | P2-1, P2-2, P2-4 | Queued in `docs/hardening-plan.md`. A limit on the document size was added for 11.2.0 (P2-1); validation still holds the document in memory |
@@ -458,7 +581,7 @@ is treated.
 | 11 | Lock file or package source mapping for the build | B6-2 | Open |
 | 12 | Branch protection, default token permission, two-factor authentication | B8-1 | Two-factor authentication: on for the GitHub account and the nuget.org account (owner's statement of 2026-12-22, not verified). TODO(owner): branch protection and the default token permission; the owner asked for the steps and will apply them |
 | 13 | Accept the residual risks B4-1 and B8-2 | B4-1, B8-2 | Accepted by the owner on 2026-12-22 |
-| 14 | The nine findings of the key and signature tests (section 6.24): for each, fix, document as a condition of use, or accept | P10-1, P12-1, P12-3, P13-1, P13-2, P15-1, P15-2, B4-1 | TODO(owner): decide on each finding. A fix is product work and needs the owner's go-ahead. Not triaged as vulnerabilities yet ([registers/vulnerabilities.md](registers/vulnerabilities.md), HEIM-2026-003) |
+| 14 | The nine findings of the key and signature tests (section 6.24) | P10-1, P12-1, P12-3, P13-1, P13-2, P15-1, P15-2, B4-1 | Decided by the owner on 2026-12-22 (third message): fix everything from medium upward now, in this pull request; the minor findings wait and are written down as work to do. K-1 and K-4: fixed in commits `886797c` and `d00ce82`, tested, independent review done. K-2, K-3, K-5, K-6, K-7, K-8, K-9: deferred. The review of the fix left three more deferred points (recipient's public keys, R-4, R-5). The list of work is in `docs/hardening-plan.md`, section "Deferred findings of the key and signature tests (2026-12-22)", and each entry needs the owner's go-ahead. Open: severity and advisory for the fixed findings ([registers/vulnerabilities.md](registers/vulnerabilities.md), HEIM-2026-003) |
 | 15 | A repository test that validation with default options sends no request; a review of chain building on Linux and macOS and on `net11.0`; hostile time-stamp tokens | B2-1, P2-5, P5-1, P5-2 | Open. Test work in the product repository; needs the owner's go-ahead |
 
 ## 9. Applicability of Annex I, Part I, point (2)
@@ -555,5 +678,14 @@ Update this file:
   this file on 2026-12-22, locally on Windows: the tests named in rows P2-1,
   P2-3 and P2-5 exist, and `Tests/Pqc/HostileKeyAndSignatureTests.cs` passes
   with 232 tests on `net10.0` and 243 on `net11.0`.
+- Commits `886797c`, `b0ad808` and `d00ce82` (hybrid encryption, findings
+  K-1 and K-4; documentation comments): the whole suite was run for this
+  file on 2026-12-22 on Windows, in Release, at commit `d00ce82`: 1007
+  tests passed on `net10.0` and 1031 on `net11.0`, 0 failed. CI for these
+  commits: see the checks of pull request #9; no run of them was read for
+  this file, and nothing was run on Linux or macOS. The independent review
+  and the mutation checks of the fix are recorded in section 6.24 as they
+  were reported; they were not repeated for this file. The counts of 232
+  and 243 tests above are those of commit `0153e95`.
 - The ratings are qualitative and were not checked against incident data.
 - The process controls of B8 and B9 have not been used in a real case.
