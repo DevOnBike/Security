@@ -277,13 +277,33 @@ compliance/cra/
       and are out of date for this branch; `02-risk-assessment.md`, section 5,
       says what changed.
 
-- [ ] **T7 Annex I mapping** -> `03-annex-I-mapping.md` and `README.md`
+- [x] **T7 Annex I mapping** -> `03-annex-I-mapping.md` and `README.md`
   (needs T2-T6)
   - One row per requirement of Annex I, Part I and Part II.
   - `README.md`: index of the folder and a status table (requirement, status,
     evidence, gap, owner action).
   - Done when: every requirement has a row with a status and either evidence or
     a gap.
+  - Result:
+    - `03-annex-I-mapping.md`: 22 rows (Part I (1), (2)(a) to (m); Part II (1)
+      to (8)), state of commit `6a63d81`. 2 met ((2)(g), (2)(i)), 16 partly
+      met, 1 not met ((2)(a)), 3 not applicable ((2)(d), (l), (m)).
+    - `README.md`: index of the folder and the status table with the owner's
+      action for each row.
+    - A script checked that both files give the same status for each row and
+      that every link and every path in them exists.
+  - Open points:
+    - (2)(a) stays "not met" until 11.2.0 is released, the 10.x line is
+      decided and the two register entries are scored.
+    - `SECURITY.md` is not on the default branch, so Part II (5) and (6)
+      cannot be more than "partly met" before the merge.
+    - The three "not applicable" rows need the owner's confirmation.
+    - The workflow artefacts named as evidence expire after 90 days; lasting
+      evidence starts with the first release.
+    - Product changes made between T6 and T7, outside the task (owner's
+      instruction "fix"): length check in three ChaCha20 classes;
+      `MlKemEnvelopedCms` sets its algorithm explicitly and documents that it
+      is not authenticated. `02-risk-assessment.md`, rows P8-2 and P16-1.
 
 - [ ] **T8 Documentation set** (needs T4-T7)
   - `04-technical-documentation.md`: skeleton following Annex VII, linking the
