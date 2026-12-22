@@ -127,18 +127,37 @@ jobs:
           echo "$file: CycloneDX $(jq -r .specVersion "$file"), $(jq '.components | length' "$file") components"
         done
 
+    # The scan covers the whole solution and always reports. It stops the run only for a release, and only for
+    # the dependencies of the released library (owner's decision of 2026-12-22): a finding in a test or
+    # benchmark dependency must not block a security release of the library.
     - name: Scan dependencies for known vulnerabilities
+      env:
+        MODE: ${{ inputs.mode || 'evidence' }}
       run: |
         dotnet list Security.sln package --vulnerable --include-transitive --format json > evidence/scan/vulnerable-packages.json
         dotnet list Security.sln package --vulnerable --include-transitive > evidence/scan/vulnerable-packages.txt
-        count=$(jq '[.. | objects | select(has("vulnerabilities")) | .vulnerabilities[]] | length' evidence/scan/vulnerable-packages.json)
+        report=evidence/scan/vulnerable-packages.json
+        library='select(.path | endswith("Sources/Main/Main.csproj"))'
+        count=$(jq '[.. | objects | select(has("vulnerabilities")) | .vulnerabilities[]] | length' "$report")
+        scanned=$(jq "[.projects[] | $library] | length" "$report")
+        shipped=$(jq "[.projects[] | $library | .. | objects | select(has(\"vulnerabilities\")) | .vulnerabilities[]] | length" "$report")
         {
           echo "## Dependency vulnerability scan"
           echo ""
           echo "Known vulnerabilities reported by \`dotnet list package --vulnerable --include-transitive\`: **$count**"
+          echo ""
+          echo "Of these, in the dependencies of the released library (\`Sources/Main/Main.csproj\`): **$shipped**"
         } >> "$GITHUB_STEP_SUMMARY"
+        if [ "$scanned" -ne 1 ]; then
+          echo "::error::the scan report does not contain Sources/Main/Main.csproj exactly once; the release gate cannot be evaluated"
+          exit 1
+        fi
         if [ "$count" -gt 0 ]; then
           echo "::warning::$count known vulnerabilities in the dependencies; see the vulnerability-scan artefact"
+        fi
+        if [ "$MODE" = "release" ] && [ "$shipped" -gt 0 ]; then
+          echo "::error::$shipped known vulnerabilities in the dependencies of the released library; a release is not made"
+          exit 1
         fi
 
     - name: Upload package

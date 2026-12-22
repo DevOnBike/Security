@@ -22,22 +22,38 @@ Please include:
 
 ## What happens next
 
-1. The report is confirmed or declined, with the reason, in the advisory thread.
-2. A fix is prepared in private, with a test that fails without it.
-3. A new version is published on nuget.org.
-4. A GitHub security advisory is published with the affected versions, the impact, the severity and the fixed
-   version. The reporter is credited unless they ask not to be.
+1. The report is acknowledged in the advisory thread. Target: 3 working days.
+2. The report is confirmed or declined, with the reason. Target: 10 working days from the report.
+3. A fix is prepared in private, with a test that fails without it. Targets from the decision: 7 days for
+   critical severity, 30 days for high, 90 days for medium; low severity goes into the next regular release.
+4. A new version is published on nuget.org.
+5. A GitHub security advisory is published with the affected versions, the impact, the severity and the fixed
+   version. The reporter is credited unless they ask not to be. Publication is at the latest 90 days after the
+   report was confirmed.
+
+These times are targets, not promises: one maintainer handles every report.
 
 The full process and the coordinated disclosure policy:
 [compliance/cra/07-vulnerability-handling.md](compliance/cra/07-vulnerability-handling.md).
 
-Response times and an e-mail contact are not set yet; they are open questions for the owner in that file.
+An e-mail contact is not published yet.
+
+We will not take legal action against a person who reports a vulnerability in good faith and keeps to that
+policy: report in private, do not publish details before the advisory, do not access data that is not yours,
+and test only against your own systems. No reward is offered for reports.
 
 ## Supported versions
 
-Security fixes are released as a new version of the package. Which older versions receive fixes, and until
-when, is not decided yet: see [compliance/cra/09-support-period.md](compliance/cra/09-support-period.md). Until
-it is, assume that only the latest version on nuget.org receives fixes.
+Security fixes are released as a new version of the package, free of charge, on nuget.org. Each major version
+line receives them for five years from its first release; they go into the latest version of the line.
+
+| Version line | Security fixes until | Note |
+| --- | --- | --- |
+| 11.x | December 2031 | Use the latest 11.x version |
+| 10.x | December 2030 | 10.0.2 does not contain the hardening of the password hashers and `EmailFpe` made in 11.2.0; a 10.x version with it is not released yet |
+| 0.0.x | Not supported | Move to a supported line |
+
+How these dates were set: [compliance/cra/09-support-period.md](compliance/cra/09-support-period.md).
 
 ## Scope
 

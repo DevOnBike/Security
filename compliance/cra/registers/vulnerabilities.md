@@ -38,6 +38,10 @@ Rules:
   former pull request #8 before a fixed version existed. That is against the
   rule above, which was written afterwards; it is recorded here as it
   happened.
+- The owner decided on 2026-12-22 that the 10.x line is in support
+  (`09-support-period.md`). HEIM-2026-002 therefore needs a fix in that line
+  as well; none is written or released, and it needs the owner's go-ahead.
+  The 0.0.x line is not supported and gets no fix.
 - TODO(owner): After 11.2.0 is released, score both groups, decide whether to
   publish GitHub security advisories for them (Annex I, Part II, point (4)),
   and determine the affected versions of HEIM-2026-002.

@@ -68,4 +68,4 @@ path and command they name must exist here.
 ## Git
 
 - Main branch: `master`. Long-running feature branches: `hashers` (refactor into `Abstractions/` folders), `net10` (source of the current structure).
-- CI: `.github/workflows/build.yml` (Linux/Windows/macOS, coverage → Codecov), `publish-nuget.yml` (manual dispatch).
+- CI: `.github/workflows/build.yml` (Linux/Windows, coverage → Codecov; the macOS job is switched off with `if: false` since 2026-12-22 because GitHub's macOS runners did not pick it up), `cra-evidence.yml` (SBOM, dependency scan, test report), `publish-nuget.yml` (manual dispatch).

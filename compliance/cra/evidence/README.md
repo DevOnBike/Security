@@ -88,10 +88,16 @@ suffix (`-dryrun.<run number>`) and are never published.
   two files (content of the archive without the signature entry).
 - **The package is not signed by its author.** Provenance says where and from
   which commit the package was built; it is not a NuGet author signature.
-- **The scan does not gate a release.** A known vulnerability is reported in
-  the run summary and in the scan report, and the release continues.
-  TODO(owner): decide whether it should stop the release (same question as
-  under T2 in `CRA-TASK.md`).
+- **The scan gates a release, for the released library only.** Owner's
+  decision of 2026-12-22. The scan covers the whole solution and always
+  reports. A release run stops when a known vulnerability is in the
+  dependencies of `Sources/Main/Main.csproj`; a finding in a test or benchmark
+  dependency is reported and does not stop it. Dry runs and evidence checks
+  never stop. The gate has not fired yet, so its failing path is untested.
+- **External validation of signed PDF files is not evidence yet.** Owner's
+  decision of 2026-12-22: the pipeline is to validate sample documents with
+  independent tools (pyHanko, OpenSSL) and attach the result to each release.
+  That step does not exist yet.
 - **The SBOM lists NuGet dependencies of the library.** It does not list the
   .NET runtime, the SDK or the build tools.
 - **Builds are not checked for reproducibility.** Two runs from the same

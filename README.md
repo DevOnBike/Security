@@ -100,3 +100,6 @@ Package versions are managed centrally in `Directory.Packages.props`.
 
 Found a vulnerability? Report it privately: see [SECURITY.md](SECURITY.md) for the contact and the disclosure
 policy. Please do not open a public issue for it.
+
+Security fixes: the 11.x line until December 2031, the 10.x line until December 2030, in the latest version of
+each line. The 0.0.x line is not supported. Details: [SECURITY.md](SECURITY.md), section "Supported versions".

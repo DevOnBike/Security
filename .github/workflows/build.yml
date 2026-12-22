@@ -83,7 +83,11 @@ jobs:
     - name: Test
       run: dotnet test -c Release --no-build --verbosity normal
 
+  # Switched off on 2026-12-22 (owner's decision): GitHub's macOS runners were not picking the job up
+  # ("The job was not acquired by Runner of type hosted"), which left the whole workflow red. Remove the
+  # `if` line to switch the job on again. Until then the tests do not run on macOS.
   mac:
+    if: false
     runs-on: macos-latest
 
     steps:

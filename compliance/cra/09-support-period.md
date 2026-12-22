@@ -1,8 +1,8 @@
 # 09 Support period
 
 Task T4 of [CRA-TASK.md](CRA-TASK.md). How the support period of
-`DevOnBike.Heimdall` is determined. The value is the owner's decision and is
-not set yet.
+`DevOnBike.Heimdall` is determined. The value is the owner's decision; the
+owner set it on 2026-12-22 (section 1).
 
 References are to Regulation (EU) 2024/2847, read in the official text on
 2026-12-22. This file gives no status against the regulation.
@@ -11,13 +11,34 @@ References are to Regulation (EU) 2024/2847, read in the official text on
 
 | Item | Value |
 | --- | --- |
-| Support period | TODO(owner): length, and the event it starts from |
-| End date to publish (at least month and year) | TODO(owner) |
-| Versions that receive security fixes | TODO(owner): only the latest version, or also earlier version lines? |
-| Type of technical security support offered | TODO(owner): for example security fixes only; paid support, if offered, is a separate matter |
+| Support period | Five years for each major version line, counted from the first release of that line (owner's decision of 2026-12-22) |
+| Version lines in support | 10.x and 11.x, and each later major line. The 0.0.x line is not supported |
+| End date, 10.x line | December 2030 (first release 10.0.0 in December 2025) |
+| End date, 11.x line | December 2031 (first release 11.0.0 on 2026-12-09) |
+| Versions that receive security fixes | The latest version of each supported line |
+| Type of technical security support offered | Security fixes, released as a new version of the package, free of charge. Paid support, if the owner offers it later, is a separate matter |
+| Where the end dates are shown | `SECURITY.md` and `README.md` (owner's decision of 2026-12-22) |
 
-Until these are set, `SECURITY.md` tells users to assume that only the latest
-version receives fixes.
+The owner set these values while the manufacturer role is not active
+(`01-scope-and-role.md`, section 4.9). They are a public statement of intent
+to users; they become the support period of Art. 13(8) only if and when the
+library is placed on the market.
+
+Open points on the value:
+
+- **The 10.x line is behind.** The fixes of 11.2.0 for the password hashers
+  and `EmailFpe` (`registers/vulnerabilities.md`, HEIM-2026-002) are not in
+  10.0.x. Supporting 10.x means a 10.0.3 release with those fixes. That is
+  product work and needs the owner's separate go-ahead. Until it is released,
+  `SECURITY.md` says so.
+- **Fit with Art. 13(8) is not confirmed.** The guidance C/2026/6013, points
+  128 and 131, says each substantially modified version placed on the market
+  needs a declared support period that meets Art. 13(8) when it is placed. A
+  period counted from the first release of the line gives a version released
+  late in the line less than five years. Whether that is acceptable depends on
+  the expected use time and on Art. 13(10); section 4, questions 1 and 5, are
+  still open. TODO(owner): take advice before the manufacturer role starts.
+- **Runtime support was not compared.** Section 4, questions 2 and 3.
 
 ## 2. What the regulation asks
 
@@ -57,20 +78,20 @@ version receives fixes.
    line also targets that runtime.
 3. TODO(owner): What does the Bouncy Castle project state about support for
    the version line in use?
-4. TODO(owner): Will fixes go only into the latest version (see Art. 13(10)
-   and its conditions), or also into earlier lines? For a user on `net10.0`,
-   moving from 10.0.x to 11.x keeps the same runtime; whether it costs them
-   anything else depends on API changes between the lines.
+4. Answered on 2026-12-22: fixes go into the latest version of each supported
+   line (10.x and 11.x), not only into the newest line. Art. 13(10) and its
+   conditions are therefore not relied on between those two lines.
 5. TODO(owner): If the answer to 1 is less than five years, what supports
    that (Art. 13(8), third subparagraph)?
-6. TODO(owner): Where will the end date be shown? Candidates: `SECURITY.md`,
-   the package `README.md` shown on nuget.org, the package description.
+6. Answered on 2026-12-22: `SECURITY.md` and `README.md`.
 
-## 5. What follows once the value is set
+## 5. What follows now that the value is set
 
-- Write the value and the reasoning (section 4) into this file and into
-  `04-technical-documentation.md` (T8).
-- Put the end date into `SECURITY.md` and `05-user-information.md` (T8).
+- Done: the value is in this file and the end dates are in `SECURITY.md` and
+  `README.md`.
+- Write the value and the reasoning (section 4) into
+  `04-technical-documentation.md` and `05-user-information.md` (T8).
+- Release 10.0.3 with the fixes of HEIM-2026-002, after the owner's go-ahead.
 - Keep released versions and their release assets available for the time
   Art. 13(9) requires; do not delete releases or unlist fixed versions.
 - When a version line leaves support, say so in `SECURITY.md` and mark the

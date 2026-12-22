@@ -96,8 +96,9 @@ compliance/cra/
     offers the manual trigger only for workflows on the default branch, so the
     owner chose to add a `pull_request` trigger for now. Repeat the run with
     "Run workflow" after the merge; "Finished when" below still needs it.
-  - TODO(owner): Should a known vulnerability fail the run? Today the scan
-    only reports (job summary and a warning).
+  - Decided by the owner on 2026-12-22: a known vulnerability in a dependency
+    of the released library stops a release run. Other runs, and findings in
+    test or benchmark dependencies, only report (job summary and a warning).
 
 - [x] **T3 Evidence pipeline, part 2** (needs T2)
   - Generate build provenance for each released artefact.
@@ -148,7 +149,10 @@ compliance/cra/
       `Directory.Packages.props`, and it is not verified how Dependabot
       handles that.
     - `devskim.yml` is pinned but could not be run: GitHub disabled the
-      workflow for inactivity (see `00-inventory.md`, section 2.4).
+      workflow for inactivity (see `00-inventory.md`, section 2.4). Removed on
+      the owner's decision of 2026-12-22.
+    - The macOS job of `build.yml` was switched off on 2026-12-22 (`if: false`)
+      because the hosted macOS runners did not pick it up.
     - `codecov/codecov-action` stays on its 4.x line, pinned. Newer majors
       exist; Dependabot will propose them.
     - The default permission of the repository token is still `write`
@@ -196,6 +200,15 @@ compliance/cra/
       targets, disclosure deadline, safe-harbour statement, support period.
     - Neither the handling process nor the reporting procedure has been
       rehearsed.
+  - Owner's decisions of 2026-12-22, written into the files after T5: role
+    named without a person, no deputy; time targets (3 and 10 working days;
+    7, 30 and 90 days by severity); disclosure at the latest after 90 days; a
+    good-faith statement; no reward; deprecation on nuget.org; Member State
+    Poland; microenterprise; copies of notifications in a private repository;
+    support period of five years for each major line, lines 10.x and 11.x.
+    Still open: the e-mail address to publish, the legal name and address,
+    the CSIRT end-point and account, and a 10.x release with the fixes of
+    HEIM-2026-002.
 
 - [x] **T5 Scope and role** -> `01-scope-and-role.md` (needs T1)
   - Is this a product with digital elements? Is the owner the manufacturer?

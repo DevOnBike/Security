@@ -16,7 +16,7 @@ been used or rehearsed.
 | --- | --- | --- |
 | From when | Art. 14 applies from 11 September 2026, earlier than the rest of the regulation (11 December 2027). That date has passed, so this procedure is already needed if the owner is a manufacturer (see the row "To whom") | Art. 71(2) |
 | To which versions | Also to products placed on the market before 11 December 2027 | Art. 69(3) |
-| To whom | The manufacturer. Whether the owner of this repository is one is reasoned in [01-scope-and-role.md](01-scope-and-role.md), section 4: the repository shows no commercial supply today, and the decision is the owner's and still open. This folder assumes the manufacturer role for now | Art. 3(13), Art. 14(1) and (3) |
+| To whom | The manufacturer. Whether the owner of this repository is one is reasoned in [01-scope-and-role.md](01-scope-and-role.md), section 4: the repository shows no commercial supply today, and the decision is the owner's. On 2026-12-22 the owner stated that the publisher is a company with no paid offer today, and chose to keep this folder as preparation for the manufacturer role. A company that publishes free and open-source software without placing it on the market may be an open-source software steward; Art. 24(3) applies Art. 14(1) to a steward as far as it takes part in development. See `01-scope-and-role.md`, section 4.9 | Art. 3(13), Art. 14(1) and (3) |
 | Trigger A | An **actively exploited vulnerability** in the product: there is reliable evidence that a malicious actor exploited it in a system without the permission of the system's owner | Art. 3(42), Art. 14(1) |
 | Trigger B | A **severe incident having an impact on the security of the product**: it affects, or can affect, the product's ability to protect the availability, authenticity, integrity or confidentiality of sensitive or important data or functions, or it led, or can lead, to malicious code being introduced or run in the product or in a user's systems | Art. 3(44), Art. 14(3) and (5) |
 
@@ -33,10 +33,10 @@ voluntarily (section 6).
 
 | Role | Task | Who |
 | --- | --- | --- |
-| Reporting officer | Decides that a trigger is met, records the time, sends every notification | TODO(owner): name. Today: the repository owner |
-| Deputy | The same, when the reporting officer cannot be reached within the first deadline | TODO(owner): name, or state that there is none |
+| Reporting officer | Decides that a trigger is met, records the time, sends every notification | The repository owner. The documents name the role and no person (owner's decision of 2026-12-22) |
+| Deputy | The same, when the reporting officer cannot be reached within the first deadline | None (owner, 2026-12-22) |
 | Maintainer | Supplies the technical facts, prepares the fix or mitigation | The repository owner |
-| Recipient: CSIRT designated as coordinator | Receives the notification | The CSIRT of the Member State of the manufacturer's main establishment, which is where decisions about the product's cybersecurity are mainly taken (Art. 14(7)). TODO(owner): Which Member State? |
+| Recipient: CSIRT designated as coordinator | Receives the notification | The CSIRT of the Member State of the manufacturer's main establishment, which is where decisions about the product's cybersecurity are mainly taken (Art. 14(7)). The owner stated Poland on 2026-12-22. The name of the Polish CSIRT designated as coordinator was not checked against an official source and is not recorded here |
 | Recipient: ENISA | Receives the same notification at the same time | Art. 14(1) and (3) |
 | Channel | The single reporting platform set up and run by ENISA, through the electronic end-point of that CSIRT | Art. 14(7), Art. 16(1). TODO(owner): record the address of the end-point and the account to use, and test the login before it is needed |
 
@@ -74,8 +74,9 @@ All deadlines of the first two stages count from the moment the manufacturer
 
 Art. 64(10)(a) has a rule on fines for microenterprises and small enterprises
 that miss the 24-hour deadlines. It does not remove the deadlines.
-TODO(owner): Does the manufacturer qualify as a microenterprise or small
-enterprise (Art. 3(19))?
+The owner stated on 2026-12-22 that the company is a microenterprise
+(Art. 3(19)); this was not verified against its figures. Art. 64(10)(b)
+excludes fines for infringements by open-source software stewards.
 
 ## 4. Steps
 
@@ -211,17 +212,16 @@ does not increase liability (Art. 17(4)). TODO(owner): Decide when to use this.
 | Record | Where |
 | --- | --- |
 | Time of becoming aware and the evidence | The private GitHub advisory of the case |
-| A copy of each notification, with the time it was sent and the confirmation of receipt | TODO(owner): a private location; not this public repository |
+| A copy of each notification, with the time it was sent and the confirmation of receipt | A private GitHub repository of the owner (owner's decision of 2026-12-22). Its name is not recorded in this public repository |
 | The notice to users | The published advisory and the release notes |
 | The outcome | `registers/vulnerabilities.md` |
 
 ## 8. Known gaps
 
-- No person is named for any role, and there is no deputy (section 2).
-- The Member State, the notification end-point and the account are not
-  recorded (section 2).
+- One person holds every role and there is no deputy (section 2).
+- The Member State is Poland, but the CSIRT, the notification end-point and
+  the account are not recorded and the login is not tested (section 2).
 - The procedure has not been rehearsed. With one person in every role, a
   24-hour deadline can be missed by absence alone.
-- There is no private place defined for copies of notifications (section 7).
 - The library has no telemetry and no list of its users, so "becoming aware"
   of exploitation depends on reports from others.

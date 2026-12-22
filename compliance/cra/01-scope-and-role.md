@@ -7,7 +7,9 @@ questions and leaves each decision to the owner:
 2. Is the owner the manufacturer?
 3. Which category applies: default, important or critical?
 
-It decides nothing and it is not legal advice. Facts come from
+Sections 2 to 6 are the reasoning as written before the owner answered.
+Section 7 records the owner's answers and decisions of 2026-12-22, and section
+4.9 says what they change. This file is not legal advice. Facts come from
 [00-inventory.md](00-inventory.md) and from the files named below. Requirements
 are named by article and a short label; the wording of the legal texts is not
 reproduced here.
@@ -24,12 +26,13 @@ Sources, all read on 2026-12-22 from the Publications Office of the EU:
 
 | Question | Where the reasoning leads | What it depends on | Decision |
 | --- | --- | --- | --- |
-| 1. Product with digital elements? | Yes as to the kind of product: a software component with a data connection, and no exclusion of Art. 2 found (section 3). | The regulation applies to it only if it is made available on the market, which is question 2. | TODO(owner) |
-| 2. Is the owner the manufacturer? | Not on the facts the repository shows today: nothing in it monetises the library, so on those facts it is not placed on the market (section 4). The owner's working assumption of 2026-12-22 is "manufacturer", because paid support is possible. The guidance says optional paid support alone is not enough; a paid edition, or access or maintenance that depends on payment, is. | Facts outside the repository: whether the owner is a natural or a legal person, and whether and how the library is or will be monetised. | TODO(owner) |
-| 3. Category? | Default: the core functionality matches no category of Annex III or Annex IV (section 5). | The description of the core functionality in section 5.2. | TODO(owner) |
+| 1. Product with digital elements? | Yes as to the kind of product: a software component with a data connection, and no exclusion of Art. 2 found (section 3). | The regulation applies to it only if it is made available on the market, which is question 2. | Follows from question 2 |
+| 2. Is the owner the manufacturer? | Not on the facts the repository shows today: nothing in it monetises the library, so on those facts it is not placed on the market (section 4). The owner's working assumption of 2026-12-22 is "manufacturer", because paid support is possible. The guidance says optional paid support alone is not enough; a paid edition, or access or maintenance that depends on payment, is. | Facts outside the repository: whether the owner is a natural or a legal person, and whether and how the library is or will be monetised. | Owner, 2026-12-22: not treated as the manufacturer today; the folder is kept as preparation for that role (sections 4.9 and 7). Steward role: TODO(owner) |
+| 3. Category? | Default: the core functionality matches no category of Annex III or Annex IV (section 5). | The description of the core functionality in section 5.2. | Owner, 2026-12-22: default category accepted |
 
-The answer to question 2 differs from the assumption the rest of this folder is
-built on. Section 4.5 says what that means for the other files.
+The answer to question 2 differs from the assumption the rest of this folder
+was first built on. Section 4.5 says what that means for the other files, and
+section 4.9 gives the position after the owner's answers.
 
 ## 2. Facts used
 
@@ -115,7 +118,8 @@ the source; the library does not call them at run time.
   dependency sets ([00-inventory.md](00-inventory.md), section 3). The
   guidance, point 14, treats variants with different components as distinct
   products. This file treats the package as one product, because both builds
-  ship together in one file under one version. TODO(owner): confirm.
+  ship together in one file under one version. Confirmed by the owner on
+  2026-12-22.
 
 ### 3.6 Where this leads
 
@@ -260,6 +264,56 @@ publishes it under the owner's name. The second half, commercial supply, is
 not shown by the repository. Whether the owner is the manufacturer therefore
 depends on facts and plans that only the owner knows.
 
+### 4.9 Position after the owner's answers of 2026-12-22
+
+The owner stated (section 7):
+
+- the publisher is a company, so a legal person;
+- there is no paid offer today; optional paid services next to the free
+  package are planned;
+- the company is a microenterprise.
+
+None of these statements can be checked in the repository. With them:
+
+- **Manufacturer.** The facts are case A today and case B once the paid
+  services start. On the guidance, neither places the library on the market.
+  The owner decided to keep this folder as a voluntary record and as
+  preparation for the manufacturer role, and not to treat the role as active.
+  If the paid offer ever makes access to versions, fixes or maintenance depend
+  on payment (case C), the role starts from that date.
+- **Open-source software steward.** Because the publisher is a legal person,
+  this role must be checked (Art. 3(14)). The guidance, examples 29 and 31,
+  treats a company that publishes free and open-source software under its own
+  name and maintains it for integration into other companies' products,
+  without monetising it, as the steward. The library is meant for integration
+  into other software (F2), which is the "intended for commercial activities"
+  part of the definition as recital 19 describes it. On that reading the
+  company is the steward of the library. TODO(owner): decide, with legal
+  advice; the definition also needs a purpose of sustained support, which only
+  the company can state.
+- **If the company is a steward**, Art. 24 asks for:
+  - a documented cybersecurity policy for secure development and for the
+    handling of vulnerabilities, which also encourages voluntary reporting
+    under Art. 15 (Art. 24(1));
+    [07-vulnerability-handling.md](07-vulnerability-handling.md) is the
+    starting point;
+  - cooperation with market surveillance authorities on request (Art. 24(2));
+  - notification of actively exploited vulnerabilities under Art. 14(1), as
+    far as the steward takes part in development (Art. 24(3)). The company
+    develops the library, so this part would apply;
+  - notification of severe incidents and information of users under
+    Art. 14(3) and (8), as far as the incident affects systems the steward
+    provides for development (Art. 24(3)).
+  A steward may not affix the CE marking (recital 19), and fines do not apply
+  to infringements by stewards (Art. 64(10)(b)).
+- **Dates for a steward.** Art. 71(2) gives Art. 14 an earlier date
+  (11 September 2026) and gives Art. 24 none, so Art. 24 applies from
+  11 December 2027. Whether the reference in Art. 24(3) binds a steward to
+  Art. 14(1) before that date is not answered by the texts read for this file.
+  The cautious reading is that it does; the procedure in
+  [08-reporting-procedure.md](08-reporting-procedure.md) is kept ready for
+  either role.
+
 ## 5. Question 3: which category applies?
 
 This question matters only for a manufacturer. It selects the conformity
@@ -376,33 +430,35 @@ technical documentation stays public. Art. 32(5) does not cover Annex IV.
 | Not placed on the market, owner is a natural person (case A) | No obligation under the regulation. The folder is a voluntary record. Tasks T7 to T9 must say so and must not present a status as a legal duty. The declaration draft of T8 needs the decision in 4.5 first. |
 | Not placed on the market, owner is a legal person that meets Art. 3(14) | Art. 24 applies: a documented cybersecurity policy, cooperation with market surveillance authorities, and parts of Art. 14 as far as the steward takes part in development. `07-vulnerability-handling.md` is a starting point for that policy. |
 
-## 7. Decisions and questions for the owner
+## 7. Answers and decisions of the owner
 
-1. TODO(owner): Is the owner a natural person or a legal person? If a natural
-   person, is the library part of a registered business activity?
-2. TODO(owner): Is there income connected with the library today (a price, a
-   paid edition, paid support, donations, sponsorship)? If none, is any
-   planned, from what date and in what form: services offered next to a free
-   package, or access to versions, fixes or maintenance that depends on
-   payment?
-3. TODO(owner): Decide question 1: is the library a product with digital
-   elements within the scope of the regulation? (Section 3.)
-4. TODO(owner): Decide question 2: is the owner the manufacturer, a steward,
-   or outside the roles of the regulation? (Section 4.) For case B, take legal
-   advice: recital 15 and the guidance point in different directions and the
-   guidance is not binding.
-5. TODO(owner): Decide question 3: confirm the default category, with the
-   description of the core functionality in section 5.2. (Section 5.)
-6. TODO(owner): If the answer to 4 is "not the manufacturer", decide whether
-   this folder continues as a voluntary record and whether task T8 writes the
-   declaration draft at all. (Section 4.5.)
-7. TODO(owner): Confirm that the two target framework builds in one package
-   are one product. (Section 3.5.)
-8. TODO(owner): If the owner is the manufacturer: is the owner a
-   microenterprise or small enterprise (Art. 3(19))? It decides whether the
-   simplified technical documentation of Art. 33(5) is available. The same
-   question is open in [08-reporting-procedure.md](08-reporting-procedure.md),
-   section 3.
+Given on 2026-12-22. Statements of fact are the owner's and were not verified.
+
+| # | Question | Answer |
+| --- | --- | --- |
+| 1 | Natural or legal person? | A company (legal person). The legal name and address are still to be supplied: TODO(owner) |
+| 2 | Income connected with the library? | None today. Optional paid services next to the free package are planned (case B of section 4.4) |
+| 3 | Question 1: product with digital elements? | Not put to the owner separately; it follows from question 2 (section 3.6) |
+| 4 | Question 2: manufacturer? | Not treated as the manufacturer today. The folder continues as a voluntary record and as preparation for that role |
+| 5 | Question 3: category? | Default category accepted, with the core functionality of section 5.2 |
+| 6 | Two target framework builds, one product? | Yes, one product (section 3.5) |
+| 7 | Size of the company? | Microenterprise (Art. 3(19)) |
+
+Still open:
+
+1. TODO(owner): Decide whether the company is an open-source software steward
+   of the library, with legal advice (section 4.9). Until then the folder
+   treats Art. 24 as possibly applicable.
+2. TODO(owner): Legal advice on case B before the paid services start:
+   recital 15 and the guidance point in different directions and the guidance
+   is not binding (section 4.4).
+3. TODO(owner): Before task T8 writes
+   `06-eu-declaration-of-conformity.DRAFT.md`: confirm that an unsigned
+   template is wanted although the product is not placed on the market
+   (section 4.5). The owner's choice "voluntary record, prepared" of
+   2026-12-22 points to yes, as a template only.
+4. TODO(owner): Tell this folder when the paid offer starts and what it
+   includes, so that the case (B or C) can be re-assessed.
 
 ## 8. Limits of this file
 

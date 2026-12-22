@@ -33,6 +33,18 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
   - Task T4 added `SECURITY.md`, the vulnerability handling process, the
     reporting procedure, the support period file and the vulnerability
     register, so section 6.1 no longer describes this branch.
+  - Task T5 added `01-scope-and-role.md`.
+  - Owner's decisions of 2026-12-22, recorded after T5:
+    `.github/workflows/devskim.yml` was removed, so the DevSkim rows of
+    sections 2 and 6.3 no longer describe this branch; the dependency scan
+    now stops a release when it finds a known vulnerability in a dependency
+    of the released library (`evidence/README.md`, section 6); time targets,
+    the disclosure limit and the support period are set
+    (`07-vulnerability-handling.md`, `09-support-period.md`).
+  - The macOS job of `.github/workflows/build.yml` is switched off
+    (`if: false`, owner's decision of 2026-12-22: the hosted macOS runners did
+    not pick the job up). On this branch the tests run on Linux and Windows
+    only, so sections 2.1 and 6.2 no longer describe it.
   - `.claude/` was replaced by a smaller set of tooling files written for this
     repository (see `AGENTS.md`, section "Agent tooling"). The files of the
     other project are gone from the tree but remain in the history of `master`.
@@ -133,9 +145,8 @@ DevSkim: GitHub reports the workflow state as `disabled_inactivity`
 disables scheduled workflows of a repository without recent activity, and a
 disabled workflow does not run on push or pull request either.
 
-TODO(owner): Re-enable the DevSkim workflow (Actions tab, or
-`gh workflow enable devskim.yml`) or remove it. Its results cannot be used as
-evidence until a run exists.
+Decided on 2026-12-22: the DevSkim workflow is removed on this branch. CodeQL
+remains the static analysis.
 
 ### 2.5 Build settings relevant to reproducibility
 
@@ -358,8 +369,21 @@ for Argon2id (no such test file is tracked).
 | SBOM | None | No workflow generates one |
 | Build provenance or package signing | None | `.github/workflows/publish-nuget.yml` |
 
-TODO(owner): How many open CodeQL and Dependabot alerts are there, and who
-reviews them? The counts were not read for this inventory.
+Open alerts on `master`, read on 2026-12-22 with the owner's permission
+(counts only):
+
+| Source | Open alerts | Detail | Query |
+| --- | --- | --- | --- |
+| Code scanning, tool CodeQL | 3 | Security severity "medium" | `gh api "repos/DevOnBike/Security/code-scanning/alerts?state=open"` |
+| Code scanning, tool DevSkim | 16 | 2 "error", 1 "warning", 13 "note"; from analyses made before GitHub disabled the workflow | Same query |
+| Dependabot | 0 | | `gh api "repos/DevOnBike/Security/dependabot/alerts?state=open"` |
+| Secret scanning | 0 | | `gh api "repos/DevOnBike/Security/secret-scanning/alerts?state=open"` |
+
+The alerts were counted, not read or assessed. The 16 DevSkim alerts stay open
+after the workflow is removed, because no later analysis closes them.
+
+TODO(owner): Review the 3 CodeQL alerts and the 16 DevSkim alerts; fix or
+dismiss each with a reason. Until then they are unassessed findings.
 
 ### 6.4 Independent verification done so far
 
@@ -367,8 +391,9 @@ reviews them? The counts were not read for this inventory.
 | --- | --- | --- |
 | Signed sample PDFs validated with pyHanko and with OpenSSL `cms -verify` | Reported as passing during the 11.1.0 and PR #8 work | Pull request #8 description only; the scripts and their output are not in the repository |
 
-TODO(owner): Should the external validation scripts and their results be kept
-in the repository or attached to releases, so they can count as evidence?
+Decided on 2026-12-22: the pipeline is to run the external validation and
+attach the result to each release. That step does not exist yet
+(`evidence/README.md`, section 6), so today this validation is not evidence.
 
 ## 7. Other tracked content
 
@@ -381,10 +406,11 @@ in the repository or attached to releases, so they can count as evidence?
 
 ## 8. Open questions for the owner
 
-1. TODO(owner): Legal name, address and contact e-mail of the manufacturer
+1. TODO(owner): Legal name, address and contact e-mail of the company that
+   publishes the library (the owner stated on 2026-12-22 that it is a company)
    (from the parameters of [CRA-TASK.md](CRA-TASK.md)).
 2. Closed: the Checkmarx workflow is removed on this branch (2.4).
-3. TODO(owner): Re-enable or remove the DevSkim workflow, which GitHub disabled for inactivity (2.4).
-4. TODO(owner): Open CodeQL and Dependabot alert counts and who reviews them (6.3).
-5. TODO(owner): Where the external PDF validation evidence should live (6.4).
-6. Closed: `.claude/` is replaced on this branch (7). TODO(owner): Should the old files also be removed from the history of `master`? That needs a history rewrite and a forced push.
+3. Closed: the DevSkim workflow is removed on this branch (2.4).
+4. Counts read on 2026-12-22 (6.3). TODO(owner): review the 19 open code scanning alerts.
+5. Decided: release assets, produced by the pipeline; the step is not built yet (6.4).
+6. Closed: `.claude/` is replaced on this branch (7). Decided on 2026-12-22: the history of `master` is not rewritten; the old files stay in it.
