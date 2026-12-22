@@ -1,0 +1,121 @@
+# Builds the product, runs the tests and stores the evidence that compliance/cra refers to:
+# an SBOM (CycloneDX JSON, one per target framework, transitive dependencies included),
+# a dependency vulnerability report and the test report.
+#
+# It publishes nothing and needs no secrets.
+
+name: CRA evidence
+
+on:
+  workflow_dispatch:
+  # A manual run is only possible once this file is on the default branch. Until then the
+  # pull request that changes this file or the CRA folder runs it.
+  pull_request:
+    branches: [ "master" ]
+    paths:
+      - ".github/workflows/cra-evidence.yml"
+      - "compliance/cra/**"
+
+permissions:
+  contents: read
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: |
+          10.0.x
+          11.0.x
+
+    - name: Read the product version
+      id: product
+      run: |
+        version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Sources/Main/Main.csproj | head -n 1)
+        test -n "$version"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        mkdir -p evidence/sbom evidence/scan evidence/tests
+
+    - name: Restore dependencies
+      run: dotnet restore Security.sln
+
+    - name: Build
+      run: dotnet build Security.sln -c Release --no-restore
+
+    - name: Test
+      run: >
+        dotnet test Tests/Tests.csproj -c Release --no-build
+        --logger "trx;LogFilePrefix=tests"
+        --results-directory evidence/tests
+
+    - name: Generate SBOM (CycloneDX JSON)
+      env:
+        PRODUCT_VERSION: ${{ steps.product.outputs.version }}
+      run: |
+        dotnet tool install CycloneDX --version 6.3.2 --tool-path ./.tools
+        for framework in net10.0 net11.0; do
+          ./.tools/dotnet-CycloneDX Sources/Main/Main.csproj \
+            --framework "$framework" \
+            --output evidence/sbom \
+            --filename "sbom-$framework.cdx.json" \
+            --output-format Json \
+            --set-type Library \
+            --set-name DevOnBike.Heimdall \
+            --set-version "$PRODUCT_VERSION"
+        done
+
+    - name: Check the SBOM files
+      run: |
+        for file in evidence/sbom/*.cdx.json; do
+          jq -e '.bomFormat == "CycloneDX" and (.specVersion | length > 0) and (.components | length > 0) and (.dependencies | length > 0)' "$file" > /dev/null
+          echo "$file: CycloneDX $(jq -r .specVersion "$file"), $(jq '.components | length' "$file") components"
+        done
+
+    - name: Scan dependencies for known vulnerabilities
+      run: |
+        dotnet list Security.sln package --vulnerable --include-transitive --format json > evidence/scan/vulnerable-packages.json
+        dotnet list Security.sln package --vulnerable --include-transitive > evidence/scan/vulnerable-packages.txt
+        count=$(jq '[.. | objects | select(has("vulnerabilities")) | .vulnerabilities[]] | length' evidence/scan/vulnerable-packages.json)
+        {
+          echo "## Dependency vulnerability scan"
+          echo ""
+          echo "Known vulnerabilities reported by \`dotnet list package --vulnerable --include-transitive\`: **$count**"
+        } >> "$GITHUB_STEP_SUMMARY"
+        if [ "$count" -gt 0 ]; then
+          echo "::warning::$count known vulnerabilities in the dependencies; see the vulnerability-scan artefact"
+        fi
+
+    - name: Upload SBOM
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: sbom-${{ steps.product.outputs.version }}
+        path: evidence/sbom
+        if-no-files-found: error
+        retention-days: 90
+
+    - name: Upload vulnerability scan report
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: vulnerability-scan-${{ steps.product.outputs.version }}
+        path: evidence/scan
+        if-no-files-found: error
+        retention-days: 90
+
+    - name: Upload test report
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-report-${{ steps.product.outputs.version }}
+        path: evidence/tests
+        if-no-files-found: error
+        retention-days: 90
