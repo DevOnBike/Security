@@ -1,0 +1,361 @@
+# 00 Inventory
+
+Task T1 of [CRA-TASK.md](CRA-TASK.md). This file lists facts only. It gives no
+status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
+
+- **Snapshot:** default branch `master` at commit `85ce898ebcf472b6f2055c17589840c5671e1ce9`.
+- **Taken on:** 2026-12-22.
+- **How:** reading the files named below, `dotnet list package`, the published
+  package's `.nuspec`, and read-only queries of the GitHub repository settings
+  (`gh api`). Each query is named next to the fact it supports.
+- **Not on `master` yet:** pull request #8 (`hardening_11_1_1`) and branch
+  `hardening_stage2` change the PDF parser, the validator, the password hashers
+  and `EmailFpe`. Section 5 marks the rows they affect. Re-check this inventory
+  when they merge.
+
+## 1. What is released
+
+| Item | Value | Source |
+| --- | --- | --- |
+| Product | One .NET class library, `DevOnBike.Heimdall` | `Sources/Main/Main.csproj` |
+| Form | NuGet package `DevOnBike.Heimdall` (`.nupkg`), licence MIT | `Sources/Main/Main.csproj` (`PackageId`, `PackageLicenseExpression`), `LICENSE` |
+| Target frameworks | `net10.0`, `net11.0` | `Sources/Main/Main.csproj` (`TargetFrameworks`) |
+| Version on `master` | 11.1.0 | `Sources/Main/Main.csproj` (`Version`) |
+| Registry | nuget.org, versions 0.0.1 to 0.0.6, 10.0.0 to 10.0.2, 11.0.0, 11.1.0 | `https://api.nuget.org/v3-flatcontainer/devonbike.heimdall/index.json` (read 2026-12-22) |
+| Release workflow | `nuget.org`, manual trigger only (`workflow_dispatch`), NuGet Trusted Publishing (OIDC) | `.github/workflows/publish-nuget.yml` |
+| Last release run | Run 50653132518 on `master`, 2026-12-20, success (published 11.1.0) | `gh run list` |
+| Package contents | The assembly per target framework with embedded debug symbols, XML documentation, `README.md`, `logo.png` | `Sources/Main/Main.csproj` (`DebugType`, `GenerateDocumentationFile`, `None Include`) |
+| Binaries outside the package | None | `Tests/Tests.csproj` and `Sources/Benchmark/Benchmarks.csproj` set `IsPackable` to `false` |
+| Container images | None | No `Dockerfile` or container workflow is tracked (`git ls-files`) |
+| GitHub releases and tags | None | `gh release list` and `git tag` return nothing |
+| Symbol package, SBOM, provenance, signature | None produced | `.github/workflows/publish-nuget.yml` has no such step |
+
+Notes:
+
+- A release is not tied to a git tag. The link between a published version and
+  its source commit is the `RepositoryCommit` property that the workflow passes
+  to `dotnet pack` (`.github/workflows/publish-nuget.yml`, step "Pack").
+- The release workflow can run from any branch and accepts a free-text version
+  input that overrides the version in the project file
+  (`.github/workflows/publish-nuget.yml`, `inputs.version`).
+
+## 2. Build, test and release pipeline
+
+All CI is GitHub Actions. There is no other CI system in the repository.
+
+### 2.1 Workflows
+
+| Workflow file | Name | Trigger | Jobs | Token permissions in the file |
+| --- | --- | --- | --- | --- |
+| `.github/workflows/build.yml` | Tests | push and pull request to `master` | `linux`, `windows`, `mac`: restore, build (Release), test; Linux also collects coverage and uploads it to Codecov | None declared (see 2.3) |
+| `.github/workflows/publish-nuget.yml` | nuget.org | manual | restore, build, test, pack, OIDC login, push to nuget.org | `id-token: write`, `contents: read` for the whole workflow |
+| `.github/workflows/devskim.yml` | DevSkim | push and pull request to `master`, weekly schedule | DevSkim scan, SARIF upload | `actions: read`, `contents: read`, `security-events: write` on the job |
+| `.github/workflows/checkmarx-one.yml` | Checkmarx Scan | pull request to `master` | Checkmarx One scan, SARIF upload | `contents: read` at the top; job adds `security-events: write`, `actions: read` |
+| (no file) | CodeQL | GitHub "default setup" | Languages `actions` and `csharp`, query suite `default` | Managed by GitHub. Source: `gh api repos/DevOnBike/Security/code-scanning/default-setup` |
+
+### 2.2 Third-party actions and pinning
+
+"Pinned" means a full commit SHA. A tag such as `@v4` can be moved by the
+action's owner.
+
+| Action | Reference | Pinned to a commit | Used in |
+| --- | --- | --- | --- |
+| `actions/checkout` | `@v4` | No | `build.yml`, `publish-nuget.yml`, `devskim.yml`, `checkmarx-one.yml` |
+| `actions/setup-dotnet` | `@v4` | No | `build.yml`, `publish-nuget.yml` |
+| `actions/upload-artifact` | `@v4` | No | `build.yml` |
+| `codecov/codecov-action` | `@v4` | No | `build.yml` |
+| `NuGet/login` | `@v1` | No | `publish-nuget.yml` |
+| `microsoft/DevSkim-Action` | `@v1` | No | `devskim.yml` |
+| `github/codeql-action/upload-sarif` | `@v3` | No | `devskim.yml`, `checkmarx-one.yml` |
+| `checkmarx/ast-github-action` | `@8e887bb93dacc44e0f5b64ee2b06d5815f89d4fc` | Yes | `checkmarx-one.yml` |
+
+Other code fetched at build time without a pinned version:
+
+- `dotnet tool install -g dotnet-reportgenerator-globaltool` (no version) in
+  `.github/workflows/build.yml`.
+- The .NET SDK is selected as `10.0.x` and `11.0.x` (latest patch) in
+  `build.yml` and `publish-nuget.yml`; there is no `global.json`.
+- Runner images are `ubuntu-latest`, `windows-latest`, `macos-latest`.
+
+### 2.3 Repository settings that affect the pipeline
+
+| Setting | Value | Source |
+| --- | --- | --- |
+| Default `GITHUB_TOKEN` permission | `write`; workflows may approve pull requests | `gh api repos/DevOnBike/Security/actions/permissions/workflow` |
+| Branch protection on `master` | None | `gh api repos/DevOnBike/Security/branches/master/protection` returns 404 "Branch not protected" |
+| Rulesets | None | `gh api repos/DevOnBike/Security/rulesets` returns an empty list |
+| Secret scanning and push protection | Enabled | `gh api repos/DevOnBike/Security` (`security_and_analysis`) |
+| Dependabot alerts | Enabled | `gh api repos/DevOnBike/Security/vulnerability-alerts` returns 204 |
+| Dependabot security updates | Disabled | `gh api repos/DevOnBike/Security` (`security_and_analysis`) |
+
+Because `.github/workflows/build.yml` declares no `permissions`, its jobs run
+with the default `write` token.
+
+### 2.4 State of the workflows on 2026-12-22
+
+| Workflow | Observation | Source |
+| --- | --- | --- |
+| Tests | Success on `master` (run 50652873207, 2026-12-20) | `gh run list` |
+| nuget.org | Success on `master` (run 50653132518, 2026-12-20) | `gh run list` |
+| CodeQL | Success on `master` (run 50652872753, 2026-12-20) | `gh run list` |
+| Checkmarx Scan | Failure on the two most recent runs (50672368070, 50652775838) | `gh run list` |
+| DevSkim | No runs returned | `gh run list --workflow devskim.yml` |
+
+TODO(owner): Are the `CX_CLIENT_ID`, `CX_CLIENT_SECRET` and `CX_TENANT` secrets
+meant to exist? The Checkmarx workflow fails without them; decide whether to
+configure or remove it.
+
+TODO(owner): Why does the DevSkim workflow have no runs? Its results cannot be
+used as evidence until one exists.
+
+### 2.5 Build settings relevant to reproducibility
+
+| Setting | Value | Source |
+| --- | --- | --- |
+| Central package management | On | `Directory.Packages.props` (`ManagePackageVersionsCentrally`) |
+| Transitive pinning | Off | `Directory.Packages.props` (`CentralPackageTransitivePinningEnabled`) |
+| Lock files | None | No `packages.lock.json` is tracked |
+| Package source configuration | None in the repository (default nuget.org) | No `nuget.config` is tracked |
+| Warnings as errors, nullable reference types, `.editorconfig`, `Directory.Build.props` | Not configured | None of these is tracked; `Sources/Main/Main.csproj` sets none |
+| `unsafe` code in the product | Not enabled | `Sources/Main/Main.csproj` has no `AllowUnsafeBlocks` |
+
+## 3. Dependencies
+
+### 3.1 Direct dependencies of the released library
+
+Versions are set only in `Directory.Packages.props`; references are in
+`Sources/Main/Main.csproj`.
+
+| Package | Version | Used for |
+| --- | --- | --- |
+| `BouncyCastle.Cryptography` | 2.7.0 | Second implementation of each algorithm, FF1, Argon2id, ML-DSA, SLH-DSA, HSS/LMS |
+| `Microsoft.AspNetCore.DataProtection` | 11.0.1 | `ISecret` and `Secret` in the public API |
+| `Microsoft.Extensions.Options` | 11.0.1 | `IOptions<T>` for the password hashers |
+| `System.Security.Cryptography.Pkcs` | 11.0.1 | CMS (`SignedCms`, `EnvelopedCms`), RFC 3161 |
+
+### 3.2 What the published package declares, per target framework
+
+Source: the `.nuspec` of version 11.1.0,
+`https://api.nuget.org/v3-flatcontainer/devonbike.heimdall/11.1.0/devonbike.heimdall.nuspec`
+(read 2026-12-22).
+
+| Package | `net10.0` group | `net11.0` group |
+| --- | --- | --- |
+| `BouncyCastle.Cryptography` | 2.7.0 | 2.7.0 |
+| `Microsoft.AspNetCore.DataProtection` | 11.0.1 | 11.0.1 |
+| `Microsoft.Extensions.Options` | 11.0.1 | not declared |
+| `System.Security.Cryptography.Pkcs` | 11.0.1 | 11.0.1 |
+
+`Microsoft.Extensions.Options` is missing from the `net11.0` group because the
+.NET 11 SDK treats it as part of the framework and prunes the reference
+(`Sources/Main/obj/project.assets.json`, `packagesToPrune` for `net11.0` lists
+`Microsoft.Extensions.Options` up to `11.0.32767`; the `net10.0` list does not).
+
+### 3.3 Transitive dependencies of the released library
+
+Source: `dotnet list Sources/Main/Main.csproj package --include-transitive`
+(run 2026-12-22).
+
+| Package (all 11.0.1) | `net10.0` | `net11.0` |
+| --- | --- | --- |
+| `Microsoft.AspNetCore.Cryptography.Internal` | yes | yes |
+| `Microsoft.AspNetCore.DataProtection.Abstractions` | yes | yes |
+| `System.Security.Cryptography.Xml` | yes | yes |
+| `Microsoft.Extensions.Configuration.Abstractions` | yes | no (in the framework) |
+| `Microsoft.Extensions.DependencyInjection.Abstractions` | yes | no (in the framework) |
+| `Microsoft.Extensions.Diagnostics.Abstractions` | yes | no (in the framework) |
+| `Microsoft.Extensions.FileProviders.Abstractions` | yes | no (in the framework) |
+| `Microsoft.Extensions.Hosting.Abstractions` | yes | no (in the framework) |
+| `Microsoft.Extensions.Logging.Abstractions` | yes | no (in the framework) |
+| `Microsoft.Extensions.Primitives` | yes | no (in the framework) |
+| `System.Diagnostics.DiagnosticSource` | yes | no (in the framework) |
+| `System.Formats.Asn1` | yes | no (in the framework) |
+
+A `net10.0` consumer therefore receives 16 packages (4 direct, 12 transitive),
+all Microsoft ones at version 11.0.1. A `net11.0` consumer receives 6 (3
+declared, 3 transitive).
+
+The library also depends on the .NET runtime itself for most cryptography
+(`System.Security.Cryptography`), for X.509 chain building and for HTTP. That
+dependency has no package version; it is whatever runtime the consuming
+application runs on.
+
+### 3.4 Dependencies that are not shipped
+
+| Project | Direct | Transitive (resolved for `net10.0`) |
+| --- | --- | --- |
+| `Tests/Tests.csproj` | `Microsoft.NET.Test.Sdk` 18.13.0, `Moq` 4.21.0, `QuestPDF` 2026.9.2, `xunit` 2.9.3, `xunit.runner.visualstudio` 4.0.2, `coverlet.collector` 10.1.1, `BouncyCastle.Cryptography` 2.7.0 | `Castle.Core` 5.2.1, `Microsoft.CodeCoverage` 18.13.0, `Microsoft.TestPlatform.ObjectModel` 18.13.0, `Microsoft.TestPlatform.TestHost` 18.13.0, `System.Diagnostics.EventLog` 6.0.0, `xunit.abstractions` 2.0.3, `xunit.analyzers` 1.18.0, `xunit.assert` 2.9.3, `xunit.core` 2.9.3, `xunit.extensibility.core` 2.9.3, `xunit.extensibility.execution` 2.9.3, plus the library's own set from 3.3 |
+| `Sources/Benchmark/Benchmarks.csproj` | `BenchmarkDotNet` 0.15.8 | `BenchmarkDotNet.Annotations` 0.15.8, `CommandLineParser` 2.9.1, `Gee.External.Capstone` 2.3.0, `Iced` 1.21.0, `Microsoft.CodeAnalysis.Analyzers` 3.11.0, `Microsoft.CodeAnalysis.Common` 4.14.0, `Microsoft.CodeAnalysis.CSharp` 4.14.0, `Microsoft.Diagnostics.NETCore.Client` 0.2.510501, `Microsoft.Diagnostics.Runtime` 3.1.512801, `Microsoft.Diagnostics.Tracing.TraceEvent` 3.1.21, `Microsoft.DotNet.PlatformAbstractions` 3.1.6, `Microsoft.Extensions.DependencyInjection` 6.0.0, `Microsoft.Extensions.Logging` 6.0.0, `Perfolizer` 0.6.1, `Pragmastat` 3.2.4, `System.CodeDom` 9.0.5, `System.Management` 9.0.5, `System.Reflection.TypeExtensions` 4.7.0, plus the library's own set from 3.3 |
+
+Source: `dotnet list <project> package --include-transitive --framework net10.0`
+(run 2026-12-22).
+
+### 3.5 How dependencies are updated
+
+| Mechanism | State | Source |
+| --- | --- | --- |
+| Automated update pull requests | None | No `.github/dependabot.yml` or Renovate configuration is tracked |
+| Dependabot security updates | Disabled | See 2.3 |
+| Dependabot alerts | Enabled | See 2.3 |
+| Manual updates | By editing `Directory.Packages.props` | `git log -- Directory.Packages.props` |
+| Vulnerability scan in CI | None | No workflow runs `dotnet list package --vulnerable` or an equivalent |
+| Local scan on 2026-12-22 | `dotnet list Security.sln package --vulnerable --include-transitive` reported no vulnerable packages for `Main`, `Tests` and `Benchmarks` | Command output; not stored anywhere (T2 adds a stored report) |
+
+## 4. Network interfaces, default configuration, authentication
+
+The product is a library. It has no process of its own, no configuration file
+and no user accounts.
+
+### 4.1 Network
+
+| Direction | Where | Default | Source |
+| --- | --- | --- | --- |
+| Listening (inbound) | None. The library opens no socket and hosts no server. | n/a | No `HttpListener`, `TcpListener` or `Socket` in `Sources/Main` |
+| Outbound: RFC 3161 time-stamping | HTTP POST to a URL the caller supplies (`http` or `https`); response limited to 1 MiB; 30 second timeout on the built-in client | Off. Used only when the caller sets `PdfSigningOptions.TimestampClient`. | `Sources/Main/PdfSigning/AbstractTimestampClient.cs`, `Sources/Main/PdfSigning/PdfSigningOptions.cs` |
+| Outbound: certificate chain building | The operating system may download issuer certificates (AIA) and revocation data (CRL, OCSP) from URLs inside the certificates of a validated document | Chain building off (`ValidateCertificateChain` is `false`); revocation `NoCheck`. On `master` nothing stops AIA downloads once chain building is on. Pull request #8 adds `DisableCertificateDownloads` by default. | `Sources/Main/PdfSigning/AbstractPdfSignatureValidator.cs` (`BuildChain`), `Sources/Main/PdfSigning/PdfValidationOptions.cs` |
+
+The time-stamping client accepts plain `http` URLs
+(`Sources/Main/PdfSigning/AbstractTimestampClient.cs`, constructor). RFC 3161
+responses are signed, and the client checks status, nonce and message imprint
+(`Sources/Main/PdfSigning/MicrosoftTimestampClient.cs`,
+`Sources/Main/PdfSigning/BouncyCastleTimestampClient.cs`).
+
+### 4.2 Default configuration
+
+| Area | Default | Source |
+| --- | --- | --- |
+| PBKDF2 | 600 000 iterations, HMAC-SHA256, 32-byte salt, 32-byte hash; verify accepts 1 000 to 10 000 000 iterations | `Sources/Main/Hashing/PasswordHasherOptions.cs` |
+| Argon2id | 19 456 KiB, 2 passes, parallelism 1, 16-byte salt, 32-byte hash; verify accepts 8 MiB to 1 GiB, 1 to 16 passes, parallelism up to 8 | `Sources/Main/Hashing/Argon2PasswordHasherOptions.cs` |
+| PDF signing | Invisible signature, `adbe.pkcs7.detached`, no timestamp, 16 384-byte signature placeholder | `Sources/Main/PdfSigning/PdfSigningOptions.cs` |
+| PDF validation | Integrity only; no chain building, no revocation check | `Sources/Main/PdfSigning/PdfValidationOptions.cs` |
+| Random numbers | `DefaultRandom` (operating system generator) | `Sources/Main/Randomization/DefaultRandom.cs` |
+
+### 4.3 Authentication and secrets
+
+| Topic | Fact | Source |
+| --- | --- | --- |
+| Authentication of users | None; the library has no users or sessions | n/a |
+| Authentication to a time-stamping authority | Configured by the caller on the `HttpClient` it passes in | `Sources/Main/PdfSigning/AbstractTimestampClient.cs` (class summary) |
+| Keys | Supplied by the caller as `ISecret`, copied into buffers that are zeroed on dispose; the library stores no key | `Sources/Main/SafeByteArray.cs`, `Sources/Main/SafeByteSpan.cs`, `Sources/Main/Cryptography/SecretExtensions.cs` |
+| Signing certificates | Supplied by the caller as `X509Certificate2` | `Sources/Main/PdfSigning/PdfSigningOptions.cs` |
+| Secrets in the repository | None found by GitHub secret scanning (enabled, see 2.3) | Repository setting |
+| Release credential | No stored API key; short-lived key from NuGet Trusted Publishing | `.github/workflows/publish-nuget.yml` (step "NuGet login (OIDC)") |
+
+### 4.4 Files the library writes
+
+| What | Where | Source |
+| --- | --- | --- |
+| Spool file for non-seekable PDF input | System temp directory, `heimdall-pdf-<guid>.tmp`, deleted afterwards | `Sources/Main/PdfSigning/AbstractPdfSigner.cs` (`CreateSpool`) |
+| Signed output | A temporary file next to the target, then moved over it | `Sources/Main/PdfSigning/AbstractPdfSigner.cs` (`Sign(string, string, …)`) |
+
+On `master` these files get the default permissions of the process. Pull
+request #8 makes them owner-only on Unix.
+
+## 5. Places where the product parses data from outside
+
+"Outside" means bytes or text that the calling application passes in and may
+have received from a third party. Each row is a trust boundary for T6.
+
+| # | Input | Entry points | Parser | Changed by open work |
+| --- | --- | --- | --- | --- |
+| P1 | PDF document to sign (bytes, stream, file path) | `IPdfSigner.Sign`, `SignAsync` in `Sources/Main/PdfSigning/Abstractions/IPdfSigner.cs` | Hand-written: `Sources/Main/PdfSigning/PdfStructure.cs`, `PdfScanner.cs`, `PdfStreamDecoder.cs` (zlib inflate, PNG predictor), `PdfBytes.cs`, `PdfText.cs`, `PdfObjectRewrite.cs` | PR #8 |
+| P2 | PDF document to validate | `IPdfSignatureValidator.Validate` in `Sources/Main/PdfSigning/Abstractions/IPdfSignatureValidator.cs` | Same PDF parser, then `Sources/Main/PdfSigning/AbstractPdfSignatureValidator.cs` (`/ByteRange`, `/Contents`, `/M` date) | PR #8 |
+| P3 | CMS signature and certificates embedded in a PDF | `Sources/Main/PdfSigning/MicrosoftPdfSignatureValidator.cs`, `BouncyCastlePdfSignatureValidator.cs` | `System.Security.Cryptography.Pkcs` and Bouncy Castle ASN.1 decoders; X.509 chain engine of the operating system | PR #8 |
+| P4 | RFC 3161 response from a time-stamping authority (network) | `Sources/Main/PdfSigning/AbstractTimestampClient.cs` (`GetTimestampToken`) | `MicrosoftTimestampClient.cs`, `BouncyCastleTimestampClient.cs` | No |
+| P5 | Time-stamp token inside a validated signature | `Sources/Main/PdfSigning/MicrosoftPdfSignatureValidator.cs`, `BouncyCastlePdfSignatureValidator.cs` | Same decoders as P3 | PR #8 |
+| P6 | Stored password record (PHC string or legacy `iterations;salt;hash`) | `IPasswordHasher.Verify` in `Sources/Main/Hashing/Abstractions/IPasswordHasher.cs` | `Sources/Main/Hashing/Pbkdf2PasswordHasher.cs` (`ParsePhc`, `ParseLegacy`), `Sources/Main/Hashing/Argon2idPasswordHasher.cs` (`Verify`) | `hardening_stage2` |
+| P7 | E-mail address and credit card number (text) | `Sources/Main/FormatPreservingEncryption/EmailFpe.cs`, `CreditCardFpe.cs` | `System.Net.Mail.MailAddress` for e-mail; alphabet mapping in `AbstractFormatPreservingEncryption.cs` | `hardening_stage2` |
+| P8 | AEAD ciphertext (`nonce + tag + ciphertext`) | `Decrypt` in `Sources/Main/Cryptography/AbstractChaCha20Poly1305.cs`, `AbstractXChaCha20Poly1305.cs`, `MicrosoftAesGcm.cs`, `BouncyCastleAesGcm.cs`, `BouncyCastleAesGcmSiv.cs`, `BouncyCastleAsconAead128.cs` | Fixed-offset slicing, then tag check | No |
+| P9 | Streaming AEAD container (header, chunk lengths) | `Sources/Main/Cryptography/AbstractStreamingAesGcm.cs`, `MicrosoftStreamingAesGcm.cs`, `BouncyCastleStreamingAesGcm.cs` | Hand-written chunk framing | No |
+| P10 | Wrapped key (AES-KW) | `Sources/Main/Cryptography/MicrosoftAesKeyWrap.cs`, `BouncyCastleAesKeyWrap.cs` | Runtime and Bouncy Castle | No |
+| P11 | HPKE ciphertext and encapsulated key | `Sources/Main/Cryptography/MicrosoftHpke.cs`, `Sources/Main/PostQuantumCryptography/HybridDecryptor.cs` | Runtime | No |
+| P12 | Public and private keys as DER (PKCS#8, SubjectPublicKeyInfo) | `Sources/Main/PostQuantumCryptography/MlKemEncapsulation.cs`, `MicrosoftMlKemEncapsulation.cs`, `CompositeMlKemEncapsulation.cs`, `MlDsaSigner.cs`, `MicrosoftMlDsaSigner.cs`, `SlhDsaSigner.cs`, `MicrosoftSlhDsaSigner.cs`, `Ed25519Signer.cs`, `HybridKeyAgreement.cs` | Runtime and Bouncy Castle ASN.1 decoders | No |
+| P13 | Signatures to verify | `ISigner.VerifySignature` in `Sources/Main/Cryptography/Abstractions/ISigner.cs`; `IStatefulSigner` in `Sources/Main/PostQuantumCryptography/Abstractions/IStatefulSigner.cs` | Runtime and Bouncy Castle | No |
+| P14 | HSS/LMS keys and signatures (RFC 8554 binary encoding) | `Sources/Main/PostQuantumCryptography/HssSigner.cs` | Bouncy Castle | No |
+| P15 | KEM ciphertexts and hybrid envelopes | `Sources/Main/PostQuantumCryptography/HybridDecryptor.cs`, `PqcEnvelopedCryptoService.cs`, `Contracts/PqcEnvelopedEncryptedData.cs`, `Contracts/HybridCiphertext.cs` | Hand-written field handling plus runtime and Bouncy Castle | No |
+| P16 | CMS `EnvelopedData` with ML-KEM recipients | `Sources/Main/PostQuantumCryptography/MlKemEnvelopedCms.cs` | `System.Security.Cryptography.Pkcs` and Bouncy Castle | No |
+| P17 | Options objects supplied by the application | `Sources/Main/Hashing/PasswordHasherOptions.cs`, `Argon2PasswordHasherOptions.cs`, `Sources/Main/PdfSigning/PdfSigningOptions.cs`, `PdfSignatureAppearance.cs`, `PdfValidationOptions.cs` | Property values used directly; `PdfSigningOptions` and `PdfSignatureAppearance` have `Validate` methods, the hasher options have none on `master` | PR #8, `hardening_stage2` |
+
+Not parsed by the product: environment variables, command-line arguments,
+configuration files and registry keys. The only reads of environment variables
+are in the tests (`Tests/PdfSigning/QuestPdfSigningTests.cs`).
+
+## 6. Existing security material
+
+### 6.1 Policy and process documents
+
+| Item | State | Source |
+| --- | --- | --- |
+| `SECURITY.md` | Does not exist | `git ls-files` |
+| Private vulnerability reporting on GitHub | Enabled | `gh api repos/DevOnBike/Security/private-vulnerability-reporting` returns `{"enabled":true}` |
+| Published security advisories | None | `gh api repos/DevOnBike/Security/security-advisories` returns an empty list |
+| Vulnerability register, disclosure policy, support period statement | Do not exist | `git ls-files` |
+| Changelog or release notes | Do not exist | `git ls-files`; no GitHub releases |
+| Contributor and agent guide with security invariants | Exists | `AGENTS.md` (section "Conventions and invariants") |
+| Design note for PDF signing, with scope and limits | Exists | `docs/pdf-signing-plan.md` |
+| User documentation | Exists | `README.md`, `Sources/Main/README.md` (packed into the package), `Sources/Main/Hashing/README.md` |
+| Hardening plan | Exists on branch `hardening_11_1_1` only | `docs/hardening-plan.md` in pull request #8 |
+
+### 6.2 Tests
+
+Framework: xUnit, run once per target framework on Linux, Windows and macOS
+(`.github/workflows/build.yml`). The count on `master` was 464 tests for
+`net10.0` and 475 for `net11.0` (local run during the 11.1.0 work; T2 will store
+a test report as evidence).
+
+| Kind | Files |
+| --- | --- |
+| Known-answer tests against published vectors | `Tests/Cryptography/HChaCha20Tests.cs` (IETF XChaCha draft), `Tests/FormatPreservingEncryption/FpeTests.cs` (NIST FF1), `Tests/Cryptography/HkdfKeyDerivationFunctionTests.cs` (RFC 5869), `Tests/Cryptography/AesKeyWrapTests.cs` (RFC 5649), `Tests/Cryptography/AesGcmSivTests.cs` (RFC 8452), `Tests/Pqc/Ed25519Tests.cs` (RFC 8032) |
+| Cross-implementation tests (pure .NET against Bouncy Castle) | `*_Compare_ShouldWork` tests, for example in `Tests/Cryptography/CryptographyTests.cs`, `Tests/Cryptography/AesGcmTests.cs`, `Tests/PdfSigning/PdfSignerTests.cs` |
+| Tamper and downgrade tests | `Tests/Hashing/Pbkdf2PasswordHasherTests.cs`, `Tests/Hashing/Argon2idPasswordHasherTests.cs`, `Tests/PdfSigning/PdfSignatureValidatorTests.cs`, `Tests/Cryptography/StreamingAesGcmTests.cs` |
+| PDF structure and interoperability | `Tests/PdfSigning/XrefStreamTests.cs`, `AcroFormTests.cs`, `QuestPdfSigningTests.cs`, `StreamingSigningTests.cs`, `VisibleSignatureTests.cs`, `PdfTimestampTests.cs`, `PdfBytesTests.cs` |
+| Memory wiping | `Tests/SafeMemoryTests.cs` |
+| Hostile-input and fuzz-style tests | None on `master`. `Tests/PdfSigning/HostileInputTests.cs` is in pull request #8; `Tests/Hashing/HostileRecordTests.cs` and `Tests/FormatPreservingEncryption/EmailFpeTests.cs` are on branch `hardening_stage2`. |
+
+Vectors not yet pinned: NIST ACVP for ML-KEM, ML-DSA and SLH-DSA, and RFC 9106
+for Argon2id (no such test file is tracked).
+
+### 6.3 Static analysis and scanning
+
+| Tool | State | Source |
+| --- | --- | --- |
+| CodeQL (GitHub default setup, C# and Actions) | Running; last analysis of `master` on 2026-12-20 | `gh api repos/DevOnBike/Security/code-scanning/analyses` |
+| DevSkim | Workflow present, no runs | `.github/workflows/devskim.yml`, see 2.4 |
+| Checkmarx One | Workflow present, failing | `.github/workflows/checkmarx-one.yml`, see 2.4 |
+| .NET analyzers | SDK defaults only; no analysis level, no warnings-as-errors | `Sources/Main/Main.csproj` |
+| Code coverage | Collected on Linux and uploaded to Codecov | `.github/workflows/build.yml` (steps "Test", "Upload coverage to Codecov") |
+| Secret scanning with push protection | Enabled | See 2.3 |
+| Dependency vulnerability scanning | Dependabot alerts only; nothing in CI | See 3.5 |
+| SBOM | None | No workflow generates one |
+| Build provenance or package signing | None | `.github/workflows/publish-nuget.yml` |
+
+TODO(owner): How many open CodeQL and Dependabot alerts are there, and who
+reviews them? The counts were not read for this inventory.
+
+### 6.4 Independent verification done so far
+
+| What | Result | Where recorded |
+| --- | --- | --- |
+| Signed sample PDFs validated with pyHanko and with OpenSSL `cms -verify` | Reported as passing during the 11.1.0 and PR #8 work | Pull request #8 description only; the scripts and their output are not in the repository |
+
+TODO(owner): Should the external validation scripts and their results be kept
+in the repository or attached to releases, so they can count as evidence?
+
+## 7. Other tracked content
+
+| Path | What it is | Relevance |
+| --- | --- | --- |
+| `.claude/` (agents, commands, skills) | Tooling files for an AI coding assistant; several describe a different project | Not part of the product and not packed. TODO(owner): keep, trim or remove? |
+| `cleanup.ps1`, `cleanup.cmd` | Local clean-up scripts; `cleanup.ps1` line 1 runs `Set-ExecutionPolicy Unrestricted -Force` | Developer machine only; not used by CI |
+| `Sources/Benchmark/` | BenchmarkDotNet console application | Not packed (`IsPackable` is `false`) |
+| `.idea/`, `.vs/` | IDE folders in the working copy | Not tracked |
+
+## 8. Open questions for the owner
+
+1. TODO(owner): Legal name, address and contact e-mail of the manufacturer
+   (from the parameters of [CRA-TASK.md](CRA-TASK.md)).
+2. TODO(owner): Checkmarx secrets: configure or remove the workflow (2.4).
+3. TODO(owner): Why DevSkim has no runs (2.4).
+4. TODO(owner): Open CodeQL and Dependabot alert counts and who reviews them (6.3).
+5. TODO(owner): Where the external PDF validation evidence should live (6.4).
+6. TODO(owner): What to do with `.claude/` (7).
