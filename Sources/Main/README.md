@@ -9,6 +9,8 @@
 
 Found a vulnerability? Report it privately: <https://github.com/DevOnBike/Security/security/advisories/new>.
 Policy and supported versions: <https://github.com/DevOnBike/Security/blob/master/SECURITY.md>.
+Conditions of secure use and other information for integrators:
+<https://github.com/DevOnBike/Security/blob/master/compliance/cra/05-user-information.md>.
 
 Security fixes: the 11.x line until December 2031, the 10.x line until December 2030, in the latest version of
 each line. The 0.0.x line is not supported.

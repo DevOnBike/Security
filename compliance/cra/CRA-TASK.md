@@ -305,7 +305,7 @@ compliance/cra/
       `MlKemEnvelopedCms` sets its algorithm explicitly and documents that it
       is not authenticated. `02-risk-assessment.md`, rows P8-2 and P16-1.
 
-- [ ] **T8 Documentation set** (needs T4-T7)
+- [x] **T8 Documentation set** (needs T4-T7)
   - `04-technical-documentation.md`: skeleton following Annex VII, linking the
     other files; include how documents and evidence are retained for the period
     required by Art. 13.
@@ -315,6 +315,33 @@ compliance/cra/
     marked DRAFT, unsigned.
   - Done when: each Annex VII, Annex II and Annex V item is present and links
     to its source file or is `TODO(owner)`.
+  - Result:
+    - `04-technical-documentation.md`: the 13 items of Annex VII, each with
+      its place in the repository and what is missing (2 present, 9 present
+      in part, 1 missing: the declaration, 1 not applicable: hardware
+      illustrations). Section 3: the periods of Art. 13(9), 13(13), 13(18)
+      and 31(2), and where the documents and the evidence are kept today.
+    - `05-user-information.md`: items 1 to 9 of Annex II, with 8(a) to 8(f);
+      the contact point (item 2) and the end of the support period (item 7);
+      17 conditions of use (item 5), each linked to its risk row.
+    - `06-eu-declaration-of-conformity.DRAFT.md`: the 8 items of Annex V and
+      the signature block, as an empty template. Items 3 and 5 hold no
+      statement.
+    - The readme inside the package links to `05-user-information.md`.
+    - The annex texts were read in the official text of the regulation.
+  - Open points:
+    - `TODO(owner)`: legal name, postal address, e-mail address; a second
+      copy of the repository and of the release assets outside GitHub, and
+      who keeps the material for 10 years; who may sign for the company;
+      whether another language is needed; whether harmonised standards and
+      the simplified format of Art. 33(5) are published.
+    - Five conditions of use are stated only in the folder, not in the
+      documentation comments or readme files (item 5 of the user
+      information). To add them there is a change of product files and was
+      not done.
+    - The links from the package to the default branch work only after the
+      merge.
+    - Not checked: the retention rules of nuget.org.
 
 - [ ] **T9 Gap list and final check** -> `GAPS.md` (needs T7, T8)
   - Every "partly met" or "not met" row becomes an item: what is missing, why

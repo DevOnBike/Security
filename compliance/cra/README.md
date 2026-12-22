@@ -12,21 +12,20 @@ Read this first:
   publisher is not treated as the manufacturer today; the folder is prepared
   for that role ([01-scope-and-role.md](01-scope-and-role.md), sections 4.9
   and 7).
-- The folder is not complete: tasks T8 and T9 of [CRA-TASK.md](CRA-TASK.md)
-  are open, and many items wait for the owner (`TODO(owner)`).
+- The folder is not complete: task T9 of [CRA-TASK.md](CRA-TASK.md) is open, and many items wait for the owner (`TODO(owner)`).
 
 ## Index
 
 | File | Content | Task | State |
 | --- | --- | --- | --- |
-| [CRA-TASK.md](CRA-TASK.md) | The rules, the nine tasks and their results | | T1 to T7 done |
+| [CRA-TASK.md](CRA-TASK.md) | The rules, the nine tasks and their results | | T1 to T8 done |
 | [00-inventory.md](00-inventory.md) | What is released, the pipeline, dependencies, network and defaults, inputs from outside, existing security material | T1 | Done; parts describe `master` before this branch |
 | [01-scope-and-role.md](01-scope-and-role.md) | Product with digital elements, manufacturer, category; the owner's decisions | T5 | Done; the steward question is open |
 | [02-risk-assessment.md](02-risk-assessment.md) | Assets, trust boundaries, threats, ratings, treatment, residual risks | T6 | Done; ratings wait for the owner |
 | [03-annex-I-mapping.md](03-annex-I-mapping.md) | One row for each requirement of Annex I, with status, evidence and gap | T7 | Done |
-| `04-technical-documentation.md` | Skeleton of the technical documentation | T8 | Not written |
-| `05-user-information.md` | Information and instructions to the user | T8 | Not written |
-| `06-eu-declaration-of-conformity.DRAFT.md` | Template only, not signed | T8 | Not written |
+| [04-technical-documentation.md](04-technical-documentation.md) | Skeleton that follows Annex VII: where each item is, what is missing, how documents and evidence are kept | T8 | Done; one item missing, nine in part |
+| [05-user-information.md](05-user-information.md) | The items of Annex II: contact, identification, purpose, conditions of use, support, instructions | T8 | Done; name, address and e-mail missing |
+| [06-eu-declaration-of-conformity.DRAFT.md](06-eu-declaration-of-conformity.DRAFT.md) | Empty template with the structure of Annex V. Not a declaration | T8 | Done; not issued, not signed |
 | [07-vulnerability-handling.md](07-vulnerability-handling.md) | Intake, triage, fix, release, advisory; coordinated disclosure policy | T4 | Done; never used |
 | [08-reporting-procedure.md](08-reporting-procedure.md) | Procedure for Art. 14: roles, deadlines, steps, templates | T4 | Done; applies only in the manufacturer or steward role |
 | [09-support-period.md](09-support-period.md) | The support period and how it was set | T4 | Done; value set by the owner |

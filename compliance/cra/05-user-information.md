@@ -1,0 +1,292 @@
+# 05 Information and instructions to the user
+
+Task T8 of [CRA-TASK.md](CRA-TASK.md). This file gives the items of Annex II of
+Regulation (EU) 2024/2847 ("the regulation") for the library
+`DevOnBike.Heimdall`. The "user" of a library is the developer who integrates
+it ("the integrator").
+
+Status of this file:
+
+- It is a voluntary record. The owner decided on 2026-12-22 that the publisher
+  is not treated as the manufacturer today
+  ([01-scope-and-role.md](01-scope-and-role.md), sections 4.9 and 7). Where
+  this file says "manufacturer", it names the role of Annex II, not a fact.
+- It makes no statement that the product meets the regulation.
+- It describes version 11.2.0, which is not released. Statements about
+  behaviour are true for that version; older versions differ (item 5,
+  point 15).
+- Each item names its source. An item without a source is `TODO(owner)`.
+
+Items are named by their number and a short neutral label; the wording of the
+legal text is not reproduced.
+
+## Where the user finds this information today
+
+| Place | What it holds |
+| --- | --- |
+| The readme inside the package (`Sources/Main/README.md`, shown on nuget.org) | The feature list, the address for vulnerability reports, the supported version lines and their end dates, and a link to this file |
+| `README.md` of the repository | Features with examples, the validation options of PDF signatures, the security section |
+| `SECURITY.md` | How to report a vulnerability, what happens next, supported versions |
+| Documentation comments of the public types (shipped as `DevOnBike.Heimdall.xml` in the package) | Limits and security notes of each class and option |
+| This file | All items of Annex II in one place |
+
+The links from the package to `SECURITY.md` and to this file point to the
+default branch. They work only after this branch is merged.
+
+## Item 1: manufacturer and contact
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Name | TODO(owner): legal name of the company. The packages name the author `DevOnBike` | `Sources/Main/Main.csproj` (`Authors`) |
+| Postal address | TODO(owner) | Not given |
+| E-mail address or other digital contact | The private reporting form of item 2 is the only contact today. TODO(owner): e-mail address to publish (the owner decided on 2026-12-22 to publish one) | `SECURITY.md` |
+| Website | `https://github.com/DevOnBike/Security` | `Sources/Main/Main.csproj` (`RepositoryUrl`) |
+
+## Item 2: single point of contact for vulnerabilities; disclosure policy
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Where to report a vulnerability | `https://github.com/DevOnBike/Security/security/advisories/new` (repository page, tab "Security", button "Report a vulnerability") | `SECURITY.md` |
+| Coordinated vulnerability disclosure policy | [07-vulnerability-handling.md](07-vulnerability-handling.md), section 8; summary in `SECURITY.md` | |
+
+Gap: the contact is one automated form. Art. 13(17) asks for a contact that
+lets users select their means of communication and is not limited to automated
+tools; the e-mail address of item 1 is needed for that.
+
+## Item 3: identification of the product
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Name | `DevOnBike.Heimdall` | `Sources/Main/Main.csproj` (`PackageId`) |
+| Type | Software library for .NET (NuGet package) | |
+| Version | The package version, for example 11.2.0. It is also in the assembly (`InformationalVersion`, with the source commit) | `Sources/Main/Main.csproj` |
+| Target frameworks | `net10.0`, `net11.0` | `Sources/Main/Main.csproj` |
+| Unique identification of one package file | Its SHA-256 in `SHA256SUMS.txt` of the release, and its build provenance | [evidence/README.md](evidence/README.md), section 4 |
+
+## Item 4: intended purpose, security environment, functions and security properties
+
+**Intended purpose.** Cryptographic building blocks for .NET applications:
+authenticated encryption, key wrapping and derivation, format-preserving
+encryption, password hashing, classical and post-quantum signatures and key
+encapsulation, PDF signing and signature validation, random numbers. Source:
+`Sources/Main/Main.csproj` (description), `README.md` ("Features").
+
+**Security environment.** The library runs inside the process of the
+application and with its rights. It expects: a .NET runtime and an operating
+system that are not compromised and are kept up to date; keys kept by the
+application in a suitable key store (the library stores none); an attacker who
+cannot read the memory of the process. Source:
+[02-risk-assessment.md](02-risk-assessment.md), section 4.
+
+**Essential functions.** The interfaces in
+`Sources/Main/Cryptography/Abstractions/`,
+`Sources/Main/Hashing/Abstractions/`,
+`Sources/Main/PostQuantumCryptography/Abstractions/` and
+`Sources/Main/PdfSigning/Abstractions/`. Most algorithms have two
+interchangeable implementations, one on the .NET runtime (`Microsoft*`) and one
+on Bouncy Castle (`BouncyCastle*`).
+
+**Security properties.**
+
+- No listening network interface. Outbound traffic only for time-stamping,
+  when the integrator configures it, and for certificate chain building, when
+  the integrator turns it on ([00-inventory.md](00-inventory.md), section 4.1).
+- No storage, no telemetry, no log
+  ([03-annex-I-mapping.md](03-annex-I-mapping.md), Part I, point (2)(g)).
+- Key material is held in buffers that are zeroed after use
+  (`Sources/Main/SafeByteArray.cs`).
+- Parsers of data from outside have fixed resource limits and report malformed
+  input with documented exception types (`Sources/Main/PdfSigning/PdfLimits.cs`;
+  [02-risk-assessment.md](02-risk-assessment.md), sections 6.2 and 6.3).
+- Defaults: [00-inventory.md](00-inventory.md), section 4.2.
+
+## Item 5: circumstances that can lead to significant risks
+
+Each point names the risk row of
+[02-risk-assessment.md](02-risk-assessment.md), section 6, where the reasoning
+and the evidence are.
+
+1. **What the signer sees.** The PDF signer signs the bytes it is given and
+   does not show them. The application must show the document to the person
+   before it signs. (P1-4)
+2. **`IsValid` does not say who signed, by default.** With the default options
+   the PDF validator checks integrity and the signer binding only; a signature
+   made with any certificate, also a self-made one, is reported as valid. To
+   know who signed, set `PdfValidationOptions.ValidateCertificateChain` and,
+   for your own trust anchors, `TrustedCertificates`. (P2-3)
+3. **Revocation is not checked by default.** Set
+   `PdfValidationOptions.RevocationMode` when a revoked certificate must be
+   rejected. (P2-4)
+4. **Online checks contact addresses from the document.** With online
+   revocation or `AllowCertificateDownloads`, the server contacts addresses
+   that come from certificates inside the validated document. (B2-1)
+5. **Later revisions of a signed PDF.** A revision that a later valid
+   signature covers is accepted, and what it changed is not analysed. Set
+   `RequireWholeDocumentCoverage` when each signature must cover the whole
+   file. (P2-2)
+6. **Size of documents to validate.** Validation holds the document in memory,
+   and `Validate(Stream)` has no size limit. Limit the size of what the
+   application accepts. (P2-1)
+7. **One key, one context.** The AEAD interfaces take no associated data. A
+   ciphertext made for one purpose can be presented for another purpose under
+   the same key. Use a separate key for each purpose. (P8-3)
+8. **Message limit for 96-bit nonces.** With ChaCha20-Poly1305 and AES-GCM do
+   not encrypt more than about 2^32 messages under one key. For more, use
+   XChaCha20-Poly1305 or AES-GCM-SIV. (P8-4)
+9. **Streaming decryption.** If `IStreamingAead.Decrypt` throws, discard
+   everything it wrote to the output; a cut stream is found only at its end.
+   (P9-2)
+10. **Stateful signatures (HSS/LMS).** Store
+    `StatefulSignatureResult.UpdatedPrivateKey` durably before the signature
+    leaves the system. A one-time key that is used twice permits forgery. Do
+    not restore such a key from a backup. (P14-1)
+11. **Format-preserving encryption is deterministic.** Equal inputs with an
+    equal tweak give equal outputs, and small domains give weak protection;
+    inputs with fewer than 1 000 000 possible values are refused. (P7-1)
+12. **Old password records.** Verification accepts PBKDF2 records down to
+    `PasswordHasherOptions.MinIterationsOnVerify` (default 1 000). Raise it to
+    the weakest record still stored, and hash the password again at the next
+    login. The library has no function that reports a weak record. (P6-2)
+13. **`MlKemEnvelopedCms` gives confidentiality only.** A modified envelope
+    can decrypt, without an error, to altered data. Sign the content when the
+    receiver must know that it was not changed. (P16-1)
+14. **Time-stamping.** The client accepts `http` addresses and does not check
+    the certificate of the authority when it signs. Use an `https` address of
+    an authority you trust; the token is checked when the document is
+    validated with chain validation on. (P4-3)
+15. **Versions before 11.2.0** do not have the hardening of the PDF parser and
+    validator, of the password hashers and of `EmailFpe`
+    ([registers/vulnerabilities.md](registers/vulnerabilities.md)). Do not use
+    them for input from untrusted parties.
+16. **Experimental interfaces.** Types marked `[Experimental]` (`SYSLIB5006`,
+    `SYSLIB5009`: HPKE, the .NET implementations of ML-KEM, ML-DSA and SLH-DSA,
+    Composite ML-KEM, `MlKemEnvelopedCms`) rest on runtime interfaces that can
+    change.
+17. **Keys in memory.** The library zeroes its own key buffers. Copies held by
+    the application, by the runtime or by Bouncy Castle, and passwords passed
+    as `string`, are outside its control. (B4-1)
+
+Gap: points 1, 6, 7, 9 and 14 are stated only in this file and in the risk
+assessment, not in the documentation comments or the readme files.
+
+## Item 6: internet address of the EU declaration of conformity
+
+None. No declaration exists;
+[06-eu-declaration-of-conformity.DRAFT.md](06-eu-declaration-of-conformity.DRAFT.md)
+is an unsigned template.
+
+## Item 7: technical security support and end of the support period
+
+| Element | Value | Source |
+| --- | --- | --- |
+| Type of support | Security fixes, released as a new version of the package on nuget.org, free of charge | [09-support-period.md](09-support-period.md), section 1 |
+| Supported lines | 11.x and 10.x; the 0.0.x line is not supported | The same |
+| End date, 11.x | December 2031 | The same; `SECURITY.md` |
+| End date, 10.x | December 2030 | The same; `SECURITY.md` |
+| Which version gets the fix | The latest version of each supported line | The same |
+
+Known limit: the 10.x line has no version with the fixes of HEIM-2026-002 yet
+(`SECURITY.md`, "Supported versions"). The owner set these values as a public
+statement of intent while the manufacturer role is not active
+([09-support-period.md](09-support-period.md)).
+
+## Item 8: instructions
+
+### 8(a) Measures at first use and during the lifetime
+
+1. Install the package from nuget.org: `dotnet add package DevOnBike.Heimdall`.
+2. For a release made with the new pipeline, you can check the package file
+   against its checksum and its build provenance:
+   [evidence/README.md](evidence/README.md), section 4. No such release exists
+   yet.
+3. Use the implementations that the documentation marks as recommended:
+   `DefaultRandom`, `Argon2idPasswordHasher` (`AGENTS.md`, "Layout";
+   `Sources/Main/Hashing/README.md`).
+4. Keep keys in a key store of the application and pass them as `ISecret`.
+5. Read item 5 for the functions that you use.
+6. Keep the package, the .NET runtime and the operating system up to date
+   (8(c)).
+
+### 8(b) How changes can affect the security of data
+
+- **Options of the password hashers.** New records use the current options;
+  stored records are verified against the bounds
+  (`MinIterationsOnVerify`, `MaxIterationsOnVerify` and the Argon2id bounds).
+  If you tighten a bound, older records outside it no longer verify.
+- **`EmailFpe` and `normalizeHostCase`.** The setting is part of how a value
+  was encrypted. Data encrypted with one setting must be decrypted with the
+  same setting (`Sources/Main/FormatPreservingEncryption/EmailFpe.cs`).
+- **Keys.** Data encrypted under a key is lost when the key is lost. The
+  library keeps no copy.
+- **Validation options.** Each option of `PdfValidationOptions` that starts
+  with `Allow` makes validation accept more. Its documentation comment says
+  what is accepted and when the option is meant to be used.
+- **Wire formats.** Both implementations of an algorithm read each other's
+  output. The formats have no version mark; a versioned format is queued for
+  a future major version (`docs/hardening-plan.md`, queued items).
+
+### 8(c) How to install security updates
+
+A library does not update itself. The integrator updates the package version
+in the application and releases the application again.
+
+1. To learn about a fix: watch the security advisories and the releases of
+   `https://github.com/DevOnBike/Security`. A vulnerable version is marked as
+   deprecated on nuget.org
+   ([07-vulnerability-handling.md](07-vulnerability-handling.md), section 5).
+2. To find a known vulnerable version in an application:
+   `dotnet list package --vulnerable --include-transitive`.
+3. To update: `dotnet add package DevOnBike.Heimdall` installs the latest
+   version; or set the version in the project file.
+
+No advisory is published yet, and step 1 has not been used.
+
+### 8(d) Secure decommissioning; removal of user data
+
+Remove the package reference from the application. The library stores no data,
+no settings and no keys, so nothing of it stays on the system. Its temporary
+files (a spool file for a non-seekable PDF input, a temporary output file) are
+deleted when the signing operation ends
+([02-risk-assessment.md](02-risk-assessment.md), row B3-1). Data that the
+application encrypted with the library stays where the application stored it:
+to make it unreadable, destroy the keys in the application's key store.
+
+### 8(e) How to turn off automatic security updates
+
+Not applicable. The product has no automatic update
+([03-annex-I-mapping.md](03-annex-I-mapping.md), Part I, point (2)(c)).
+
+### 8(f) Information for integration into other products
+
+| Need of the integrator | Where it is |
+| --- | --- |
+| Risks of the component and their treatment | [02-risk-assessment.md](02-risk-assessment.md) |
+| Status of each requirement of Annex I for the component | [03-annex-I-mapping.md](03-annex-I-mapping.md) |
+| Components inside the library (SBOM) | Item 9 |
+| How vulnerabilities are handled, and the support period | [07-vulnerability-handling.md](07-vulnerability-handling.md), [09-support-period.md](09-support-period.md), `SECURITY.md` |
+| Index of the documentation | [04-technical-documentation.md](04-technical-documentation.md), [README.md](README.md) |
+| Conditions of use | Item 5 |
+
+The library carries no CE marking and no declaration of conformity. An
+integrator who needs due diligence for this component (Art. 13(5)) must rely on
+the documents above and on its own checks.
+
+## Item 9: where the SBOM can be accessed
+
+From the first release made with the new pipeline: the files
+`sbom-net10.0.cdx.json` and `sbom-net11.0.cdx.json` among the assets of the
+GitHub release `v<version>` ([evidence/README.md](evidence/README.md),
+section 2). No SBOM exists for the versions released so far.
+
+## Gaps of this file
+
+- Item 1: name, postal address and e-mail address are missing.
+- Item 2: the single point of contact is an automated form only.
+- Item 5: five conditions of use are not in the documentation that ships with
+  the package.
+- Item 6: no declaration exists.
+- The file is in the repository, not inside the package. The package readme
+  links to it; the link works after the merge to the default branch.
+- Art. 13(18) asks for a language that users and authorities understand
+  easily. The file is in English only. TODO(owner): decide whether another
+  language is needed for the markets you address.
