@@ -18,7 +18,8 @@ Status of this file:
   section 8 that is marked "open".
 
 What was assessed: the source on branch `cra-file` at commit `94d273c`
-(package version 11.2.0, not released). The versions on nuget.org are older:
+(package version 11.2.0, not released). Rows P8-2 and P16-1 were updated on
+2026-12-22 after the fix that this assessment led to (section 11). The versions on nuget.org are older:
 see risk C-1 in section 6.1.
 
 Requirements are named by article or annex number and a short label; the
@@ -254,7 +255,7 @@ Code: `Sources/Main/Cryptography/` (`AbstractChaCha20Poly1305.cs`,
 | ID | Threat | STRIDE | L | I | Risk | Treatment and evidence | Residual |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P8-1 | A modified ciphertext, nonce or tag is decrypted. | T | High | High | High | Reduce: every algorithm is authenticated; decryption fails when the tag does not match. Tests: `Tests/Cryptography/CryptographyTests.cs` (`Decrypt_With_Tampered_Ciphertext_…`, `Decrypt_With_Tampered_Nonce_In_Payload_…`, `Decrypt_With_Wrong_Key_…`), `AesGcmTests.cs`, `AesGcmSivTests.cs`, `AsconTests.cs` (`…_Should_Throw_ForTamperedCiphertext`). Known-answer tests: `HChaCha20Tests.cs`, `AesGcmSivTests.cs`. | Low. |
-| P8-2 | An input shorter than nonce plus tag gives an undocumented exception. | D | Medium | Low | Low | Reduce, partly: `MicrosoftAesGcm`, `BouncyCastleAesGcm`, `BouncyCastleAesGcmSiv`, `BouncyCastleAsconAead128` and `MicrosoftXChaCha20Poly1305` throw `ArgumentException` ("Ciphertext too short."). | Low. `MicrosoftChaCha20Poly1305`, `BouncyCastleChaCha20Poly1305` and `BouncyCastleXChaCha20Poly1305` have no explicit length check, and the exception for a short input is not pinned by a test. The two implementations of one algorithm also report a wrong tag with different exception types. |
+| P8-2 | An input shorter than nonce plus tag gives an undocumented exception. Found by this assessment: `MicrosoftChaCha20Poly1305` threw `OverflowException`, and the two Bouncy Castle ChaCha20 classes an `ArgumentException` with a misleading message. | D | Medium | Low | Low | Reduce: fixed on 2026-12-22. Every AEAD class now throws `ArgumentException` ("Ciphertext too short.") for such an input. `Tests/Cryptography/CryptographyTests.cs`: `Decrypt_Should_Throw_ArgumentException_ForInputShorterThanNonceAndTag` and `Decrypt_Should_ReachTheTagCheck_ForInputOfExactlyNonceAndTag`, for the four ChaCha20 classes; the first test failed for three classes before the fix. | Low. The same check in the AES-GCM, AES-GCM-SIV and Ascon classes is not pinned by a test. The two implementations of one algorithm still report a wrong tag with different exception types. |
 | P8-3 | A ciphertext is moved to another context that uses the same key. The AEAD interfaces take no associated data. | T, S | Medium | Medium | Medium | Open: no control in the product. Associated data and a versioned wire format are queued for 12.0 (`docs/hardening-plan.md`). HPKE and `PqcEnvelopedCryptoService` do take associated data. | Medium. Transfer to the integrator until then: one key for one context. |
 | P8-4 | More messages are encrypted under one key than a random 96-bit nonce allows, and a nonce repeats. | I, T | Low | High | Medium | Transfer: the limit of about 2^32 messages is documented on `MicrosoftChaCha20Poly1305`, `MicrosoftAesGcm` and `BouncyCastleAesGcm`; `IXChaCha20Poly1305` (192-bit nonce) and `IAesGcmSiv` are the alternatives. The library cannot count messages. | Low, if the integrator follows the documented limit. |
 
@@ -311,7 +312,7 @@ Code: `Sources/Main/PostQuantumCryptography/PqcEnvelopedCryptoService.cs`,
 | P15-1 | A modified field of an envelope (ciphertext, encapsulation, nonce, tag, wrapped key) is accepted. | T | High | High | High | Reduce: the data key and the data are each protected with AES-GCM; a changed encapsulation gives another key and the tag check fails. Tests: `Tests/Pqc/PqcEnvelopeHybridTests.cs` (`Decrypt_Should_Fail_WhenClassicalEncapsulationTampered`), `HybridEncryptionTests.cs` (`Decrypt_Should_Fail_ForTamperedCiphertext`, `Decrypt_Should_Fail_ForWrongClassicalKey`). | Low. Missing or wrong-length fields give exceptions of the runtime; only the ciphertext length is checked in `HybridDecryptor`. |
 | P15-2 | A weakness in one of the two key exchanges, or in how they are combined, exposes the key. | I | Low | High | Medium | Reduce: both shared secrets are concatenated and passed through a key derivation function (`CombineAndDerive`, `HybridEncryptor.DeriveKey`); the classical half uses a fresh ephemeral key for each message (`GenerateEphemeralKeyPair`; `AGENTS.md` rule). | Medium. The derivation uses fixed labels and does not include the encapsulations or public keys; "X-Wing and context strings" is queued in `docs/hardening-plan.md`. No cryptographic review of the construction was made for this file. |
 | P15-3 | Temporary keys stay in memory after use. | I | Low | High | Medium | Reduce: `CryptographicOperations.ZeroMemory` in `finally` blocks of `PqcEnvelopedCryptoService`; `SafeByteArray` in `HybridDecryptor`. | See B4-1. |
-| P16-1 | A modified CMS `EnvelopedData` is decrypted, or a malformed one exploits a defect of the decoder. | T, D | Medium | Medium | Medium | Reduce, partly: decoding and decryption are done by `System.Security.Cryptography.Pkcs` (`MlKemEnvelopedCms.cs`). | Medium. The code does not select a content encryption algorithm, so the default of `EnvelopedCms` applies; whether that default is authenticated was not verified. The API is experimental (`SYSLIB5006`), and `Tests/Pqc/MlKemEnvelopedCmsTests.cs` has one round-trip test and no tamper test. Open. |
+| P16-1 | A modified CMS `EnvelopedData` is decrypted to altered data, or a malformed one exploits a defect of the decoder. | T, D | Medium | Medium | Medium | Transfer, with reduction: checked on 2026-12-22, the content is encrypted with AES-256-CBC, which is not authenticated. The class now sets that algorithm explicitly and states the limit in its summary (`MlKemEnvelopedCms.cs`). `Tests/Pqc/MlKemEnvelopedCmsTests.cs`: `Encrypt_Should_UseAes256Cbc_OnSupportedPlatforms` and `Decrypt_Should_NotDetectAModifiedEnvelope_OnSupportedPlatforms`, which documents that a changed envelope decrypts without an error. Decoding is done by `System.Security.Cryptography.Pkcs`. | Medium. The envelope gives confidentiality only; the integrator must sign the content when integrity matters (T8, user information). The API is experimental (`SYSLIB5006`). The tests of this class run only on a platform with ML-KEM support in the runtime, which today is the Linux runner of CI. |
 
 ### 6.15 P17 Options objects
 
@@ -399,8 +400,8 @@ is treated.
 | 4 | Time-stamping over `http` and without a check of the authority at signing time: accept or change | P4-3 | TODO(owner) |
 | 5 | Associated data and a versioned wire format for AEAD and streaming | P8-3, P9-4 | Queued in `docs/hardening-plan.md` (12.0); needs the owner's go-ahead |
 | 6 | Context binding of the hybrid key derivation | P15-2 | Queued in `docs/hardening-plan.md`; needs the owner's go-ahead |
-| 7 | Content encryption of `MlKemEnvelopedCms`: verify the default and add a tamper test | P16-1 | Open; product work, needs the owner's go-ahead |
-| 8 | Hostile-input tests for keys, signatures and short AEAD inputs; known-answer vectors (ACVP, RFC 9106, RFC 9180); a test for `BouncyCastleRandom` | P8-2, P11-1, P12-1, P12-3, P13-1, P13-2, B5-1 | Partly queued in `docs/hardening-plan.md` ("Test vectors"; the fuzz harness named there is for the PDF parser only); needs the owner's go-ahead |
+| 7 | `MlKemEnvelopedCms` is not authenticated: verified, documented on the class and pinned by tests on 2026-12-22. An authenticated envelope (CMS AuthEnvelopedData) is not offered by the .NET class used | P16-1 | Documented; a different construction is product work and needs the owner's go-ahead |
+| 8 | Hostile-input tests for keys and signatures (short AEAD inputs: done for ChaCha20 on 2026-12-22); known-answer vectors (ACVP, RFC 9106, RFC 9180); a test for `BouncyCastleRandom` | P11-1, P12-1, P12-3, P13-1, P13-2, B5-1 | Partly queued in `docs/hardening-plan.md` ("Test vectors"; the fuzz harness named there is for the PDF parser only); needs the owner's go-ahead |
 | 9 | Evaluation of DocMDP and FieldMDP, long-term validation, streaming validation | P2-1, P2-2, P2-4 | Queued in `docs/hardening-plan.md` |
 | 10 | Conditions of use for the user information: what the signer sees, `IsValid` without chain validation, discard of streaming output after a failure, storage of the HSS/LMS state, one key for one context, message limits, rehash of old password records | P1-4, P2-3, P6-2, P8-3, P8-4, P9-2, P14-1 | Task T8 (`05-user-information.md`) |
 | 11 | Lock file or package source mapping for the build | B6-2 | Open |
@@ -464,8 +465,10 @@ Update this file:
   derivation, streaming format, time-stamp binding).
 - The behaviour of third-party decoders and of key validation inside the
   runtime and Bouncy Castle was not verified (P3-4, P12-3, P16-1).
-- The tests were not run again for this file. The last run on the assessed
-  commit is run 51131762766 (workflow "Tests", success on Linux and Windows;
-  the macOS job is switched off) and run 51131762754 ("CRA evidence", success).
+- The last CI runs on the assessed commit are run 51131762766 (workflow
+  "Tests", success on Linux and Windows; the macOS job is switched off) and
+  run 51131762754 ("CRA evidence", success). After the fix of P8-2 and P16-1
+  the suite passed locally on Windows: 612 tests (`net10.0`) and 625
+  (`net11.0`); the two new tests of `MlKemEnvelopedCms` do not run on Windows.
 - The ratings are qualitative and were not checked against incident data.
 - The process controls of B8 and B9 have not been used in a real case.

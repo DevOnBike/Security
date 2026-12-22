@@ -273,3 +273,6 @@ out_temp/
 .idea/
 # Claude Code: local, per-machine settings
 .claude/settings.local.json
+
+# Coverage reports downloaded from CI (local copies)
+.codecov/

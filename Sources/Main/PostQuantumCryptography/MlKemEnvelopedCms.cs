@@ -15,14 +15,24 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
     /// (<c>X509Certificate2.CopyWithPrivateKey(MLKem)</c>).
     /// NOTE: the .NET CMS KEM recipient path is currently supported on non-Windows
     /// platforms only (OpenSSL 3.5+); on Windows it throws.
+    /// <para>
+    /// SECURITY NOTE: EnvelopedData gives confidentiality only. The content is encrypted with AES-256-CBC
+    /// (the algorithm <see cref="EnvelopedCms"/> uses by default, set here explicitly so that a change of the
+    /// runtime default cannot change the format), which is not authenticated: a modified envelope is not
+    /// reliably detected and may decrypt to altered data. Sign the content, or the envelope, when the receiver
+    /// must know that it was not changed, and do not tell a sender why a decryption failed.
+    /// </para>
     /// </summary>
     [Experimental("SYSLIB5006")]
     public class MlKemEnvelopedCms : ICmsEnvelope
     {
+        /// <summary>id-aes256-CBC (NIST), the content encryption algorithm of the envelope.</summary>
+        internal const string ContentEncryptionOid = "2.16.840.1.101.3.4.1.42";
+
         /// <inheritdoc />
         public byte[] Encrypt(X509Certificate2 recipientCertificate, byte[] data)
         {
-            var cms = new EnvelopedCms(new ContentInfo(data));
+            var cms = new EnvelopedCms(new ContentInfo(data), new AlgorithmIdentifier(new Oid(ContentEncryptionOid)));
             var recipient = CmsRecipient.CreateForKeyEncapsulation(recipientCertificate, default);
 
             cms.Encrypt(recipient);
