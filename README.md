@@ -13,7 +13,7 @@ All-around security building blocks, ready to be used in your project. Targets *
 > **Nonce guidance:** ChaCha20-Poly1305 uses a random 96-bit nonce per message — do not protect more than ~2³² messages with a single key. For high-volume or long-lived keys use XChaCha20-Poly1305, whose 192-bit nonce is safe for random generation.
 
 ### Format-preserving encryption (FPE)
-- **FF1** (NIST SP 800-38G, via Bouncy Castle): credit card numbers (`CreditCardFpe`), e-mail local parts (`EmailFpe`).
+- **FF1** (NIST SP 800-38G, via Bouncy Castle): credit card numbers (`CreditCardFpe`), e-mail local parts (`EmailFpe`: letters, digits, `.`, `-`, `_`, at least 4 characters; the address is split at the last `@`, so every ciphertext can be decrypted; display names, quoted strings and `+` tags are rejected; the host is the tweak, with opt-in `normalizeHostCase`). FF1 is not authenticated: `Decrypt` returns something for any input.
 
 ### Symmetric encryption
 - **AES-256-GCM** (NIST SP 800-38D) — `MicrosoftAesGcm` / `BouncyCastleAesGcm` behind `IAesGcm`, same nonce + tag + ciphertext layout as the ChaCha20 contracts, byte-compatible with each other.
@@ -25,8 +25,8 @@ All-around security building blocks, ready to be used in your project. Targets *
 ### Hashing
 - Digest hashers: SHA2-256, SHA3-256 (pure .NET and Bouncy Castle, with a platform facade) and Ascon-Hash256 (NIST SP 800-232, `BouncyCastleAsconHash256`) behind `IHasher`.
 - Password hashing — in OWASP preference order:
-  - **Argon2id** (`Argon2idPasswordHasher`, the recommended hasher): RFC 9106 via Bouncy Castle, OWASP defaults (m = 19 MiB, t = 2, p = 1), standard PHC string format, verification bounded against parameter downgrade and memory-exhaustion DoS.
-  - **PBKDF2** (`Pbkdf2PasswordHasher`, for FIPS-140 contexts): 600 000 iterations of HMAC-SHA256, 32-byte random salt, standard PHC string format (`$pbkdf2-sha256$i=...$...$...`; legacy `iterations;salt;hash` records still verify), verification hardened the same way.
+  - **Argon2id** (`Argon2idPasswordHasher`, the recommended hasher): RFC 9106 via Bouncy Castle, OWASP defaults (m = 19 MiB, t = 2, p = 1), standard PHC string format, verification bounded against parameter downgrade and memory/CPU-exhaustion DoS (the upper bounds follow the configured cost: four times `MemoryKb`/`Iterations`/`Parallelism`, but at least 256 MiB, 8 passes and 8 lanes, unless set explicitly; salt and hash length are capped; a configuration whose own hashes would not verify is rejected by the constructor).
+  - **PBKDF2** (`Pbkdf2PasswordHasher`, for FIPS-140 contexts): 600 000 iterations of HMAC-SHA256, 32-byte random salt, standard PHC string format (`$pbkdf2-sha256$i=...$...$...`; legacy `iterations;salt;hash` records still verify), verification hardened the same way (salt and hash length capped, strict number parsing, options validated in the constructor). `Verify` returns `false` for a wrong password or a malformed record and lets real failures such as `OutOfMemoryException` propagate.
 
 ### Post-quantum cryptography
 - **ML-KEM** (FIPS 203) key encapsulation — .NET and Bouncy Castle generators.
