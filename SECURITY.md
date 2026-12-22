@@ -53,7 +53,7 @@ of the line.
 
 | Version line | Security fixes until | Note |
 | --- | --- | --- |
-| 11.x | December 2031 | Use the latest 11.x version. Version 11.2.0, which holds the hardening of the PDF code, the password hashers and `EmailFpe`, is not released yet |
+| 11.x | December 2031 | Use the latest 11.x version. Version 11.2.0 holds the hardening of the PDF code, the password hashers and `EmailFpe` |
 | 10.x | Not supported | No 10.x version contains the hardening of the password hashers and `EmailFpe`, and none will be released. Move to 11.2.0 or later, which also targets `net10.0` |
 | 0.0.x | Not supported | Move to 11.2.0 or later |
 

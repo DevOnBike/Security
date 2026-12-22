@@ -3,7 +3,7 @@
 Changes of the NuGet package `DevOnBike.Heimdall` that a caller can see. The newest version is first.
 Only the 11.x line is supported ([SECURITY.md](SECURITY.md)).
 
-## 11.2.0 (not released yet)
+## 11.2.0
 
 ### Read before you update
 
