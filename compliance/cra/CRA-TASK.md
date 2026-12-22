@@ -243,11 +243,39 @@ compliance/cra/
     - Not checked: national law, delegated acts under Art. 2(5), 7(3) and 8,
       and the Commission's frequently asked questions of 3 December 2025.
 
-- [ ] **T6 Risk assessment** -> `02-risk-assessment.md` (needs T1)
+- [x] **T6 Risk assessment** -> `02-risk-assessment.md` (needs T1)
   - Assets, trust boundaries, threats per boundary (STRIDE), a risk table
     (likelihood, impact) and the treatment. (Art. 13)
   - Done when: every trust boundary from T1 has threats, a risk rating and a
     treatment, each linked to code or configuration.
+  - Result:
+    - `02-risk-assessment.md`, made from commit `94d273c`: intended purpose
+      and conditions of use, 11 assets, actors and assumptions, the
+      boundaries P1 to P17 of T1 and nine more (B1 to B9: network, files,
+      memory, random numbers, components, pipeline, repository,
+      distribution), and 64 threat rows with STRIDE letters, likelihood,
+      impact, risk, treatment with evidence and residual risk.
+    - Residual risk: one High (C-1: the versions on nuget.org lack the fixes
+      of HEIM-2026-001 and HEIM-2026-002), 21 Medium, the others Low; one row
+      not rated (C-2: 19 code scanning alerts not assessed).
+    - Section 9 says for each point of Annex I, Part I, (2)(a) to (m) whether
+      it applies (Art. 13(3)); the status of each point is left to T7.
+    - Every path and every test named in the file was checked to exist.
+  - Open points:
+    - The ratings are a proposal; `TODO(owner)` to confirm them and to decide
+      on the open rows of section 8 of the file.
+    - Three points of Annex I are marked "not applicable" ((2)(d), (l), (m));
+      `TODO(owner)` to confirm.
+    - New findings that are product work and need the owner's go-ahead:
+      `MlKemEnvelopedCms` does not select a content encryption algorithm and
+      has no tamper test (P16-1); three ChaCha20 classes have no explicit
+      length check (P8-2); the validator's default checks integrity only
+      (P2-3); `Validate(Stream)` has no size limit (P2-1).
+    - Not done: a cryptographic review of the constructions, and a check of
+      how the third-party decoders treat hostile keys and CMS structures.
+    - The rows P7 and P17 of `00-inventory.md`, section 5, describe `master`
+      and are out of date for this branch; `02-risk-assessment.md`, section 5,
+      says what changed.
 
 - [ ] **T7 Annex I mapping** -> `03-annex-I-mapping.md` and `README.md`
   (needs T2-T6)
