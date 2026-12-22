@@ -42,7 +42,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var signed = signer.Sign(TestPdf.Create(), Options());
 
-            var result = Assert.Single(validator.Validate(signed));
+            var result = Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly));
 
             Assert.True(result.IsValid);
             Assert.True(result.IntegrityValid);
@@ -66,7 +66,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var signed = signer.Sign(TestPdf.Create(), Options(rsa: false));
 
-            var result = Assert.Single(validator.Validate(signed));
+            var result = Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly));
 
             Assert.True(result.IsValid);
             Assert.Equal(TestCertificates.Ecdsa.Thumbprint, result.SignerCertificate.Thumbprint);
@@ -78,7 +78,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var signed = signer.Sign(TestPdf.CreateWithXrefStream(), Options());
 
-            Assert.True(Assert.Single(validator.Validate(signed)).IsValid);
+            Assert.True(Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly)).IsValid);
         }
 
         [Theory]
@@ -97,7 +97,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             signed[20] ^= 0xFF;
 
-            var result = Assert.Single(validator.Validate(signed));
+            var result = Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly));
 
             Assert.False(result.IntegrityValid);
             Assert.False(result.IsValid);
@@ -116,7 +116,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             signed[target] = signed[target] == (byte)'0' ? (byte)'1' : (byte)'0';
 
-            var result = Assert.Single(validator.Validate(signed));
+            var result = Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly));
 
             Assert.False(result.IntegrityValid);
             Assert.False(result.IsValid);
@@ -129,11 +129,12 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var signed = signer.Sign(TestPdf.Create(), Options());
             var extended = TestPdf.WithUpdatedPage(signed, "/Rotate 90");
 
-            var result = Assert.Single(validator.Validate(extended));
+            var result = Assert.Single(validator.Validate(extended, TestPdf.IntegrityOnly));
 
             Assert.True(result.IntegrityValid);   // what was signed is intact...
-            Assert.True(result.IsValid);
-            Assert.False(result.CoversWholeDocument); // ...but the document changed afterwards
+            Assert.False(result.IsValid);         // ...but nothing vouches for the revision appended after it
+            Assert.False(result.CoversWholeDocument);
+            Assert.Contains(result.Errors, e => e.Contains("after the last signature"));
             Assert.Equal(signed.Length, result.SignedLength);
         }
 
@@ -143,7 +144,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var twice = signer.Sign(signer.Sign(TestPdf.Create(), Options()), Options(rsa: false));
 
-            var results = validator.Validate(twice);
+            var results = validator.Validate(twice, TestPdf.IntegrityOnly);
 
             Assert.Equal(2, results.Count);
             Assert.Equal(["Signature1", "Signature2"], results.Select(r => r.FieldName));
@@ -193,13 +194,68 @@ namespace DevOnBike.Security.Tests.PdfSigning
         }
 
         [Theory]
+        [MemberData(nameof(Pairs))]
+        public void Validate_Should_RejectASelfSignedSigner_WithDefaultOptions(IPdfSigner signer, IPdfSignatureValidator validator)
+        {
+            // the bytes are intact, but anybody can make this certificate: by default that is not a valid signature
+            var signed = signer.Sign(TestPdf.Create(), Options());
+            var path = Path.Combine(Path.GetTempPath(), $"heimdall-default-{Guid.NewGuid():N}.pdf");
+
+            try
+            {
+                File.WriteAllBytes(path, signed);
+
+                var results = new[]
+                {
+                    Assert.Single(validator.Validate(signed)),
+                    Assert.Single(validator.Validate(signed, new PdfValidationOptions())),
+                    Assert.Single(validator.Validate(signed, new PdfValidationOptions { TrustedCertificates = null })),
+                    Assert.Single(validator.Validate(new MemoryStream(signed))),
+                    Assert.Single(validator.Validate(path))
+                };
+
+                Assert.All(results, result =>
+                {
+                    Assert.True(result.IntegrityValid);
+                    Assert.False(result.CertificateChainValid);
+                    Assert.False(result.IsValid);
+                    Assert.Contains(result.Errors, e => e.StartsWith("Certificate chain:", StringComparison.Ordinal));
+                });
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Pairs))]
+        public void Validate_Should_AcceptASelfSignedSigner_OnlyWhenTrustedOrWhenChainValidationIsOff(IPdfSigner signer, IPdfSignatureValidator validator)
+        {
+            var signed = signer.Sign(TestPdf.Create(), Options());
+            var trusted = new X509Certificate2Collection(X509CertificateLoader.LoadCertificate(TestCertificates.Rsa.RawData));
+
+            // chain validation stays on (the default); the caller names the certificate as a trust anchor
+            var withTrust = Assert.Single(validator.Validate(signed, new PdfValidationOptions { TrustedCertificates = trusted }));
+
+            Assert.True(withTrust.CertificateChainValid);
+            Assert.True(withTrust.IsValid);
+
+            // the caller asks for integrity only: no statement about the chain at all
+            var integrityOnly = Assert.Single(validator.Validate(signed, new PdfValidationOptions { ValidateCertificateChain = false }));
+
+            Assert.Null(integrityOnly.CertificateChainValid);
+            Assert.True(integrityOnly.IsValid);
+        }
+
+        [Theory]
         [MemberData(nameof(Validators))]
         public void Validate_Should_RejectUnsupportedSubFilter(IPdfSignatureValidator validator)
         {
             var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
             var text = Encoding.Latin1.GetString(signed).Replace("/SubFilter /adbe.pkcs7.detached", "/SubFilter /adbe.pkcs7.sha1    ");
 
-            var result = Assert.Single(validator.Validate(Encoding.Latin1.GetBytes(text)));
+            var result = Assert.Single(validator.Validate(Encoding.Latin1.GetBytes(text), TestPdf.IntegrityOnly));
 
             Assert.False(result.IsValid);
             Assert.Contains(result.Errors, e => e.Contains("not supported", StringComparison.Ordinal));
@@ -216,7 +272,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             // move the start of the gap by one byte: the signature then no longer protects a consistent range
             var shifted = text[..marker] + (int.Parse(text.Substring(marker, 10)) + 1).ToString("D10") + text[(marker + 10)..];
 
-            var result = Assert.Single(validator.Validate(Encoding.Latin1.GetBytes(shifted)));
+            var result = Assert.Single(validator.Validate(Encoding.Latin1.GetBytes(shifted), TestPdf.IntegrityOnly));
 
             Assert.False(result.IsValid);
         }
@@ -240,8 +296,8 @@ namespace DevOnBike.Security.Tests.PdfSigning
             {
                 File.WriteAllBytes(path, signed);
 
-                Assert.True(Assert.Single(validator.Validate(path)).IsValid);
-                Assert.True(Assert.Single(validator.Validate(new MemoryStream(signed))).IsValid);
+                Assert.True(Assert.Single(validator.Validate(path, TestPdf.IntegrityOnly)).IsValid);
+                Assert.True(Assert.Single(validator.Validate(new MemoryStream(signed), TestPdf.IntegrityOnly)).IsValid);
             }
             finally
             {
@@ -276,8 +332,8 @@ namespace DevOnBike.Security.Tests.PdfSigning
         public void Validators_Compare_ShouldWork()
         {
             var signed = new BouncyCastlePdfSigner().Sign(new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options()), Options(rsa: false));
-            var microsoft = new MicrosoftPdfSignatureValidator().Validate(signed);
-            var bouncyCastle = new BouncyCastlePdfSignatureValidator().Validate(signed);
+            var microsoft = new MicrosoftPdfSignatureValidator().Validate(signed, TestPdf.IntegrityOnly);
+            var bouncyCastle = new BouncyCastlePdfSignatureValidator().Validate(signed, TestPdf.IntegrityOnly);
 
             Assert.Equal(microsoft.Count, bouncyCastle.Count);
 

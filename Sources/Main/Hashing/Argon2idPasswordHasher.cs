@@ -1,4 +1,5 @@
-﻿using System.Security.Cryptography;
+﻿using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using DevOnBike.Heimdall.Hashing.Abstractions;
 using DevOnBike.Heimdall.Randomization;
@@ -25,6 +26,13 @@ namespace DevOnBike.Heimdall.Hashing
 
         public Argon2idPasswordHasher(IOptions<Argon2PasswordHasherOptions> options, IRandom random)
         {
+            ArgumentNullException.ThrowIfNull(options);
+            ArgumentNullException.ThrowIfNull(random);
+
+            var value = options.Value ?? throw new ArgumentException("The options have no value.", nameof(options));
+
+            value.Validate();
+
             _options = options;
             _random = random;
         }
@@ -37,6 +45,9 @@ namespace DevOnBike.Heimdall.Hashing
         public string Hash(string password)
         {
             var options = _options.Value;
+
+            options.Validate(); // the options object is mutable: a later change must not create records Verify refuses
+
             var salt = new byte[options.SaltSize];
 
             _random.Fill(salt);
@@ -47,43 +58,51 @@ namespace DevOnBike.Heimdall.Hashing
                    $"${ToBase64NoPadding(salt)}${ToBase64NoPadding(hash)}";
         }
 
+        /// <summary>
+        /// Checks a password against a stored record. Returns <c>false</c> for a wrong password and for any record that is
+        /// malformed or outside the configured bounds (see <see cref="Argon2PasswordHasherOptions"/>); it throws only for
+        /// real failures such as out of memory, which must not be mistaken for "wrong password".
+        /// </summary>
         public bool Verify(string password, string storedHash)
         {
             try
             {
-                if (password is null || storedHash is null || !storedHash.StartsWith(Prefix, StringComparison.Ordinal))
-                {
-                    return false;
-                }
-
-                // $argon2id$v=19$m=...,t=...,p=...$salt$hash
-                var parts = storedHash.Split('$', StringSplitOptions.RemoveEmptyEntries);
-
-                if (parts.Length != 5 || parts[0] != "argon2id" || parts[1] != "v=19")
-                {
-                    return false;
-                }
-
-                if (!TryParsePerformance(parts[2], out var memoryKb, out var iterations, out var parallelism))
-                {
-                    return false;
-                }
-
                 var options = _options.Value;
 
-                // Reject out-of-range work factors: too low enables downgrade attacks,
-                // too high is a memory-exhaustion denial-of-service vector.
-                if (memoryKb < options.MinMemoryKbOnVerify || memoryKb > options.MaxMemoryKbOnVerify ||
-                    iterations < options.MinIterationsOnVerify || iterations > options.MaxIterationsOnVerify ||
-                    parallelism < 1 || parallelism > options.MaxParallelismOnVerify)
+                if (password is null || storedHash is null || storedHash.Length > MaxStoredLength(options) ||
+                    !storedHash.StartsWith(Prefix, StringComparison.Ordinal))
                 {
                     return false;
                 }
 
-                var salt = FromBase64NoPadding(parts[3]);
-                var hash = FromBase64NoPadding(parts[4]);
+                // $argon2id$v=19$m=...,t=...,p=...$salt$hash : exactly this shape, no empty segments
+                var parts = storedHash.Split('$');
 
-                if (salt.Length < 8 || hash.Length < 16)
+                if (parts.Length != 6 || parts[0].Length != 0 || parts[1] != "argon2id" || parts[2] != "v=19")
+                {
+                    return false;
+                }
+
+                if (!TryParsePerformance(parts[3], out var memoryKb, out var iterations, out var parallelism))
+                {
+                    return false;
+                }
+
+                // Reject out-of-range work factors: too low enables downgrade attacks, too high is a memory/CPU
+                // exhaustion vector. The upper bounds follow the configured creation cost unless set explicitly.
+                if (memoryKb < options.MinMemoryKbOnVerify || memoryKb > options.EffectiveMaxMemoryKb ||
+                    iterations < options.MinIterationsOnVerify || iterations > options.EffectiveMaxIterations ||
+                    parallelism < 1 || parallelism > options.EffectiveMaxParallelism ||
+                    memoryKb < 8 * parallelism)
+                {
+                    return false;
+                }
+
+                var salt = FromBase64NoPadding(parts[4]);
+                var hash = FromBase64NoPadding(parts[5]);
+
+                if (salt.Length < Argon2PasswordHasherOptions.MinSaltSize || salt.Length > options.MaxSaltSizeOnVerify ||
+                    hash.Length < Argon2PasswordHasherOptions.MinHashSize || hash.Length > options.MaxHashSizeOnVerify)
                 {
                     return false;
                 }
@@ -92,11 +111,19 @@ namespace DevOnBike.Heimdall.Hashing
 
                 return CryptographicOperations.FixedTimeEquals(computed, hash);
             }
-            catch (Exception)
+            catch (Exception exception) when (exception is FormatException or ArgumentException)
             {
-                // Malformed input of any kind is an invalid hash, never an exception to the caller.
+                // Malformed input is an invalid hash, never an exception to the caller. OutOfMemoryException and the like
+                // are deliberately not caught: they say nothing about the password.
                 return false;
             }
+        }
+
+        private static int MaxStoredLength(Argon2PasswordHasherOptions options)
+        {
+            static int Base64Length(int bytes) => (bytes + 2) / 3 * 4;
+
+            return 80 + Base64Length(options.MaxSaltSizeOnVerify) + Base64Length(options.MaxHashSizeOnVerify);
         }
 
         private static byte[] ComputeHash(
@@ -151,7 +178,7 @@ namespace DevOnBike.Heimdall.Hashing
             value = 0;
 
             return field.StartsWith(prefix, StringComparison.Ordinal)
-                   && int.TryParse(field.AsSpan(prefix.Length), out value);
+                   && int.TryParse(field.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out value);
         }
 
         private static string ToBase64NoPadding(byte[] data)

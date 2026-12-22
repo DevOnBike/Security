@@ -1,3 +1,10 @@
+# Releases the package: build, test, pack and evidence (cra-evidence.yml), build provenance,
+# push to nuget.org (trusted publishing, no stored API key) and a GitHub release that carries
+# the package and its evidence as assets.
+#
+# Each job has only the permissions it uses. A run with "publish" unticked is a dry run: it
+# stops after the provenance and publishes nothing.
+
 name: nuget.org
 
 on:
@@ -6,56 +13,146 @@ on:
       version:
         description: 'SemVer to publish (e.g. 1.2.3 or 1.2.3-beta.4). Leave empty to use the <Version> from .csproj'
         required: false
+      publish:
+        description: 'Publish to nuget.org and create the GitHub release. Untick for a dry run (build, evidence and provenance only)'
+        type: boolean
+        default: true
 
-permissions:
-  id-token: write
-  contents: read
+permissions: {}
 
 jobs:
-  publish:
+  guard:
+    name: Release only from the default branch
     runs-on: ubuntu-latest
-
+    permissions: {}
     steps:
-    - uses: actions/checkout@v4
+    - name: Refuse to publish from another branch
+      if: inputs.publish && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
+      env:
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        echo "::error::Publishing is only allowed from '$DEFAULT_BRANCH'. Run from that branch, or untick 'publish' for a dry run."
+        exit 1
+
+  build:
+    name: Build, test, pack, evidence
+    needs: guard
+    permissions:
+      contents: read
+    uses: ./.github/workflows/cra-evidence.yml
+    with:
+      version: ${{ inputs.version }}
+      mode: ${{ inputs.publish && 'release' || 'dry-run' }}
+
+  provenance:
+    name: Build provenance
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+    - name: Download the package
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: package-${{ needs.build.outputs.version }}
+        path: packages
+
+    - name: Attest build provenance
+      id: attest
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-path: packages/*.nupkg
+
+    - name: Keep the attestation bundle and the checksums
+      env:
+        BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+        PACKAGE_VERSION: ${{ needs.build.outputs.version }}
+      run: |
+        mkdir -p provenance
+        cp "$BUNDLE_PATH" "provenance/DevOnBike.Heimdall.$PACKAGE_VERSION.provenance.sigstore.json"
+        (cd packages && sha256sum -- *.nupkg) > provenance/SHA256SUMS.txt
+        cat provenance/SHA256SUMS.txt
+
+    - name: Upload provenance
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: provenance-${{ needs.build.outputs.version }}
+        path: provenance
+        if-no-files-found: error
+        retention-days: 90
+
+  publish:
+    name: Push to nuget.org
+    needs: [build, provenance]
+    if: inputs.publish && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+    - name: Download the package
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: package-${{ needs.build.outputs.version }}
+        path: packages
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
-        dotnet-version: |
-          10.0.x
-          11.0.x
-
-    - name: Get commit hash
-      id: vars
-      run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
-
-    - name: Restore dependencies
-      run: dotnet restore
-
-    - name: Build
-      run: dotnet build -c Release --no-restore -p:SourceRevisionId=${{ steps.vars.outputs.sha_short }}
-
-    - name: Test
-      run: dotnet test -c Release --no-build --verbosity normal
-
-    - name: Pack
-      run: |
-        VERSION_ARG=""
-        
-        if [ -n "${{ inputs.version }}" ]; then
-          VERSION_ARG="-p:Version=${{ inputs.version }}"
-          echo "Packing with specific version: ${{ inputs.version }}"
-        else
-          echo "Packing with version from .csproj file."
-        fi
-        
-        dotnet pack -c Release --no-build -p:RepositoryCommit=${{ github.sha }} --output ./packages $VERSION_ARG
+        dotnet-version: 10.0.x
 
     - name: NuGet login (OIDC)
       id: login
-      uses: NuGet/login@v1
+      uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
       with:
         user: DevOnBike
 
     - name: Push to NuGet.org
-      run: dotnet nuget push "./packages/*.nupkg" --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source "https://api.nuget.org/v3/index.json"
+      env:
+        NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+      run: dotnet nuget push "./packages/*.nupkg" --api-key "$NUGET_API_KEY" --source "https://api.nuget.org/v3/index.json"
+
+  release:
+    name: GitHub release with the evidence
+    needs: [build, provenance, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Download all artefacts of this run
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        path: artifacts
+
+    - name: Collect the release assets
+      env:
+        PACKAGE_VERSION: ${{ needs.build.outputs.version }}
+      run: |
+        mkdir assets
+        cp "artifacts/package-$PACKAGE_VERSION"/*.nupkg assets/
+        cp "artifacts/sbom-$PACKAGE_VERSION"/*.cdx.json assets/
+        cp "artifacts/vulnerability-scan-$PACKAGE_VERSION"/vulnerable-packages.* assets/
+        cp "artifacts/provenance-$PACKAGE_VERSION"/* assets/
+        (cd "artifacts/test-report-$PACKAGE_VERSION" && zip -q -r "$GITHUB_WORKSPACE/assets/test-report-$PACKAGE_VERSION.zip" .)
+        ls -l assets
+
+    - name: Create the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PACKAGE_VERSION: ${{ needs.build.outputs.version }}
+      run: |
+        prerelease=""
+        case "$PACKAGE_VERSION" in *-*) prerelease="--prerelease" ;; esac
+        {
+          echo "Package: https://www.nuget.org/packages/DevOnBike.Heimdall/$PACKAGE_VERSION"
+          echo ""
+          echo "Assets: the package as it was pushed to nuget.org, its SHA-256, the build provenance, an SBOM per target framework (CycloneDX), the dependency vulnerability scan and the test report of this build."
+          echo "How to check them: compliance/cra/evidence/README.md"
+        } > notes.md
+        gh release create "v$PACKAGE_VERSION" assets/* \
+          --repo "$GITHUB_REPOSITORY" \
+          --target "$GITHUB_SHA" \
+          --title "$PACKAGE_VERSION" \
+          --notes-file notes.md \
+          --generate-notes \
+          $prerelease

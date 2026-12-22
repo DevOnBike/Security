@@ -13,7 +13,7 @@ All-around security building blocks, ready to be used in your project. Targets *
 > **Nonce guidance:** ChaCha20-Poly1305 uses a random 96-bit nonce per message — do not protect more than ~2³² messages with a single key. For high-volume or long-lived keys use XChaCha20-Poly1305, whose 192-bit nonce is safe for random generation.
 
 ### Format-preserving encryption (FPE)
-- **FF1** (NIST SP 800-38G, via Bouncy Castle): credit card numbers (`CreditCardFpe`), e-mail local parts (`EmailFpe`).
+- **FF1** (NIST SP 800-38G, via Bouncy Castle): credit card numbers (`CreditCardFpe`), e-mail local parts (`EmailFpe`: letters, digits, `.`, `-`, `_`, at least 4 characters; the address is split at the last `@`, so every ciphertext can be decrypted; display names, quoted strings and `+` tags are rejected; the host is the tweak, with opt-in `normalizeHostCase`). FF1 is not authenticated: `Decrypt` returns something for any input.
 
 ### Symmetric encryption
 - **AES-256-GCM** (NIST SP 800-38D) — `MicrosoftAesGcm` / `BouncyCastleAesGcm` behind `IAesGcm`, same nonce + tag + ciphertext layout as the ChaCha20 contracts, byte-compatible with each other.
@@ -25,8 +25,8 @@ All-around security building blocks, ready to be used in your project. Targets *
 ### Hashing
 - Digest hashers: SHA2-256, SHA3-256 (pure .NET and Bouncy Castle, with a platform facade) and Ascon-Hash256 (NIST SP 800-232, `BouncyCastleAsconHash256`) behind `IHasher`.
 - Password hashing — in OWASP preference order:
-  - **Argon2id** (`Argon2idPasswordHasher`, the recommended hasher): RFC 9106 via Bouncy Castle, OWASP defaults (m = 19 MiB, t = 2, p = 1), standard PHC string format, verification bounded against parameter downgrade and memory-exhaustion DoS.
-  - **PBKDF2** (`Pbkdf2PasswordHasher`, for FIPS-140 contexts): 600 000 iterations of HMAC-SHA256, 32-byte random salt, standard PHC string format (`$pbkdf2-sha256$i=...$...$...`; legacy `iterations;salt;hash` records still verify), verification hardened the same way.
+  - **Argon2id** (`Argon2idPasswordHasher`, the recommended hasher): RFC 9106 via Bouncy Castle, OWASP defaults (m = 19 MiB, t = 2, p = 1), standard PHC string format, verification bounded against parameter downgrade and memory/CPU-exhaustion DoS (the upper bounds follow the configured cost: four times `MemoryKb`/`Iterations`/`Parallelism`, but at least 256 MiB, 8 passes and 8 lanes, unless set explicitly; salt and hash length are capped; a configuration whose own hashes would not verify is rejected by the constructor).
+  - **PBKDF2** (`Pbkdf2PasswordHasher`, for FIPS-140 contexts): 600 000 iterations of HMAC-SHA256, 32-byte random salt, standard PHC string format (`$pbkdf2-sha256$i=...$...$...`; legacy `iterations;salt;hash` records still verify), verification hardened the same way (salt and hash length capped, strict number parsing, options validated in the constructor). `Verify` returns `false` for a wrong password or a malformed record and lets real failures such as `OutOfMemoryException` propagate.
 
 ### Post-quantum cryptography
 - **ML-KEM** (FIPS 203) key encapsulation — .NET and Bouncy Castle generators.
@@ -37,6 +37,8 @@ All-around security building blocks, ready to be used in your project. Targets *
 - **HSS/LMS** (NIST SP 800-208, RFC 8554) stateful hash-based signatures — `HssKeysGenerator` / `HssSigner` behind `IStatefulSigner`, which makes the state contract explicit: every signature returns an updated private key that MUST replace the stored one. Intended for firmware/code signing.
 - Hybrid (ephemeral-static ECDH + ML-KEM, combined per SP 800-56C Rev. 2) enveloped encryption service.
 - Generic hybrid encryptor/decryptor (`HybridEncryptor` / `HybridDecryptor`): recipient's EC **or** X25519 key + any KEM (ML-KEM by default), HKDF-SHA256 combiner, AES-256-GCM payload.
+
+  **Changed in 11.2.0: the key of both hybrid schemes is bound to the encapsulations.** Before, a ciphertext whose ephemeral key was re-encoded (or negated, or an X25519 key with the top bit set) still decrypted, so one message had several valid ciphertexts. Consequences: a ciphertext written by 11.2.0 or later **cannot be read by an earlier version** (update the readers before the writers); a ciphertext written by an earlier version is still read, by a second attempt with the earlier derivation. When no earlier ciphertext is left, refuse them with `new HybridDecryptor(decapsulator, acceptLegacyKeyDerivation: false)` and the matching constructor of `PqcEnvelopedCryptoService`. The recipient's public keys are not part of the binding. A malformed ephemeral key in a ciphertext raises `CryptographicException`. If you subclass `PqcEnvelopedCryptoService`: new envelopes derive their key with the new `DeriveKey(byte[], byte[])`, so an override of `DeriveKey(byte[])` alone no longer changes it (the compiler warns: that overload is marked obsolete); override both, and override `CreateLegacyKeyWrappingKeyForDecryption` together with `CreateKeyWrappingKeyForDecryption`.
 - **Composite ML-KEM** (draft-ietf-lamps-pq-composite-kem) via .NET 11 `CompositeMLKem` (experimental, `SYSLIB5006`): one key pair, one ciphertext, ML-KEM-768 + ECDH P-256 by default.
 - **HPKE** (RFC 9180) via .NET 11 `Hpke` (experimental, `SYSLIB5009`): `MicrosoftHpke` behind `IHpke`, defaults to the post-quantum hybrid suite ML-KEM-768 + P-256 (platform support varies; check `Hpke.IsSupported`).
 - **CMS EnvelopedData with ML-KEM recipients** (RFC 9629 KEMRecipientInfo) — `MlKemEnvelopedCms` behind `ICmsEnvelope` (.NET 11, experimental; the KEM recipient path currently works on non-Windows platforms only).
@@ -66,22 +68,27 @@ signer.Sign("report.pdf", "report.signed.pdf", new PdfSigningOptions
 
 - **Visible signature:** set `PdfSigningOptions.Appearance` (`PdfSignatureAppearance`: page, rectangle in points, optional text, font size, border) to draw a box with who/when/why. The text uses the standard font Helvetica, so Central European letters are folded to their base letter (`ł` → `l`) and the appearance is not PDF/A-conformant; the signature itself is unaffected. Invisible by default.
 - **Timestamps (PAdES-B-T):** set `PdfSigningOptions.TimestampClient` to an RFC 3161 client — `MicrosoftTimestampClient` or `BouncyCastleTimestampClient` (both send the same request over HTTP; credentials/proxy are configured on the `HttpClient` you pass) — and the signature is stamped by the authority. `Format = PdfSignatureFormat.CadesDetached` writes `ETSI.CAdES.detached`, the sub-filter PAdES asks for. The token enlarges the signature: raise `SignatureSize` if it does not fit.
-- **Validation** behind `IPdfSignatureValidator` (`MicrosoftPdfSignatureValidator`, `BouncyCastlePdfSignatureValidator`; both give the same verdicts): checks every signature of a document — signed bytes vs. signature, the `signingCertificate(V2)` binding, whether the signature covers the whole file, and optionally the certificate chain.
+- **Validation** behind `IPdfSignatureValidator` (`MicrosoftPdfSignatureValidator`, `BouncyCastlePdfSignatureValidator`; both give the same verdicts): checks every signature of a document — signed bytes vs. signature, the `signingCertificate(V2)` binding, whether the signature covers the whole file, and the certificate chain.
 
 ```csharp
 var validator = new MicrosoftPdfSignatureValidator();
 
 foreach (var signature in validator.Validate("report.signed.pdf", new PdfValidationOptions
 {
-    ValidateCertificateChain = true,          // off by default: then only integrity is checked
-    TrustedCertificates = trustedRoots        // empty = operating system trust store
+    TrustedCertificates = trustedRoots,       // empty = operating system trust store
+    MaxDocumentLength = 20 * 1024 * 1024      // default 256 MiB; the document is held in memory
 }))
 {
     Console.WriteLine($"{signature.FieldName}: valid={signature.IsValid}, whole document={signature.CoversWholeDocument}, signer={signature.SignerCertificate?.Subject}");
 }
 ```
 
-  `IsValid` does not say whether the document was changed after that signature — read `CoversWholeDocument`. DocMDP/FieldMDP permissions and revocation data embedded in the file (LTV) are not evaluated.
+  **Changed in 11.2.0: the certificate chain is checked by default.** `ValidateCertificateChain` is now on unless you turn it off, so a signature whose certificate does not chain to `TrustedCertificates` (or, when that is empty, to the operating system's trust store) has `IsValid == false`; a self-signed certificate is rejected unless you list it in `TrustedCertificates`. Before 11.2.0 the default checked integrity only, and a signature made with any certificate was reported as valid. To get the old behaviour, set `ValidateCertificateChain = false`: `IsValid` then says that the signed bytes are unchanged, and nothing about who signed. Revocation is still not checked unless you set `RevocationMode`.
+
+  **New in 11.2.0: `MaxDocumentLength`.** A document larger than this (256 MiB by default) raises `FormatException`, also when it comes from a stream that does not tell its length. Set it to the largest document your application expects.
+
+  `IsValid` is strict since 11.2.0: it is `false` when bytes follow the last signature that no signature covers (the classic "incremental save" attack: the signature is still genuine, but the document is no longer what was signed). A later signature only counts as covering the tail when it is itself valid (so with `ValidateCertificateChain` an attacker's throw-away certificate does not help); with chain validation turned off anybody can sign, so then use `RequireWholeDocumentCoverage` when it matters. What a signed later revision *changed* is not analysed (DocMDP/FieldMDP: planned). PAdES-LT/LTA files, whose validation data follows the signature, need `AllowDataAfterLastSignature`; `CoversWholeDocument` still tells you per signature what it covers, and `PdfValidationOptions.RequireWholeDocumentCoverage` demands that every signature covers the whole file. A signature is also rejected when it uses SHA-1/MD5, an RSA key below 2048 bits or an EC key below 224 bits (`AllowWeakAlgorithms`), when the signer certificate may not be used for signing documents (key usage / extended key usage; `AllowAnyCertificatePurpose`), when `/ETSI.CAdES.detached` lacks `signingCertificate(V2)`, or when the `/Contents` has data after the CMS. Chain building never downloads certificates unless `AllowCertificateDownloads` is set (no outbound requests triggered by a document). DocMDP/FieldMDP permissions and revocation data embedded in the file (LTV) are not evaluated.
+- **Hostile files:** both the signer and the validator treat the document as untrusted. Nesting depth, decoded stream size (64 MB each, 128 MB per document), cross-reference size, object count and signature count are bounded; anything beyond that, and any malformed structure, raises `FormatException` (encrypted/certified documents: `NotSupportedException`). Temporary files created on Unix are owner-only (`0600`), and signing in place keeps the mode of the original.
 
 ### Randomization
 - `IRandom` abstraction with a recommended default (`DefaultRandom`, wrapping `RandomNumberGenerator`) and a Bouncy Castle SP 800-90A CTR-DRBG alternative.
@@ -94,3 +101,33 @@ dotnet test Tests/Tests.csproj
 ```
 
 Package versions are managed centrally in `Directory.Packages.props`.
+
+## Security
+
+Found a vulnerability? Report it privately: see [SECURITY.md](SECURITY.md) for the contact and the disclosure
+policy. Please do not open a public issue for it.
+
+Security fixes: the 11.x line until December 2031, in its latest version. The 10.x and 0.0.x lines are not
+supported: move to 11.2.0 or later, which also runs on .NET 10. What changes with a version is in [CHANGELOG.md](CHANGELOG.md). Details: [SECURITY.md](SECURITY.md), section
+"Supported versions".
+
+### Conditions of secure use
+
+The library gives building blocks; these points are the caller's part. The full list, with the reasoning, is in
+[compliance/cra/05-user-information.md](compliance/cra/05-user-information.md), item 5.
+
+- **Show before you sign.** The PDF signer signs the bytes it is given and shows nothing. Show the document to the
+  person before they sign it.
+- **Say whom you trust.** PDF validation checks the certificate chain by default. Give your own trust anchors in
+  `TrustedCertificates` when the operating system's store is not what you mean, and set `RevocationMode` when a
+  revoked certificate must be rejected.
+- **Limit document size.** Validation holds the document in memory. Set `PdfValidationOptions.MaxDocumentLength`
+  to the largest document you expect (default 256 MiB).
+- **One key, one purpose.** The AEAD interfaces take no associated data, so a ciphertext is not bound to where it
+  is used. Use a separate key for each field, record type or tenant (derive them with `IKeyDerivationFunction`).
+- **Discard streaming output after a failure.** `IStreamingAead.Decrypt` writes plaintext as it verifies each chunk,
+  and a cut stream is found only at its end. If it throws, discard everything it wrote.
+- **Time-stamping.** The time-stamp clients accept `http` addresses and do not check who the authority is while
+  signing. Use an `https` address of an authority you trust; the token is checked when the document is validated.
+- **Stateful signatures (HSS/LMS).** Store `UpdatedPrivateKey` durably before the signature leaves the system, and
+  never restore such a key from a backup.

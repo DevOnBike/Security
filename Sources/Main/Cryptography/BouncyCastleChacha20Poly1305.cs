@@ -57,6 +57,11 @@ namespace DevOnBike.Heimdall.Cryptography
         /// <inheritdoc/>
         public byte[] Decrypt(ISecret key, byte[] toDecrypt)
         {
+            if (toDecrypt.Length < NonceSizeInBytes + TagSizeInBytes)
+            {
+                throw new ArgumentException("Ciphertext too short.", nameof(toDecrypt));
+            }
+
             var chacha = CreateCipher();
             var nonce = CreateNonceBuffer();
             var tag = CreateTagBuffer();

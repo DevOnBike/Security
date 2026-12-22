@@ -12,8 +12,8 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Contracts
         public byte[] Signature { get; init; }
 
         /// <summary>
-        /// The advanced private key state. MUST overwrite the previously stored
-        /// private key — reusing the old state forfeits all security.
+        /// The advanced private key state, in the encoding of the key that was passed in. MUST overwrite the previously stored
+        /// private key — reusing the old state forfeits all security. It is secret material, like the key it replaces.
         /// </summary>
         public byte[] UpdatedPrivateKey { get; init; }
 

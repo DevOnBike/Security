@@ -64,9 +64,3 @@ These rules control **how** you write. They do not control **what** you write.
 - Do not remove a limitation to make a sentence short.
 
 A short sentence that hides a limitation is a failure of this style, not an application of it.
-
-This repository records real cases of this defect. Learn from them. An empty test hid its own emptiness and passed for months. A comment hid a deleted type and became a false design precedent. Do not let brevity remove evidence.
-
-## Why this file is in the repository and gitignored
-
-`.gitignore` excludes `.claude/` completely. Git does not see this file until you run `git add -f`. A gitignored file can disappear at the next clone. This repository already lost a gitignored file this way once. Force-add this file if you copy this style to another repository.

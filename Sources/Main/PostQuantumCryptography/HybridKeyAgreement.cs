@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Agreement;
 using Org.BouncyCastle.Crypto.Generators;
@@ -62,18 +64,78 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         /// Recipient side: agrees the recipient's static private key with the
         /// sender's ephemeral public key (the classical encapsulation).
         /// </summary>
+        /// <remarks>
+        /// The private key is the caller's own: what is wrong with it is reported as it always was
+        /// (<see cref="ArgumentException"/>, <see cref="NotSupportedException"/>). The ephemeral key comes out of a
+        /// ciphertext, so it is hostile input: whatever is wrong with it (not DER, an empty or off-curve point, a
+        /// low-order point, a key of another type or curve) is a <see cref="CryptographicException"/>, the same type
+        /// a failed authentication tag gives.
+        /// </remarks>
         public static byte[] Agree(byte[] recipientPrivateKeyDer, byte[] ephemeralPublicKeyDer)
         {
             var privateKey = PrivateKeyFactory.CreateKey(recipientPrivateKeyDer);
-            var ephemeralKey = PublicKeyFactory.CreateKey(ephemeralPublicKeyDer);
 
-            return (privateKey, ephemeralKey) switch
+            if (privateKey is not (ECPrivateKeyParameters or X25519PrivateKeyParameters))
             {
-                (ECPrivateKeyParameters ec, ECPublicKeyParameters pub) => AgreeEc(ec, pub),
-                (X25519PrivateKeyParameters x, X25519PublicKeyParameters pub) => AgreeX25519(x, pub),
-                _ => throw new NotSupportedException(
-                    $"Key type mismatch or unsupported classical keys: {privateKey.GetType().Name} / {ephemeralKey.GetType().Name}.")
-            };
+                throw new NotSupportedException(
+                    $"Unsupported classical key type: {privateKey.GetType().Name}. Use an EC or X25519 key.");
+            }
+
+            if (ephemeralPublicKeyDer is null || ephemeralPublicKeyDer.Length == 0)
+            {
+                throw new CryptographicException("The classical encapsulation of the ciphertext is missing.");
+            }
+
+            try
+            {
+                var ephemeralKey = PublicKeyFactory.CreateKey(ephemeralPublicKeyDer);
+
+                return (privateKey, ephemeralKey) switch
+                {
+                    (ECPrivateKeyParameters ec, ECPublicKeyParameters pub) => AgreeEc(ec, pub),
+                    (X25519PrivateKeyParameters x, X25519PublicKeyParameters pub) => AgreeX25519(x, pub),
+                    _ => throw new CryptographicException(
+                        "The classical encapsulation of the ciphertext is a key of another type than the recipient's key.")
+                };
+            }
+            catch (Exception exception) when (exception is not (CryptographicException or OutOfMemoryException))
+            {
+                // every type, not a list: the decoder has more ways to refuse a key than a list would name (an unknown
+                // algorithm is Bouncy Castle's SecurityUtilityException, a curve given as NULL is NotImplementedException)
+                throw new CryptographicException("The classical encapsulation of the ciphertext is not a usable public key.", exception);
+            }
+        }
+
+        /// <summary>
+        /// HKDF/KDF info that binds a derived key to the encapsulations it was agreed through:
+        /// <paramref name="label"/> || SHA-256(len(classical) || classical || len(pqc) || pqc), lengths as 32-bit big-endian.
+        /// Without it the classical half leaves room: the same shared secret comes out of a re-encoded ephemeral key,
+        /// of the negated point (ECDH uses the x-coordinate only) and of an X25519 key with the unused top bit set,
+        /// so one message would have several valid ciphertexts.
+        /// </summary>
+        public static byte[] BindingInfo(ReadOnlySpan<byte> label, byte[] classicalEncapsulation, byte[] pqcEncapsulation)
+        {
+            ArgumentNullException.ThrowIfNull(classicalEncapsulation);
+            ArgumentNullException.ThrowIfNull(pqcEncapsulation);
+
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+            Span<byte> length = stackalloc byte[sizeof(int)];
+
+            BinaryPrimitives.WriteInt32BigEndian(length, classicalEncapsulation.Length);
+            hash.AppendData(length);
+            hash.AppendData(classicalEncapsulation);
+
+            BinaryPrimitives.WriteInt32BigEndian(length, pqcEncapsulation.Length);
+            hash.AppendData(length);
+            hash.AppendData(pqcEncapsulation);
+
+            var info = new byte[label.Length + SHA256.HashSizeInBytes];
+
+            label.CopyTo(info);
+            hash.GetHashAndReset(info.AsSpan(label.Length));
+
+            return info;
         }
 
         private static byte[] AgreeEc(ECPrivateKeyParameters privateKey, ECPublicKeyParameters publicKey)

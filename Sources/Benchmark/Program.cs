@@ -6,8 +6,9 @@ namespace Benchmarks
     {
         private static void Main(string[] args)
         {
-            // BenchmarkRunner.Run<ChaChaBenchmark>();
-            BenchmarkRunner.Run<XChaChaBenchmark>();
+            // "dotnet run -c Release -f net10.0 -- --filter *XChaCha*" picks the benchmarks (see run.cmd);
+            // without arguments BenchmarkDotNet lists the classes and asks.
+            BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
         }
     }
 }

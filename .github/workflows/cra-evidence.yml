@@ -1,0 +1,244 @@
+# Builds the product, runs the tests, packs the package and stores the evidence that
+# compliance/cra refers to: an SBOM (CycloneDX JSON, one per target framework, transitive
+# dependencies included), a dependency vulnerability report and the test report.
+#
+# It publishes nothing and needs no secrets. The release workflow (publish-nuget.yml) calls
+# it, so a release and a check on a pull request produce their evidence the same way.
+
+name: CRA evidence
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [ "master" ]
+    paths:
+      - ".github/workflows/cra-evidence.yml"
+      - ".github/workflows/publish-nuget.yml"
+      - ".config/dotnet-tools.json"
+      - "compliance/cra/**"
+  workflow_call:
+    inputs:
+      version:
+        description: "Version to pack. Empty: the <Version> of Sources/Main/Main.csproj."
+        type: string
+        required: false
+        default: ""
+      mode:
+        description: "release: pack exactly this version. dry-run or evidence: add a suffix, so the package cannot be taken for a release."
+        type: string
+        required: false
+        default: "evidence"
+    outputs:
+      version:
+        description: "The version of the packed package; also the suffix of every artefact name."
+        value: ${{ jobs.evidence.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.product.outputs.version }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: |
+          10.0.x
+          11.0.x
+
+    - name: Read the product version
+      id: product
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        MODE: ${{ inputs.mode || 'evidence' }}
+      run: |
+        base="$INPUT_VERSION"
+        if [ -z "$base" ]; then
+          base=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Sources/Main/Main.csproj | head -n 1)
+        fi
+        if ! printf '%s' "$base" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+          echo "::error::'$base' is not a version of the form 1.2.3 or 1.2.3-beta.4"
+          exit 1
+        fi
+        case "$MODE" in
+          release)  version="$base" ;;
+          dry-run)  version="$base-dryrun.$GITHUB_RUN_NUMBER" ;;
+          evidence) version="$base-evidence.$GITHUB_RUN_NUMBER" ;;
+          *) echo "::error::unknown mode '$MODE'"; exit 1 ;;
+        esac
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "sha_short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+        echo "Package version: $version (mode: $MODE)" >> "$GITHUB_STEP_SUMMARY"
+        mkdir -p packages evidence/sbom evidence/scan evidence/tests
+
+    - name: Restore dependencies and tools
+      run: |
+        dotnet restore Security.sln
+        dotnet tool restore
+
+    - name: Build
+      env:
+        SHA_SHORT: ${{ steps.product.outputs.sha_short }}
+      run: dotnet build Security.sln -c Release --no-restore "-p:SourceRevisionId=$SHA_SHORT"
+
+    - name: Test
+      run: >
+        dotnet test Tests/Tests.csproj -c Release --no-build
+        --logger "trx;LogFilePrefix=tests"
+        --results-directory evidence/tests
+
+    - name: Pack
+      env:
+        PACKAGE_VERSION: ${{ steps.product.outputs.version }}
+      run: >
+        dotnet pack Sources/Main/Main.csproj -c Release --no-build
+        "-p:RepositoryCommit=$GITHUB_SHA"
+        "-p:Version=$PACKAGE_VERSION"
+        --output ./packages
+
+    - name: Generate SBOM (CycloneDX JSON)
+      env:
+        PACKAGE_VERSION: ${{ steps.product.outputs.version }}
+      run: |
+        for framework in net10.0 net11.0; do
+          dotnet tool run dotnet-CycloneDX -- Sources/Main/Main.csproj \
+            --framework "$framework" \
+            --output evidence/sbom \
+            --filename "sbom-$framework.cdx.json" \
+            --output-format Json \
+            --set-type Library \
+            --set-name DevOnBike.Heimdall \
+            --set-version "$PACKAGE_VERSION"
+        done
+
+    - name: Check the SBOM files
+      run: |
+        for file in evidence/sbom/*.cdx.json; do
+          jq -e '.bomFormat == "CycloneDX" and (.specVersion | length > 0) and (.components | length > 0) and (.dependencies | length > 0)' "$file" > /dev/null
+          echo "$file: CycloneDX $(jq -r .specVersion "$file"), $(jq '.components | length' "$file") components"
+        done
+
+    # The scan covers the whole solution and always reports. It stops the run only for a release, and only for
+    # the dependencies of the released library (owner's decision of 2026-12-22): a finding in a test or
+    # benchmark dependency must not block a security release of the library.
+    - name: Scan dependencies for known vulnerabilities
+      env:
+        MODE: ${{ inputs.mode || 'evidence' }}
+      run: |
+        dotnet list Security.sln package --vulnerable --include-transitive --format json > evidence/scan/vulnerable-packages.json
+        dotnet list Security.sln package --vulnerable --include-transitive > evidence/scan/vulnerable-packages.txt
+        report=evidence/scan/vulnerable-packages.json
+        library='select(.path | endswith("Sources/Main/Main.csproj"))'
+        findings='[.. | objects | select(has("vulnerabilities")) | .vulnerabilities[]] | length'
+
+        # gate <report> <mode>: 0 = the run continues, 1 = a release is stopped, 2 = the report cannot be evaluated
+        gate() {
+          local scanned shipped
+          scanned=$(jq "[.projects[] | $library] | length" "$1") || return 2
+          [ "$scanned" -eq 1 ] || return 2
+          shipped=$(jq "[.projects[] | $library] | $findings" "$1") || return 2
+          if [ "$2" = "release" ] && [ "$shipped" -gt 0 ]; then
+            return 1
+          fi
+          return 0
+        }
+
+        # Self-test of the gate, on every run: the gate has to stop a release that it should stop. The samples are
+        # the report of this run without its real findings, with one made-up finding put into one project.
+        sample="$RUNNER_TEMP/scan-gate-self-test"
+        mkdir -p "$sample"
+        made_up='.frameworks = [{"framework": "self-test", "topLevelPackages": [{"id": "Scan.Gate.SelfTest", "requestedVersion": "0.0.0", "resolvedVersion": "0.0.0", "vulnerabilities": [{"severity": "High", "advisoryurl": "https://example.invalid/scan-gate-self-test"}]}]}]'
+        jq 'del(.. | objects | .vulnerabilities?)' "$report" > "$sample/clean.json"
+        jq "(.projects[] | $library) |= ($made_up)" "$sample/clean.json" > "$sample/library.json"
+        jq "(.projects[] | select(.path | endswith(\"Tests/Tests.csproj\"))) |= ($made_up)" "$sample/clean.json" > "$sample/tests.json"
+        jq "del(.projects[] | $library)" "$sample/clean.json" > "$sample/missing.json"
+        for name in library tests; do
+          if [ "$(jq "$findings" "$sample/$name.json")" -ne 1 ]; then
+            echo "::error::scan gate self-test: the sample '$name' does not hold exactly one made-up finding"
+            exit 1
+          fi
+        done
+        expect() { # expect <exit code> <sample> <mode> <what>
+          local got=0
+          gate "$sample/$2.json" "$3" || got=$?
+          if [ "$got" -ne "$1" ]; then
+            echo "::error::scan gate self-test: $4: expected $1, got $got"
+            exit 1
+          fi
+          echo "scan gate self-test: $4: $got, as expected"
+        }
+        expect 0 clean   release  "no finding, release"
+        expect 1 library release  "finding in the released library, release"
+        expect 0 library evidence "finding in the released library, no release"
+        expect 0 tests   release  "finding in a test dependency only, release"
+        expect 2 missing release  "library missing from the report"
+
+        # The real report.
+        count=$(jq "$findings" "$report")
+        shipped=$(jq "[.projects[] | $library] | $findings" "$report")
+        {
+          echo "## Dependency vulnerability scan"
+          echo ""
+          echo "Known vulnerabilities reported by \`dotnet list package --vulnerable --include-transitive\`: **$count**"
+          echo ""
+          echo "Of these, in the dependencies of the released library (\`Sources/Main/Main.csproj\`): **$shipped**"
+          echo ""
+          echo "Self-test of the release gate: passed (5 cases; see the log of this step)."
+        } >> "$GITHUB_STEP_SUMMARY"
+        if [ "$count" -gt 0 ]; then
+          echo "::warning::$count known vulnerabilities in the dependencies; see the vulnerability-scan artefact"
+        fi
+        result=0
+        gate "$report" "$MODE" || result=$?
+        if [ "$result" -eq 2 ]; then
+          echo "::error::the scan report does not contain Sources/Main/Main.csproj exactly once; the release gate cannot be evaluated"
+          exit 1
+        fi
+        if [ "$result" -eq 1 ]; then
+          echo "::error::$shipped known vulnerabilities in the dependencies of the released library; a release is not made"
+          exit 1
+        fi
+
+    - name: Upload package
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: package-${{ steps.product.outputs.version }}
+        path: packages
+        if-no-files-found: error
+        retention-days: 90
+
+    - name: Upload SBOM
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: sbom-${{ steps.product.outputs.version }}
+        path: evidence/sbom
+        if-no-files-found: error
+        retention-days: 90
+
+    - name: Upload vulnerability scan report
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: vulnerability-scan-${{ steps.product.outputs.version }}
+        path: evidence/scan
+        if-no-files-found: error
+        retention-days: 90
+
+    - name: Upload test report
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-report-${{ steps.product.outputs.version }}
+        path: evidence/tests
+        if-no-files-found: error
+        retention-days: 90

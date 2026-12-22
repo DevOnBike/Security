@@ -25,4 +25,12 @@ and NIST SP 800-63B:
 5. **Validate stored parameters on verify.** `Pbkdf2PasswordHasher.Verify` rejects
    iteration counts outside `[MinIterationsOnVerify, MaxIterationsOnVerify]` to block
    downgrade attacks and denial of service through tampered records, and uses a
-   constant-time comparison for the final check.
+   constant-time comparison for the final check. It also caps the salt and hash length
+   (`MaxSaltSizeOnVerify`/`MaxHashSizeOnVerify`, 64 bytes): PBKDF2 does the full iteration
+   count once per output block, so a record asking for a long hash would multiply the work.
+6. **Treat the stored record as untrusted input.** Argon2id's upper bounds default to four times
+   the configured cost (at least 256 MiB, 8 passes, 8 lanes) (`MaxMemoryKbOnVerify` etc. = 0 means derived; set them explicitly when
+   records of a stronger configuration must verify), the record shape and numbers are parsed
+   strictly, and the constructors reject a configuration whose own hashes they would refuse to
+   verify. `Verify` returns `false` for wrong passwords and malformed records; it does not hide
+   failures like `OutOfMemoryException` behind `false`.

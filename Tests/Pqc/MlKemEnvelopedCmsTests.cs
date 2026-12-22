@@ -1,6 +1,7 @@
 #if NET11_0_OR_GREATER
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using DevOnBike.Heimdall.PostQuantumCryptography;
@@ -33,6 +34,56 @@ namespace DevOnBike.Security.Tests.Pqc
             var decrypted = cms.Decrypt(enveloped, certWithKey);
 
             Assert.Equal(plaintext, decrypted);
+        }
+
+        // the content encryption algorithm is part of the format: pin it, so neither an edit nor a new runtime default moves it
+        [Fact]
+        [Experimental("SYSLIB5006")]
+        public void Encrypt_Should_UseAes256Cbc_OnSupportedPlatforms()
+        {
+            if (OperatingSystem.IsWindows() || !MLKem.IsSupported)
+            {
+                return; // KEMRecipientInfo path is non-Windows only
+            }
+
+            using var kem = MLKem.GenerateKey(MLKemAlgorithm.MLKem768);
+            using var certWithKey = CreateMlKemCertificate(kem);
+
+            var decoded = new EnvelopedCms();
+
+            decoded.Decode(new MlKemEnvelopedCms().Encrypt(certWithKey, new byte[42]));
+
+            Assert.Equal("2.16.840.1.101.3.4.1.42", decoded.ContentEncryptionAlgorithm.Oid.Value);
+        }
+
+        // EnvelopedData is not authenticated. This test documents the limit stated on the class, so that nobody
+        // mistakes the envelope for integrity protection: a modified envelope decrypts, without an error, to other data.
+        [Fact]
+        [Experimental("SYSLIB5006")]
+        public void Decrypt_Should_NotDetectAModifiedEnvelope_OnSupportedPlatforms()
+        {
+            if (OperatingSystem.IsWindows() || !MLKem.IsSupported)
+            {
+                return; // KEMRecipientInfo path is non-Windows only
+            }
+
+            using var kem = MLKem.GenerateKey(MLKemAlgorithm.MLKem768);
+            using var certWithKey = CreateMlKemCertificate(kem);
+
+            var cms = new MlKemEnvelopedCms();
+            var plaintext = new byte[42]; // three AES blocks once padded
+            var enveloped = cms.Encrypt(certWithKey, plaintext);
+
+            // the encrypted content is the last element: [0] IMPLICIT OCTET STRING of 48 bytes
+            Assert.Equal(0x80, enveloped[^50]);
+            Assert.Equal(48, enveloped[^49]);
+
+            enveloped[^48] ^= 0x01; // first ciphertext block: garbles block 1, flips a bit in block 2, leaves the padding alone
+
+            var decrypted = cms.Decrypt(enveloped, certWithKey);
+
+            Assert.Equal(plaintext.Length, decrypted.Length);
+            Assert.NotEqual(plaintext, decrypted);
         }
 
         /// <summary>

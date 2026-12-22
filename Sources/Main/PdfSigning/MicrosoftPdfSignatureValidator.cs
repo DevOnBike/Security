@@ -29,6 +29,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 Signer = signer.Certificate,
                 Certificates = certificates,
+                DigestAlgorithmOid = signer.DigestAlgorithm.Value,
                 SigningCertificateV2 = FindAttribute(signer.SignedAttributes, "1.2.840.113549.1.9.16.2.47"),
                 SigningCertificateV1 = FindAttribute(signer.SignedAttributes, "1.2.840.113549.1.9.16.2.12")
             };
@@ -43,6 +44,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 {
                     Signer = common.Signer,
                     Certificates = certificates,
+                    DigestAlgorithmOid = common.DigestAlgorithmOid,
                     Error = $"Signature check failed: {exception.Message}"
                 };
             }
@@ -52,6 +54,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 SignatureValid = true,
                 Signer = common.Signer,
                 Certificates = certificates,
+                DigestAlgorithmOid = common.DigestAlgorithmOid,
                 SigningCertificateV2 = common.SigningCertificateV2,
                 SigningCertificateV1 = common.SigningCertificateV1,
                 Timestamp = CheckTimestamp(signer)

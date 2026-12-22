@@ -31,8 +31,9 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Assert.Equal(array[0], stream[0]);
             Assert.Equal(array[data.Length - 1], stream[data.Length - 1]);
-            Assert.Throws<IndexOutOfRangeException>(() => stream[data.Length]);
-            Assert.Throws<IndexOutOfRangeException>(() => stream[-1]);
+            Assert.Throws<FormatException>(() => stream[data.Length]);
+            Assert.Throws<FormatException>(() => array[data.Length]);
+            Assert.Throws<FormatException>(() => stream[-1]);
         }
 
         [Fact]

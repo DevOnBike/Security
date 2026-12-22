@@ -13,13 +13,22 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
     /// combined per NIST SP 800-56C Rev. 2 (Z' = Z_classical || Z_pqc into HKDF-SHA256),
     /// and AES-256-GCM for the payload. The authentication tag is appended to
     /// <c>Ciphertext</c>. Secrets are zeroed after use.
+    /// <para>
+    /// Since 11.2.0 the derived key is bound to both encapsulations (they go into the HKDF info), so a ciphertext
+    /// whose ephemeral key was re-encoded or otherwise altered no longer decrypts. Ciphertexts made by 11.2.0 and
+    /// later cannot be read by earlier versions; <see cref="HybridDecryptor"/> still reads the earlier ones.
+    /// </para>
     /// </summary>
     public class HybridEncryptor : IHybridEncryptor
     {
         internal const int KeySizeInBytes = 32;
         internal const int NonceSizeInBytes = 12;
         internal const int TagSizeInBytes = 16;
-        internal static readonly byte[] KdfInfo = "DevOnBike.Heimdall.HybridEncryption.v1"u8.ToArray();
+        /// <summary>HKDF info of the key derivation used up to 11.1.0: the two secrets only, not bound to the ciphertext.</summary>
+        internal static readonly byte[] LegacyKdfInfo = "DevOnBike.Heimdall.HybridEncryption.v1"u8.ToArray();
+
+        /// <summary>Label of the HKDF info since 11.2.0; the hash of both encapsulations follows it.</summary>
+        internal static readonly byte[] KdfLabel = "DevOnBike.Heimdall.HybridEncryption.v2"u8.ToArray();
 
         private readonly IKeyEncapsulator _encapsulator;
 
@@ -41,11 +50,25 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             var (classicalSecret, ephemeralPublicKey) = HybridKeyAgreement.Agree(
                 classicalPublicKey.Content, RecommendedSecureRandom.Instance);
 
-            var pqcResult = _encapsulator.Encapsulate(pqcPublicKey);
-
             using var key = SafeByteArray.Create(KeySizeInBytes);
 
-            DeriveKey(classicalSecret, pqcResult.SharedSecret, key);
+            IEncapsulationResult pqcResult = null;
+
+            try
+            {
+                pqcResult = _encapsulator.Encapsulate(pqcPublicKey);
+
+                DeriveKey(classicalSecret, pqcResult.SharedSecret, ephemeralPublicKey, pqcResult.Encapsulation, key);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(classicalSecret);
+
+                if (pqcResult?.SharedSecret is not null)
+                {
+                    CryptographicOperations.ZeroMemory(pqcResult.SharedSecret);
+                }
+            }
 
             var nonce = RandomNumberGenerator.GetBytes(NonceSizeInBytes);
             var ciphertext = new byte[plaintext.Length + TagSizeInBytes];
@@ -69,10 +92,21 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         }
 
         /// <summary>
-        /// SP 800-56C Rev. 2 combiner: Z' = Z_classical || Z_pqc fed into HKDF-SHA256.
-        /// Zeroes both input secrets and the concatenation before returning.
+        /// SP 800-56C Rev. 2 combiner: Z' = Z_classical || Z_pqc fed into HKDF-SHA256, with both encapsulations bound
+        /// through the info (<see cref="HybridKeyAgreement.BindingInfo"/>). The caller zeroes the secrets.
         /// </summary>
-        internal static void DeriveKey(byte[] classicalSecret, byte[] pqcSecret, Span<byte> key)
+        internal static void DeriveKey(byte[] classicalSecret, byte[] pqcSecret, byte[] classicalEncapsulation, byte[] pqcEncapsulation, Span<byte> key)
+        {
+            Derive(classicalSecret, pqcSecret, HybridKeyAgreement.BindingInfo(KdfLabel, classicalEncapsulation, pqcEncapsulation), key);
+        }
+
+        /// <summary>The derivation used up to 11.1.0, kept so that <see cref="HybridDecryptor"/> can read what those versions wrote.</summary>
+        internal static void DeriveLegacyKey(byte[] classicalSecret, byte[] pqcSecret, Span<byte> key)
+        {
+            Derive(classicalSecret, pqcSecret, LegacyKdfInfo, key);
+        }
+
+        private static void Derive(byte[] classicalSecret, byte[] pqcSecret, byte[] info, Span<byte> key)
         {
             using var combined = SafeByteArray.Create(classicalSecret.Length + pqcSecret.Length);
 
@@ -81,15 +115,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             classicalSecret.CopyTo(combinedSpan);
             pqcSecret.CopyTo(combinedSpan[classicalSecret.Length..]);
 
-            try
-            {
-                HKDF.DeriveKey(HashAlgorithmName.SHA256, combinedSpan, key, salt: default, info: KdfInfo);
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(classicalSecret);
-                CryptographicOperations.ZeroMemory(pqcSecret);
-            }
+            HKDF.DeriveKey(HashAlgorithmName.SHA256, combinedSpan, key, salt: default, info: info);
         }
     }
 }

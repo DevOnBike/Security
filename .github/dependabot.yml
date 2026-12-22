@@ -1,0 +1,27 @@
+# Automated dependency updates: one pull request per update, checked by the Tests workflow.
+version: 2
+
+updates:
+  # NuGet packages (Directory.Packages.props) and the build tools (.config/dotnet-tools.json).
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    ignore:
+      # These follow the target framework: 10.0.x for net10.0 and 11.0.x for net11.0, one group
+      # per framework in Directory.Packages.props. A major update would move the net10.0 group
+      # to the 11.x line, so majors are taken by hand, together with a new target framework.
+      - dependency-name: "Microsoft.AspNetCore.DataProtection"
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: "Microsoft.Extensions.Options"
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: "System.Security.Cryptography.Pkcs"
+        update-types: [ "version-update:semver-major" ]
+
+  # Actions are pinned to commit SHAs; Dependabot moves the SHA and the version comment together.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

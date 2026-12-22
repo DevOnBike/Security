@@ -4,9 +4,11 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
 {
     public class EmailLocalPartAlphabet : BasicAlphabetMapper
     {
+        internal const string Characters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_";
+
         public static readonly EmailLocalPartAlphabet Instance = new();
 
-        private EmailLocalPartAlphabet() : this("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
+        private EmailLocalPartAlphabet() : this(Characters)
         {
         }
 

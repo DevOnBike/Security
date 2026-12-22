@@ -4,8 +4,22 @@ using Org.BouncyCastle.Crypto.Parameters;
 
 namespace DevOnBike.Heimdall.FormatPreservingEncryption
 {
+    /// <summary>
+    /// FF1 format-preserving encryption (NIST SP 800-38G) of text over an alphabet, with the Bouncy Castle engine and AES.
+    /// The result has the length of the input and consists of characters of the same alphabet.
+    /// <para>
+    /// FF1 is deterministic: the same key, tweak and text always give the same result. It is not authenticated:
+    /// decryption does not detect a value that was altered or was never encrypted. The tweak is public data that
+    /// separates contexts (the same text encrypts differently under another tweak); it is not a nonce and may repeat.
+    /// </para>
+    /// <para>
+    /// Text whose domain (radix^length) holds fewer than 1 000 000 values is rejected with <see cref="ArgumentException"/>;
+    /// see <see cref="ValidateDomainSize"/>. The key is an AES key (16, 24 or 32 bytes).
+    /// </para>
+    /// </summary>
     public abstract class AbstractFormatPreservingEncryption
     {
+        /// <summary>The alphabet of the text; the number of its characters is the FF1 radix.</summary>
         protected readonly IAlphabetMapper Alphabet;
 
         protected AbstractFormatPreservingEncryption(IAlphabetMapper alphabet)
@@ -13,16 +27,23 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
             Alphabet = alphabet;
         }
 
+        /// <summary>Encrypts <paramref name="text"/> with FF1 under an AES key and a public tweak.</summary>
         protected virtual string Encrypt(string text, ReadOnlySpan<byte> key, byte[] tweak)
         {
             return Execute(text, key, tweak, true);
         }
 
+        /// <summary>Reverses <see cref="Encrypt"/>; needs the same key and the same tweak.</summary>
         protected virtual string Decrypt(string encrypted, ReadOnlySpan<byte> key, byte[] tweak)
         {
             return Execute(encrypted, key, tweak, false);
         }
 
+        /// <summary>
+        /// Checks the domain size, maps the characters to their indexes in <see cref="Alphabet"/>, runs the FF1 engine and
+        /// maps the result back. A character outside the alphabet is refused by the mapper: Bouncy Castle's
+        /// <c>BasicAlphabetMapper</c> raises <see cref="InvalidOperationException"/>.
+        /// </summary>
         protected virtual string Execute(string text, ReadOnlySpan<byte> key, byte[] tweak, bool forEncryption)
         {
             ValidateDomainSize(text);
@@ -69,11 +90,13 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
             }
         }
 
+        /// <summary>Builds the engine parameters: the key, the radix of <see cref="Alphabet"/> and the tweak.</summary>
         protected virtual FpeParameters CreateParameters(ReadOnlySpan<byte> key, byte[] tweak)
         {
             return new FpeParameters(new KeyParameter(key), Alphabet.Radix, tweak);
         }
 
+        /// <summary>Returns an engine from <see cref="CreateEngine()"/>, initialised for one direction.</summary>
         protected virtual FpeEngine CreateEngine(FpeParameters parameters, bool forEncryption)
         {
             var engine = CreateEngine();
@@ -83,6 +106,7 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
             return engine;
         }
 
+        /// <summary>Returns a new FF1 engine. Another engine here is another algorithm: its output is not FF1.</summary>
         protected virtual FpeEngine CreateEngine()
         {
             return new FpeFf1Engine();

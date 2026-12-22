@@ -198,6 +198,84 @@ namespace DevOnBike.Security.Tests.Cryptography
             Assert.True(decrypted.SequenceEqual(bytes));
         }
 
+        public static TheoryData<string> ChaChaImplementations() =>
+            new() { "MicrosoftChaCha20Poly1305", "BouncyCastleChaCha20Poly1305", "MicrosoftXChaCha20Poly1305", "BouncyCastleXChaCha20Poly1305" };
+
+        // a payload is nonce + tag + ciphertext: anything shorter than nonce + tag cannot be one, and the caller must
+        // hear that as an argument error, not as whatever the slicing arithmetic happens to throw
+        [Theory]
+        [MemberData(nameof(ChaChaImplementations))]
+        public void Decrypt_Should_Throw_ArgumentException_ForInputShorterThanNonceAndTag(string implementation)
+        {
+            var (decrypt, key, minimum) = CreateChaCha(implementation);
+
+            for (var length = 0; length < minimum; length++)
+            {
+                var input = new byte[length];
+
+                var exception = Assert.Throws<ArgumentException>(() => decrypt(key, input));
+
+                Assert.Equal("toDecrypt", exception.ParamName);
+            }
+        }
+
+        // the boundary: nonce + tag with no ciphertext is long enough to be a payload, so it must reach the tag check
+        [Theory]
+        [MemberData(nameof(ChaChaImplementations))]
+        public void Decrypt_Should_ReachTheTagCheck_ForInputOfExactlyNonceAndTag(string implementation)
+        {
+            var (decrypt, key, minimum) = CreateChaCha(implementation);
+
+            var exception = Record.Exception(() => decrypt(key, new byte[minimum]));
+
+            Assert.True(exception is CryptographicException or InvalidCipherTextException,
+                $"expected a tag mismatch, got {exception?.GetType().Name ?? "no exception"}");
+        }
+
+        // the shortest genuine payload: an empty plaintext gives exactly nonce + tag, and it must decrypt
+        [Theory]
+        [InlineData(false, 28)]
+        [InlineData(true, 40)]
+        public void EmptyPlaintext_Should_GiveAPayloadOfNonceAndTag_ThatBothImplementationsDecrypt(bool extendedNonce, int expectedLength)
+        {
+            var random = new DefaultRandom();
+            var key = extendedNonce ? CreateXChaChaKey() : CreateChaChaKey();
+
+            (Func<ISecret, byte[], byte[]> Encrypt, Func<ISecret, byte[], byte[]> Decrypt)[] implementations = extendedNonce
+                ? [(new MicrosoftXChaCha20Poly1305(random).Encrypt, new MicrosoftXChaCha20Poly1305(random).Decrypt),
+                   (new BouncyCastleXChaCha20Poly1305(random).Encrypt, new BouncyCastleXChaCha20Poly1305(random).Decrypt)]
+                : [(new MicrosoftChaCha20Poly1305(random).Encrypt, new MicrosoftChaCha20Poly1305(random).Decrypt),
+                   (new BouncyCastleChaCha20Poly1305(random).Encrypt, new BouncyCastleChaCha20Poly1305(random).Decrypt)];
+
+            foreach (var from in implementations)
+            {
+                var payload = from.Encrypt(key, []);
+
+                Assert.Equal(expectedLength, payload.Length);
+
+                foreach (var to in implementations)
+                {
+                    Assert.Empty(to.Decrypt(key, payload));
+                }
+            }
+        }
+
+        private (Func<ISecret, byte[], byte[]> Decrypt, ISecret Key, int MinimumLength) CreateChaCha(string implementation)
+        {
+            var random = new DefaultRandom();
+            const int chaCha = 12 + 16; // RFC 8439: 96-bit nonce, 128-bit tag. Literals, so a wrong constant in the library cannot move the test with it
+            const int xChaCha = 24 + 16; // draft-irtf-cfrg-xchacha: 192-bit nonce
+
+            return implementation switch
+            {
+                "MicrosoftChaCha20Poly1305" => (new MicrosoftChaCha20Poly1305(random).Decrypt, CreateChaChaKey(), chaCha),
+                "BouncyCastleChaCha20Poly1305" => (new BouncyCastleChaCha20Poly1305(random).Decrypt, CreateChaChaKey(), chaCha),
+                "MicrosoftXChaCha20Poly1305" => (new MicrosoftXChaCha20Poly1305(random).Decrypt, CreateXChaChaKey(), xChaCha),
+                "BouncyCastleXChaCha20Poly1305" => (new BouncyCastleXChaCha20Poly1305(random).Decrypt, CreateXChaChaKey(), xChaCha),
+                _ => throw new ArgumentOutOfRangeException(nameof(implementation))
+            };
+        }
+
         private BouncyCastleXChaCha20Poly1305 CreateBouncyCastleXChaCha20Poly1305()
         {
             return CreateBouncyCastleXChaCha20Poly1305(new DefaultRandom());

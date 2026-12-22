@@ -6,6 +6,10 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Contracts
     /// Default container for the output of <c>IHybridEncryptor</c>.
     /// <see cref="Ciphertext"/> carries the AEAD ciphertext with the
     /// authentication tag appended at the end.
+    /// <para>
+    /// No field is secret, and all four are needed to decrypt. The class does not define a serialised form; when you
+    /// store or send the fields, keep each one byte for byte (see <see cref="IHybridCiphertext"/>).
+    /// </para>
     /// </summary>
     public class HybridCiphertext : IHybridCiphertext
     {

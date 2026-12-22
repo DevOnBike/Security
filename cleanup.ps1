@@ -1,4 +1,3 @@
-Set-ExecutionPolicy Unrestricted -Force
 cls
 
 # Define files and directories to delete
