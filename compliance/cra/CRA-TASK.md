@@ -99,7 +99,7 @@ compliance/cra/
   - TODO(owner): Should a known vulnerability fail the run? Today the scan
     only reports (job summary and a warning).
 
-- [ ] **T3 Evidence pipeline, part 2** (needs T2)
+- [x] **T3 Evidence pipeline, part 2** (needs T2)
   - Generate build provenance for each released artefact.
   - On every release, attach the SBOM, scan report, test report and provenance
     to the release as assets.
@@ -109,6 +109,56 @@ compliance/cra/
   - Write `evidence/README.md`: where to find the evidence for any version.
   - Done when: a manual run produces provenance, and no unpinned action and no
     workflow without explicit permissions remain.
+  - Result:
+    - Provenance: `.github/workflows/publish-nuget.yml`, job `provenance`
+      (`actions/attest`). Run 51097220172 (2026-12-22, started by hand from
+      branch `cra-file` with "publish" unticked) is green and produced a
+      signed SLSA provenance for `DevOnBike.Heimdall.11.2.0-dryrun.14.nupkg`
+      (SHA-256 `b90e36c0...8f82`). `gh attestation verify` accepts it, online
+      and with the saved bundle, and names the workflow and the branch. The
+      same run produced the SBOMs (CycloneDX 1.7; 14 components for
+      `net10.0`, 7 for `net11.0`), the scan report (no vulnerable packages)
+      and the test report (604 and 615 tests, 0 failed). It published
+      nothing: nuget.org still lists 11.1.0 as the newest version and the
+      repository has no release or tag.
+    - Release assets: job `release` of the same workflow creates the GitHub
+      release `v<version>` with the package, its SHA-256, the provenance, the
+      SBOMs, the scan report and the test report.
+    - Pinning: every `uses:` in `.github/workflows/` names a commit SHA with
+      the version in a comment (`grep -rn "uses:" .github/workflows`); the only
+      exception is the call of the local file `cra-evidence.yml`.
+    - Permissions: all four workflow files declare `permissions`.
+      `build.yml` and `cra-evidence.yml`: `contents: read`.
+      `publish-nuget.yml`: none at the top; per job `contents: read` (build),
+      `id-token: write` + `attestations: write` (provenance), `id-token: write`
+      (push), `contents: write` (release). `devskim.yml`: none at the top; its
+      job keeps `actions: read`, `contents: read`, `security-events: write`.
+    - Dependency updates: `.github/dependabot.yml` (NuGet and GitHub Actions,
+      weekly). Build tools are pinned in `.config/dotnet-tools.json`, which the
+      NuGet updates cover.
+    - `evidence/README.md` is written.
+  - Open points:
+    - The jobs `publish` and `release` have not run. They need a real release
+      from the default branch. Check the first release against
+      `evidence/README.md`, section 6.
+    - Dependabot reads its configuration from the default branch only. GitHub
+      accepted the file (check `.github/dependabot.yml` on pull request #9), but
+      no update pull request exists yet. Watch the first ones: the Microsoft
+      packages have one version per target framework in
+      `Directory.Packages.props`, and it is not verified how Dependabot
+      handles that.
+    - `devskim.yml` is pinned but could not be run: GitHub disabled the
+      workflow for inactivity (see `00-inventory.md`, section 2.4).
+    - `codecov/codecov-action` stays on its 4.x line, pinned. Newer majors
+      exist; Dependabot will propose them.
+    - The default permission of the repository token is still `write`
+      (`00-inventory.md`, section 2.3). The workflows now override it; changing
+      the setting is the owner's action.
+  - Changes to the release procedure that the owner should confirm:
+    - TODO(owner): Publishing is now refused outside the default branch. Before,
+      the workflow could publish from any branch. Keep?
+    - TODO(owner): Each release now creates a git tag and a GitHub release named
+      `v<version>`. Is that the tag format you want?
 
 - [ ] **T4 Vulnerability handling** (needs T1)
   - `07-vulnerability-handling.md`: intake, triage, fix, release, advisory, and

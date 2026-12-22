@@ -8,10 +8,13 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
 - **How:** reading the files named below, `dotnet list package`, the published
   package's `.nuspec`, and read-only queries of the GitHub repository settings
   (`gh api`). Each query is named next to the fact it supports.
-- **Not on `master` yet:** pull request #8 (`hardening_11_1_1`) and branch
-  `hardening_stage2` change the PDF parser, the validator, the password hashers
-  and `EmailFpe`. Section 5 marks the rows they affect. Re-check this inventory
-  when they merge.
+- **Product changes merged into this branch:** on the owner's decision of
+  2026-12-22 (one working branch, one pull request) the branches
+  `hardening_11_1_1` (former pull request #8) and `hardening_stage2` were
+  merged here. They change the PDF parser, the validator, the password hashers
+  and `EmailFpe`, and set the version to 11.2.0. Section 5 marks the rows they
+  affect; the tables below still describe `master`. Re-check this inventory
+  when this branch merges.
 - **Changed on this branch after the snapshot** (the tables below still show
   the snapshot):
   - `.github/workflows/cra-evidence.yml` was added (task T2).
@@ -21,6 +24,12 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
     framework (10.0.16 for `net10.0`, 11.0.1 for `net11.0`). A package built
     from this branch declares 10.0.16 in its `net10.0` group, so sections 3.1
     to 3.3 change for `net10.0` once this is released.
+  - Task T3 changed the pipeline, so sections 1 and 2 no longer describe this
+    branch: `publish-nuget.yml` now produces provenance and a GitHub release
+    with the evidence, and publishes from the default branch only; every
+    action is pinned and every workflow declares its permissions;
+    `.github/dependabot.yml` and `.config/dotnet-tools.json` were added. See
+    `CRA-TASK.md`, T3, and `evidence/README.md`.
   - `.claude/` was replaced by a smaller set of tooling files written for this
     repository (see `AGENTS.md`, section "Agent tooling"). The files of the
     other project are gone from the tree but remain in the history of `master`.
