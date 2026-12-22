@@ -62,6 +62,9 @@ path and command they name must exist here.
   `nuget-update`, and the generic test audits (`assertion-quality`, `test-anti-patterns`, `test-gap-analysis`,
   `coverage-analysis`, with `test-analysis-extensions` as their .NET lookup table and the list of this
   repository's test conventions).
+- `output-styles/` — `asd-ste-100`: replies to the operator in Simplified Technical English (short sentences, active
+  voice, one word for one meaning). It governs prose to the operator only, never code, file contents, commit messages
+  or quoted output.
 - Local, untracked: `.claude/settings.local.json`. Nothing under `.claude/` may contain machine paths,
   personal data or material from another project.
 
