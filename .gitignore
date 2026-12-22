@@ -271,3 +271,5 @@ out_temp/
 
 # Jetbrains Rider
 .idea/
+# Claude Code: local, per-machine settings
+.claude/settings.local.json

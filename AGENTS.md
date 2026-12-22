@@ -45,6 +45,25 @@ cd Sources/Benchmark && ./run.cmd         # BenchmarkDotNet (Release, net10.0)
 - **Timestamps (RFC 3161):** `ITimestampClient` (`AbstractTimestampClient` = HTTP transport, `MicrosoftTimestampClient`/`BouncyCastleTimestampClient` encode the request and check the response) stamps the digest of the CMS signature *value* (`AbstractPdfSigner.GetSignatureValue`); the token is stored as the unsigned attribute `id-aa-signatureTimeStampToken` (`AddSignatureTimestamp`). Tests use `FakeTimestampAuthority` (an in-process `HttpMessageHandler`); its `Time` must lie inside its certificate's validity or BC answers with a rejection. `PdfSignatureFormat.CadesDetached` only changes `/SubFilter`.
 - KATs pinned in tests: HChaCha20 (IETF draft), FF1 (NIST samples), HKDF (RFC 5869), AES-KW (RFC 5649), AES-GCM-SIV (RFC 8452), Ed25519 (RFC 8032).
 
+## Agent tooling (`.claude/`)
+
+Rules live in this file; the files under `.claude/` only apply them. Keep them about this repository: every
+path and command they name must exist here.
+
+- `agents/` — read-only roles run as subagents: `reviewer` (diff against the invariants above),
+  `hostile-input-reviewer` (attacker's pass over parsers and validators), `verifier` (do the tests prove the
+  claim), `packages-update` (NuGet survey), `leak-scan` (before a push to this public repository),
+  `compliance` (the evidence folder under `compliance/`, `SECURITY.md`, CI hygiene; the only one that writes,
+  and never product code).
+- `commands/` — `/check` (build both frameworks, run all tests), `/bench <filter>` (BenchmarkDotNet).
+- `skills/` — procedures: `new-primitive` (interface, two implementations, known-answer and compare tests),
+  `fuzz-input` (hostile-input corpus), `mutate` (prove a test can fail), `spec` (plan in `docs/` before code),
+  `nuget-update`, and the generic test audits (`assertion-quality`, `test-anti-patterns`, `test-gap-analysis`,
+  `coverage-analysis`, with `test-analysis-extensions` as their .NET lookup table and the list of this
+  repository's test conventions).
+- Local, untracked: `.claude/settings.local.json`. Nothing under `.claude/` may contain machine paths,
+  personal data or material from another project.
+
 ## Git
 
 - Main branch: `master`. Long-running feature branches: `hashers` (refactor into `Abstractions/` folders), `net10` (source of the current structure).

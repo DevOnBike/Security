@@ -1,75 +1,33 @@
 ---
-description: Full gate — build the solution with CI flags, then run the whole test suite
-argument-hint: (no arguments)
-allowed-tools: Write, Edit, Bash(python .claude/do-check.py), Bash(python Scripts/check_agent_definitions.py), Bash(python Scripts/plan_gate_check.py)
+description: Full gate — build the solution for both target frameworks, then run the whole test suite
+argument-hint: "[net10.0|net11.0]  (optional: test a single framework while iterating)"
+allowed-tools: Bash(dotnet build:*), Bash(dotnet test:*)
 ---
 
-Run the standard gate for this repository: build everything, then run every test.
+Run the standard gate for this repository and report the result faithfully.
 
-Write this into `.claude\do-check.py` and execute it with
-`python .claude/do-check.py`. Do not run `dotnet` directly — every command in this repo goes
-through `do.py`.
+1. Build everything in Release, both target frameworks:
 
-```python
-"""Full gate: solution build with CI flags, then the whole test suite."""
-import re
-import subprocess
-import sys
+   ```bash
+   dotnet build Security.sln -c Release --nologo
+   ```
 
-sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
+   The build must finish without errors and without **new** warnings. List any warning with its code and file.
 
-SLN = r'D:\DevSec\DevSec.sln'
-TESTS = r'D:\DevSec\Tests\Tests.csproj'
+2. Run the tests. With no argument, run both frameworks; with `$ARGUMENTS` set to `net10.0` or `net11.0`,
+   run only that one:
 
+   ```bash
+   dotnet test Tests/Tests.csproj -c Release --no-build --nologo            # both frameworks
+   dotnet test Tests/Tests.csproj -c Release --no-build --nologo -f net10.0  # one framework
+   ```
 
-def run(a):
-    return subprocess.run(a, capture_output=True, text=True, encoding="utf-8", errors="replace")
+3. Report, per target framework: passed, failed, skipped, duration. For a failure give the test name, the
+   assertion message and the first stack frame inside `Sources/Main` or `Tests`.
 
+Rules:
 
-print("=== build ===")
-b = run(["dotnet", "build", SLN, "-c", "Release", "--no-incremental", "--nologo"])
-errors = sorted({l.strip() for l in (b.stdout + b.stderr).splitlines() if ": error " in l})
-print(f"  rc={b.returncode}  errors={len(errors)}")
-for e in errors[:15]:
-    print("  " + e[:200])
-if b.returncode != 0:
-    sys.exit(1)
-
-print("\n=== tests ===")
-t = run(["dotnet", "test", TESTS, "-c", "Release", "--nologo"])
-for line in (t.stdout + t.stderr).splitlines():
-    if re.search(r"(owodzenie!|iepowodzenie!|Failed!|Passed!)", line):
-        print("  " + line.strip()[:200])
-print(f"  rc={t.returncode}")
-```
-
-Non-negotiables baked into the script above — do not "simplify" them away:
-
-- **`-c Release` always.** Debug numbers and Debug behaviour are not this project's contract.
-- **`--no-incremental`.** An incremental build in this repo has reported `rc=0` without compiling
-  anything, which turns a broken change into a green light.
-- **No `-p:TreatWarningsAsErrors=true` without `-p:GenerateDocumentationFile=false`.** Omitting the
-  second flag produces ~15 phantom XML-doc errors that have nothing to do with the change under test.
-
-If a test fails, re-run with `--logger "console;verbosity=detailed"` and report the **test name** before
-diagnosing anything. A bare exit code is not a finding — this repo has twice lost a real failure because
-the output filter kept only the summary line.
-
-## Then the two checks the compiler cannot make
-
-Run both and report them beside the suite numbers. They are seconds each and they cover the two places
-where this repository has been broken **without anything turning red**:
-
-```
-python Scripts/check_agent_definitions.py
-python Scripts/plan_gate_check.py
-```
-
-- **`check_agent_definitions.py`** — every `.claude/agents/*.md` must still parse as an agent. On
-  2026-08-10 one 0x01 byte in a frontmatter silently unregistered `devsec-developer`, the only agent
-  permitted to modify source, for two days: the file was on disk, `CLAUDE.md` described eleven agents, the
-  session offered ten, and no build or test could see any of it. The script self-tests first, so a clean
-  run means the checker still works rather than that it checked nothing.
-- **`plan_gate_check.py`** — plans that stopped between gates, and gate manifests that are missing,
-  unreadable, or say `NOT_REQUIRED` without a reason. **A non-zero exit here is not a build failure**; it
-  is a list of process debts. Report it, do not "fix" it by editing a plan's status line.
+- A single-framework run is not the gate. Say so in the report when an argument was given.
+- Do not rerun a failing test until it passes and then report green. A test that fails once and passes on a
+  rerun is flaky; report it as such.
+- Do not change code to make the gate pass as part of this command. Report and stop.
