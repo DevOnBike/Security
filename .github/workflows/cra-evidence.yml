@@ -1,20 +1,37 @@
-# Builds the product, runs the tests and stores the evidence that compliance/cra refers to:
-# an SBOM (CycloneDX JSON, one per target framework, transitive dependencies included),
-# a dependency vulnerability report and the test report.
+# Builds the product, runs the tests, packs the package and stores the evidence that
+# compliance/cra refers to: an SBOM (CycloneDX JSON, one per target framework, transitive
+# dependencies included), a dependency vulnerability report and the test report.
 #
-# It publishes nothing and needs no secrets.
+# It publishes nothing and needs no secrets. The release workflow (publish-nuget.yml) calls
+# it, so a release and a check on a pull request produce their evidence the same way.
 
 name: CRA evidence
 
 on:
   workflow_dispatch:
-  # A manual run is only possible once this file is on the default branch. Until then the
-  # pull request that changes this file or the CRA folder runs it.
   pull_request:
     branches: [ "master" ]
     paths:
       - ".github/workflows/cra-evidence.yml"
+      - ".github/workflows/publish-nuget.yml"
+      - ".config/dotnet-tools.json"
       - "compliance/cra/**"
+  workflow_call:
+    inputs:
+      version:
+        description: "Version to pack. Empty: the <Version> of Sources/Main/Main.csproj."
+        type: string
+        required: false
+        default: ""
+      mode:
+        description: "release: pack exactly this version. dry-run or evidence: add a suffix, so the package cannot be taken for a release."
+        type: string
+        required: false
+        default: "evidence"
+    outputs:
+      version:
+        description: "The version of the packed package; also the suffix of every artefact name."
+        value: ${{ jobs.evidence.outputs.version }}
 
 permissions:
   contents: read
@@ -22,6 +39,8 @@ permissions:
 jobs:
   evidence:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.product.outputs.version }}
 
     steps:
     - name: Checkout code
@@ -38,17 +57,38 @@ jobs:
 
     - name: Read the product version
       id: product
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        MODE: ${{ inputs.mode || 'evidence' }}
       run: |
-        version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Sources/Main/Main.csproj | head -n 1)
-        test -n "$version"
+        base="$INPUT_VERSION"
+        if [ -z "$base" ]; then
+          base=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Sources/Main/Main.csproj | head -n 1)
+        fi
+        if ! printf '%s' "$base" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+          echo "::error::'$base' is not a version of the form 1.2.3 or 1.2.3-beta.4"
+          exit 1
+        fi
+        case "$MODE" in
+          release)  version="$base" ;;
+          dry-run)  version="$base-dryrun.$GITHUB_RUN_NUMBER" ;;
+          evidence) version="$base-evidence.$GITHUB_RUN_NUMBER" ;;
+          *) echo "::error::unknown mode '$MODE'"; exit 1 ;;
+        esac
         echo "version=$version" >> "$GITHUB_OUTPUT"
-        mkdir -p evidence/sbom evidence/scan evidence/tests
+        echo "sha_short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+        echo "Package version: $version (mode: $MODE)" >> "$GITHUB_STEP_SUMMARY"
+        mkdir -p packages evidence/sbom evidence/scan evidence/tests
 
-    - name: Restore dependencies
-      run: dotnet restore Security.sln
+    - name: Restore dependencies and tools
+      run: |
+        dotnet restore Security.sln
+        dotnet tool restore
 
     - name: Build
-      run: dotnet build Security.sln -c Release --no-restore
+      env:
+        SHA_SHORT: ${{ steps.product.outputs.sha_short }}
+      run: dotnet build Security.sln -c Release --no-restore "-p:SourceRevisionId=$SHA_SHORT"
 
     - name: Test
       run: >
@@ -56,20 +96,28 @@ jobs:
         --logger "trx;LogFilePrefix=tests"
         --results-directory evidence/tests
 
+    - name: Pack
+      env:
+        PACKAGE_VERSION: ${{ steps.product.outputs.version }}
+      run: >
+        dotnet pack Sources/Main/Main.csproj -c Release --no-build
+        "-p:RepositoryCommit=$GITHUB_SHA"
+        "-p:Version=$PACKAGE_VERSION"
+        --output ./packages
+
     - name: Generate SBOM (CycloneDX JSON)
       env:
-        PRODUCT_VERSION: ${{ steps.product.outputs.version }}
+        PACKAGE_VERSION: ${{ steps.product.outputs.version }}
       run: |
-        dotnet tool install CycloneDX --version 6.3.2 --tool-path ./.tools
         for framework in net10.0 net11.0; do
-          ./.tools/dotnet-CycloneDX Sources/Main/Main.csproj \
+          dotnet tool run dotnet-CycloneDX -- Sources/Main/Main.csproj \
             --framework "$framework" \
             --output evidence/sbom \
             --filename "sbom-$framework.cdx.json" \
             --output-format Json \
             --set-type Library \
             --set-name DevOnBike.Heimdall \
-            --set-version "$PRODUCT_VERSION"
+            --set-version "$PACKAGE_VERSION"
         done
 
     - name: Check the SBOM files
@@ -92,6 +140,14 @@ jobs:
         if [ "$count" -gt 0 ]; then
           echo "::warning::$count known vulnerabilities in the dependencies; see the vulnerability-scan artefact"
         fi
+
+    - name: Upload package
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: package-${{ steps.product.outputs.version }}
+        path: packages
+        if-no-files-found: error
+        retention-days: 90
 
     - name: Upload SBOM
       if: always()
