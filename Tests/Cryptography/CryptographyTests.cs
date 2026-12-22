@@ -232,11 +232,39 @@ namespace DevOnBike.Security.Tests.Cryptography
                 $"expected a tag mismatch, got {exception?.GetType().Name ?? "no exception"}");
         }
 
+        // the shortest genuine payload: an empty plaintext gives exactly nonce + tag, and it must decrypt
+        [Theory]
+        [InlineData(false, 28)]
+        [InlineData(true, 40)]
+        public void EmptyPlaintext_Should_GiveAPayloadOfNonceAndTag_ThatBothImplementationsDecrypt(bool extendedNonce, int expectedLength)
+        {
+            var random = new DefaultRandom();
+            var key = extendedNonce ? CreateXChaChaKey() : CreateChaChaKey();
+
+            (Func<ISecret, byte[], byte[]> Encrypt, Func<ISecret, byte[], byte[]> Decrypt)[] implementations = extendedNonce
+                ? [(new MicrosoftXChaCha20Poly1305(random).Encrypt, new MicrosoftXChaCha20Poly1305(random).Decrypt),
+                   (new BouncyCastleXChaCha20Poly1305(random).Encrypt, new BouncyCastleXChaCha20Poly1305(random).Decrypt)]
+                : [(new MicrosoftChaCha20Poly1305(random).Encrypt, new MicrosoftChaCha20Poly1305(random).Decrypt),
+                   (new BouncyCastleChaCha20Poly1305(random).Encrypt, new BouncyCastleChaCha20Poly1305(random).Decrypt)];
+
+            foreach (var from in implementations)
+            {
+                var payload = from.Encrypt(key, []);
+
+                Assert.Equal(expectedLength, payload.Length);
+
+                foreach (var to in implementations)
+                {
+                    Assert.Empty(to.Decrypt(key, payload));
+                }
+            }
+        }
+
         private (Func<ISecret, byte[], byte[]> Decrypt, ISecret Key, int MinimumLength) CreateChaCha(string implementation)
         {
             var random = new DefaultRandom();
-            const int chaCha = ChaCha20Constants.NonceSizeInBytes + ChaCha20Constants.TagSizeInBytes;
-            const int xChaCha = XChaCha20Constants.NonceSizeInBytes + XChaCha20Constants.TagSizeInBytes;
+            const int chaCha = 12 + 16; // RFC 8439: 96-bit nonce, 128-bit tag. Literals, so a wrong constant in the library cannot move the test with it
+            const int xChaCha = 24 + 16; // draft-irtf-cfrg-xchacha: 192-bit nonce
 
             return implementation switch
             {
