@@ -126,12 +126,12 @@ To do. Every item below is not started and needs the owner's go-ahead. "Proposed
 
 ### Found while the documentation comments were written (2026-12-22)
 
-Commit `b0ad808` added documentation comments. The comment audit reported the points below. Each was checked in the code on 2026-12-22 where the entry says "confirmed". All are not started and need the owner's go-ahead. The proposed fixes are suggestions; nobody decided them.
+Commit `b0ad808` added documentation comments. The comment audit reported the points below. Each was checked in the code on 2026-12-22 where the entry says "confirmed". The first is done (owner's instruction of 2026-12-22); the other five are not started and need the owner's go-ahead. The proposed fixes are suggestions; nobody decided them.
 
-- [ ] **`BouncyCastleHkdfKeyDerivationFunction` copies the key material and does not zero the copy.**
-  - What and where: `Sources/Main/Cryptography/BouncyCastleHkdfKeyDerivationFunction.cs` passes `ikm.ToArray()` to `HkdfParameters`; the file contains no call that zeroes that array. Confirmed.
-  - Proposed fix: keep the copy in a variable and zero it in a `finally` block. Effort: S.
-  - State: not started; needs the owner's go-ahead.
+- [x] **`BouncyCastleHkdfKeyDerivationFunction` copied the key material and did not zero the copy.**
+  - What and where: `Sources/Main/Cryptography/BouncyCastleHkdfKeyDerivationFunction.cs` passed `ikm.ToArray()` to `HkdfParameters` and never zeroed that array. Confirmed before the fix.
+  - Done in commit `b6443eb` (11.2.0, not released): `DeriveKey` keeps the copy in a variable and zeroes it in a `finally` block (`CryptographicOperations.ZeroMemory`).
+  - Limit that stays: the copies that Bouncy Castle makes of the key material inside its own objects cannot be reached; they stay in memory until they are collected. No test observes the wipe.
 - [ ] **`PasswordHasherOptions.Default` and `Argon2PasswordHasherOptions.Default` are shared mutable instances.**
   - What and where: both are `public static readonly` fields named `Default`, made with `new()`, on classes whose properties have public setters (`Sources/Main/Hashing/PasswordHasherOptions.cs`, `Argon2PasswordHasherOptions.cs`), so a change through `Default` reaches every user of it. Confirmed.
   - Proposed fix: return a new instance from `Default`, or make the properties init-only (a change of the public API, so a major version). Effort: S to M.

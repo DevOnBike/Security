@@ -28,10 +28,12 @@ legal text is not reproduced.
 | `README.md` of the repository | Features with examples, the validation options of PDF signatures, the security section with "Conditions of secure use" |
 | `SECURITY.md` | How to report a vulnerability, what happens next, supported versions |
 | Documentation comments of the public types (shipped as `DevOnBike.Heimdall.xml` in the package) | Limits and security notes of each class and option |
+| `CHANGELOG.md` of the repository (since commit `7b4204e`); its short form is `PackageReleaseNotes` in `Sources/Main/Main.csproj`, which goes into the package | What a caller can see in each version, from 11.2.0 on: the changes that can break an application first ("Read before you update"), then the security changes with the register entries, what was added, and known limits |
 | This file | All items of Annex II in one place |
 
-The links from the package to `SECURITY.md` and to this file point to the
-default branch. They work only after this branch is merged.
+The links from the package to `SECURITY.md`, to this file and to
+`CHANGELOG.md` point to the default branch. They work only after this
+branch is merged; `CHANGELOG.md` is not on `master` today.
 
 ## Item 1: manufacturer and contact
 
@@ -285,6 +287,12 @@ active ([09-support-period.md](09-support-period.md)).
 
 ### 8(b) How changes can affect the security of data
 
+Where the user reads this for a version: `CHANGELOG.md`, section "Read
+before you update" of that version (kept since commit `7b4204e`; 11.2.0 is
+its first entry, and nothing was kept for 11.1.0 and earlier). The release
+notes of the package name the three largest changes and link to it. The
+points below are the conditions that hold across versions.
+
 - **Options of the password hashers.** New records use the current options;
   stored records are verified against the bounds
   (`MinIterationsOnVerify`, `MaxIterationsOnVerify` and the Argon2id bounds).
@@ -326,12 +334,16 @@ in the application and releases the application again.
    `https://github.com/DevOnBike/Security`. A vulnerable version is marked as
    deprecated on nuget.org
    ([07-vulnerability-handling.md](07-vulnerability-handling.md), section 5).
+   What a version changes is in `CHANGELOG.md`, section "Security" of that
+   version, and in short in the release notes that nuget.org shows.
 2. To find a known vulnerable version in an application:
    `dotnet list package --vulnerable --include-transitive`.
 3. To update: `dotnet add package DevOnBike.Heimdall` installs the latest
    version; or set the version in the project file.
 
-No advisory is published yet, and step 1 has not been used.
+No advisory is published yet, and step 1 has not been used. The changelog
+and the release notes of 11.2.0 are written and not published: the version
+is not released.
 
 ### 8(d) Secure decommissioning; removal of user data
 
@@ -378,7 +390,9 @@ section 2). No SBOM exists for the versions released so far.
   for points 1, 6, 7, 9 and 14, are not released (commit `49fa812`). Point 18
   is not released either (commits `886797c` and `d00ce82`); its condition on
   a key derivation function of the caller is not in the documentation
-  comments or in `README.md`. No release notes exist for 11.2.0. The
+  comments, in `README.md` or in `CHANGELOG.md`. Release notes for 11.2.0
+  are written (`CHANGELOG.md`, `PackageReleaseNotes`; commit `7b4204e`) and
+  reach a user only with the release and the merge. The
   conditions do not cover the seven
   deferred findings of the key and signature tests
   ([02-risk-assessment.md](02-risk-assessment.md), section 6.24;

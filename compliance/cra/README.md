@@ -44,12 +44,15 @@ vulnerability, supported versions), `.github/workflows/cra-evidence.yml` and
 ## Status against Annex I
 
 Details, the evidence in full and the meaning of each status are in
-[03-annex-I-mapping.md](03-annex-I-mapping.md). State: commit `d00ce82` on branch
+[03-annex-I-mapping.md](03-annex-I-mapping.md). State: commit `7b4204e` on branch
 `cra-file`, with the owner's decisions of 2026-12-22 (second round, and the
-third message on the findings of the key and signature tests). The workflow
+third message on the findings of the key and signature tests; fourth
+message on five closing items). The workflow
 runs named are those of commit `0153e95`. For the commits after it the
-suite was run locally on Windows (1007 tests on `net10.0`, 1031 on
-`net11.0`, 0 failed); for CI see the checks of pull request #9.
+suite was run locally on Windows (1011 tests on `net10.0`, 1035 on
+`net11.0`, 0 failed); CI on commit `7b4204e` ended with success on Linux and
+on Windows with the same totals (run 51164738911), and for the commits
+between see the checks of pull request #9.
 Version 11.2.0 is not released and has no release date.
 
 | Status | Requirements |
@@ -72,7 +75,7 @@ Version 11.2.0 is not released and has no release date.
 | I (2)(f) Integrity | partly met | Tamper tests; PDF validator policy; build provenance (dry run 51097220172) | Later PDF revisions not evaluated; open findings in signature verification (K-2, K-3, K-9, deferred); no author signature; release jobs never ran | Release 11.2.0 and check it; go-ahead for the queued and the deferred work |
 | I (2)(g) Data minimisation | met | No storage, no telemetry; only a digest goes to a time-stamping authority | None known | None |
 | I (2)(h) Availability | partly met | `PdfLimits.cs`, bounds on password records, damage tests; `MaxDocumentLength` and `MaxChainCertificates` for validation (commit `49fa812`); hostile-input tests for keys and signatures | Validation holds the document in memory and the default limit is 256 MiB; exception types for bad keys and ciphertexts not unified (K-5 to K-7, deferred; K-4 fixed and tested); two points of the review of the hybrid fix deferred (R-4, R-5); no fuzz harness | Go-ahead for a fuzz harness, for streaming validation and for the deferred work |
-| I (2)(i) No negative impact on other services | partly met | No listener; time-stamping, certificate downloads and revocation checks off by default | Chain building now runs by default; the reviewer's probe saw no request (Windows), but no repository test shows that validation with default options sends no request | Go-ahead for such a test |
+| I (2)(i) No negative impact on other services | partly met | No listener; time-stamping, certificate downloads and revocation checks off by default | A test observes it since commit `97dc89d` (`Tests/PdfSigning/NoNetworkAccessTests.cs`; passed on Linux and Windows, run 51164738911). Left: macOS not tested; the chain of a time-stamp token not covered | Go-ahead for the time-stamp case; decide on macOS |
 | I (2)(j) Limited attack surface | partly met | No listener, no `unsafe` code, network features off by default | Hand-written PDF parser without a fuzz harness; time-stamping over `http` (risk accepted by the owner) | Go-ahead for a fuzz harness |
 | I (2)(k) Reduced impact of an incident | partly met | Zeroed key buffers, fail-closed validator, fixed limits | No help to separate contexts under one key | Go-ahead for associated data (12.0) |
 | I (2)(l) Recording and monitoring | not applicable | The library has no log; it reports to the caller | | None; confirmed on 2026-12-22 |
@@ -82,14 +85,14 @@ Version 11.2.0 is not released and has no release date.
 
 | Requirement | Status | Evidence | Gap | Owner action |
 | --- | --- | --- | --- | --- |
-| II (1) Vulnerabilities and components documented; SBOM | partly met | [registers/vulnerabilities.md](registers/vulnerabilities.md); SBOM artefact of run 51146982080 | No SBOM for a released version; severity only proposed; HEIM-2026-003 without severity, affected versions or advisory decision; alert proposal not applied | Release 11.2.0; approve the severity; decide severity and advisory for HEIM-2026-003; apply the alert proposal |
+| II (1) Vulnerabilities and components documented; SBOM | partly met | [registers/vulnerabilities.md](registers/vulnerabilities.md); SBOM artefact of run 51146982080 | No SBOM for a released version; severity only proposed; HEIM-2026-003 without severity, affected versions or advisory decision; of the alert proposal only the fix of `cleanup.ps1` is done, no alert closed | Release 11.2.0; approve the severity; decide severity and advisory for HEIM-2026-003; apply the alert proposal |
 | II (2) Remediation without delay | partly met | [07-vulnerability-handling.md](07-vulnerability-handling.md), sections 3 to 5; fixes on this branch | Fixes not released; no fix for 10.x, which is not supported | Release 11.2.0 |
 | II (3) Regular tests and reviews | partly met | CI on Linux and Windows, CodeQL, hostile-input tests, coverage 90.5 %; review of the validator change; a review before each major and minor release is defined ([07-vulnerability-handling.md](07-vulnerability-handling.md), section 11) | No record of such a review yet; macOS off; no outside review; seven findings and three points of the review of the hybrid fix deferred | Write the first review record with 11.2.0 |
 | II (4) Disclosure of fixed vulnerabilities | partly met | [07-vulnerability-handling.md](07-vulnerability-handling.md), section 6 | Never used | Publish advisories after 11.2.0 |
 | II (5) Coordinated disclosure policy | partly met | `SECURITY.md`; [07-vulnerability-handling.md](07-vulnerability-handling.md), section 8; private reporting enabled | Not on the default branch yet; never used | Merge to the default branch |
 | II (6) Contact address | partly met | Private reporting form and e-mail address in `SECURITY.md`; the form is linked from `README.md` | Not on the default branch yet; never used | Merge to the default branch |
 | II (7) Secure distribution of updates | partly met | Trusted Publishing, provenance, checksums ([evidence/README.md](evidence/README.md)) | No real release with the pipeline; no author signature | Release 11.2.0 and check it |
-| II (8) Updates free of charge, with advisory messages | partly met | `SECURITY.md`; MIT licence | No advisory yet; fixes not released; no update for 10.x | Release 11.2.0; publish advisories |
+| II (8) Updates free of charge, with advisory messages | partly met | `SECURITY.md`; MIT licence; `CHANGELOG.md` and package release notes for 11.2.0 (commit `7b4204e`) | No advisory yet; fixes not released; no update for 10.x | Release 11.2.0; publish advisories |
 
 ## Open items for the owner
 
@@ -118,8 +121,9 @@ What the decisions leave for the owner to do:
   publish the two advisories.
 - Approve or change the proposed severity in
   [registers/vulnerabilities.md](registers/vulnerabilities.md).
-- Apply the proposal for the 19 code scanning alerts
-  ([00-inventory.md](00-inventory.md), section 6.3).
+- Apply the rest of the proposal for the 19 code scanning alerts
+  ([00-inventory.md](00-inventory.md), section 6.3): the dismissals, and the
+  check after the merge. The fix of `cleanup.ps1` is done (commit `03e6006`).
 - Set branch protection and the default workflow token permission.
 - Set up the mirror on a second hosting provider
   ([04-technical-documentation.md](04-technical-documentation.md), section 3).
@@ -138,7 +142,8 @@ Every gap, with a proposed fix, an effort and a priority, is an item in
 
 Made on 2026-12-22 with the command of the section "Open items for the
 owner", and made again the same day after the owner's decision on the
-findings of the key and signature tests. The command finds 40 lines with the
+findings of the key and signature tests and after the five closing items of
+the branch. The command finds 40 lines with the
 marker outside [CRA-TASK.md](CRA-TASK.md) and outside this file: 38 are items
 and 2 only name the marker. All 40 are listed below, grouped by file, with
 the line number of that day. `SECURITY.md` has none.
@@ -154,9 +159,9 @@ five files, and the alert proposal in three places.
 
 **[00-inventory.md](00-inventory.md)** (3)
 
-- Line 444: Apply the proposal for the 19 open code scanning alerts (section 6.3): dismiss 15 DevSkim alerts, decide on `cleanup.ps1`, check the 3 CodeQL alerts after the merge.
-- Line 473: Give the full postal address (section 8, item 1).
-- Line 477: Apply the alert proposal (section 8, item 4; the same action as line 444).
+- Line 457: Apply the proposal for the 19 open code scanning alerts (section 6.3): dismiss 15 DevSkim alerts; after the merge check the 3 CodeQL alerts and dismiss the alert of `cleanup.ps1` as fixed (the fix is done, commit `03e6006`).
+- Line 487: Give the full postal address (section 8, item 1).
+- Line 491: Apply the rest of the alert proposal (section 8, item 4; the same action as line 457).
 
 **[01-scope-and-role.md](01-scope-and-role.md)** (7)
 
@@ -171,9 +176,9 @@ five files, and the alert proposal in three places.
 **[02-risk-assessment.md](02-risk-assessment.md)** (4)
 
 - Line 18: Confirm or change the ratings; decide on each open risk of section 8.
-- Line 571: Approve or change the proposed severity of HEIM-2026-001 and HEIM-2026-002 (section 8, row 1).
-- Line 572: Apply the result of the review of the 19 alerts (section 8, row 2).
-- Line 582: Set branch protection and the default workflow token permission (section 8, row 12).
+- Line 585: Approve or change the proposed severity of HEIM-2026-001 and HEIM-2026-002 (section 8, row 1).
+- Line 586: Apply the rest of the result of the review of the 19 alerts (section 8, row 2; the same action).
+- Line 596: Set branch protection and the default workflow token permission (section 8, row 12).
 
 **[04-technical-documentation.md](04-technical-documentation.md)** (5)
 
@@ -186,7 +191,7 @@ five files, and the alert proposal in three places.
 **[05-user-information.md](05-user-information.md)** (2)
 
 - Line 18: Not an item: the line explains the marker.
-- Line 41: Give the full postal address (item 1).
+- Line 43: Give the full postal address (item 1).
 
 **[06-eu-declaration-of-conformity.DRAFT.md](06-eu-declaration-of-conformity.DRAFT.md)** (6)
 
@@ -200,7 +205,7 @@ five files, and the alert proposal in three places.
 **[07-vulnerability-handling.md](07-vulnerability-handling.md)** (2)
 
 - Line 35: Decide which address authorities get for a forwarded report (section 2).
-- Line 228: Decide the file or folder that holds the records of the security review before a release (section 11).
+- Line 230: Decide the file or folder that holds the records of the security review before a release (section 11).
 
 **[08-reporting-procedure.md](08-reporting-procedure.md)** (2)
 

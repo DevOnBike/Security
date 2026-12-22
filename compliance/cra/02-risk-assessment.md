@@ -40,6 +40,14 @@ independent review. Updated: rows P12-3, P15-1 and P15-2, section 6.24, and
 sections 7, 8 and 12. No rating was changed. The proposal for P15-1 is
 withdrawn.
 
+Fourth update of 2026-12-22, for the owner's instruction "do all of them" on
+five closing items (fourth message, as the main session relayed it; not
+verified) and commits `97dc89d`, `b6443eb`, `03e6006` and `7b4204e`: a test
+that default PDF validation sends no request (row B2-1), the wipe of a copy
+of key material (row B4-1), the fix of `cleanup.ps1` (row C-2), the
+changelog, and the mutation numbers of section 6.24. Updated: those rows and
+sections 8, 9 and 12. No rating was changed.
+
 Requirements are named by article or annex number and a short label; the
 wording of the legal text is not reproduced.
 
@@ -173,7 +181,7 @@ is `Tests/PdfSigning/HostileInputTests.cs`.
 | ID | Threat | STRIDE | L | I | Risk | Treatment and evidence | Residual |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | C-1 | The versions on nuget.org contain known weaknesses that are fixed only on this branch: HEIM-2026-001 (PDF signing and validation, version 11.1.0) and HEIM-2026-002 (password hashers and `EmailFpe`, 11.1.0 and earlier, including the 10.x line). They are described on public branches. | S, T, D | Medium | High | High | Reduce: the fixes and their tests are on this branch ([registers/vulnerabilities.md](registers/vulnerabilities.md), `docs/hardening-plan.md`). Owner's decisions of 2026-12-22: everything goes out in one package, 11.2.0; the 10.x line is not supported and gets no fix, and its users move to 11.2.0 or later, which also targets `net10.0`; both findings get a public advisory after the release. Not done: the release of 11.2.0 (no date; it needs the owner's separate go-ahead); the deprecation of the 10.x versions on nuget.org (owner's action at the release); the approval of the proposed severity; the advisories. | **High** until 11.2.0 is released. After that, the 10.x and 0.0.x versions stay on nuget.org with the weaknesses of HEIM-2026-002. The treatment for them is the deprecation notice and the advisory. Nobody checked how much the public API changed between 10.x and 11.x, so the cost of the move is not known. |
-| C-2 | 19 open code scanning alerts on `master` (3 CodeQL, 16 DevSkim). | Unknown | Not rated | Not rated | Not rated | Read on 2026-12-22 with the owner's permission; a proposal exists and is not applied, because dismissals are the owner's action ([00-inventory.md](00-inventory.md), section 6.3). 3 CodeQL alerts (`actions/missing-workflow-permissions` in `.github/workflows/build.yml`): fixed on this branch, expected to close after the merge, not verified on `master`. 12 DevSkim alerts (DS172412, "unsafe code", six files under `Sources/Main`): the flagged code no longer exists on `master` or on this branch. 2 DevSkim alerts (DS173237, `Tests/Hashing/Sha3256Tests.cs`): the digest of a public test vector, a false positive. 1 DevSkim alert (DS440100, `Tests/Pqc/HybridTests.cs`): a named curve in a test. 1 DevSkim alert (DS113853, `cleanup.ps1`, line 1): a real finding in a developer script outside the package; fix proposed, not done. | Not rated. No open alert points at a live weakness in `Sources/Main`. DevSkim last analysed an old commit and its workflow is removed, so its alerts never close by themselves and say nothing about code added later. Open (owner): apply the proposal. |
+| C-2 | 19 open code scanning alerts on `master` (3 CodeQL, 16 DevSkim). | Unknown | Not rated | Not rated | Not rated | Read on 2026-12-22 with the owner's permission; a proposal exists and is not applied, because dismissals are the owner's action ([00-inventory.md](00-inventory.md), section 6.3). 3 CodeQL alerts (`actions/missing-workflow-permissions` in `.github/workflows/build.yml`): fixed on this branch, expected to close after the merge, not verified on `master`. 12 DevSkim alerts (DS172412, "unsafe code", six files under `Sources/Main`): the flagged code no longer exists on `master` or on this branch. 2 DevSkim alerts (DS173237, `Tests/Hashing/Sha3256Tests.cs`): the digest of a public test vector, a false positive. 1 DevSkim alert (DS440100, `Tests/Pqc/HybridTests.cs`): a named curve in a test. 1 DevSkim alert (DS113853, `cleanup.ps1`, line 1): a real finding in a developer script outside the package; the line is removed on this branch (commit `03e6006`). The alert stays open on `master` until the merge, and after it too until somebody closes it, because DevSkim no longer runs. | Not rated. No open alert points at a live weakness in `Sources/Main`. DevSkim last analysed an old commit and its workflow is removed, so its alerts never close by themselves and say nothing about code added later. Open (owner): dismiss the 15 DevSkim alerts as proposed; after the merge check that the 3 CodeQL alerts close, and dismiss the alert of `cleanup.ps1` as fixed. |
 
 ### 6.2 P1 PDF document to sign
 
@@ -344,7 +352,7 @@ Code: `Sources/Main/PostQuantumCryptography/PqcEnvelopedCryptoService.cs`,
 
 | ID | Threat | STRIDE | L | I | Risk | Treatment and evidence | Residual |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| B2-1 | A document makes the validating server contact addresses of the attacker's choice (issuer certificates, revocation data), which exposes the server's network position or delays validation. | I, D | High | Medium | High | Reduce: `BuildChain` sets `DisableCertificateDownloads` unless `AllowCertificateDownloads` is set; `RevocationMode` defaults to `NoCheck`; `UrlRetrievalTimeout` defaults to 10 seconds. `ValidationOptions_Should_BeSafeByDefault` pins these defaults. Changed for 11.2.0 (commit `49fa812`, P2-3): chain building is on by default. With default options the chain engine of the operating system therefore runs on certificates from the document, and the settings above are what keeps it off the network. The independent review of 2026-12-22 probed this on Windows: with default options no connection attempt reached AIA, OCSP or CRL addresses on a loopback listener. | Low with the defaults. The probe of the reviewer is not a test in the repository, so no repository test observes that validation with default options sends no request. Not verified: Linux, macOS (downloads on macOS) and `net11.0`. When the integrator turns on online revocation or downloads, the addresses come from certificates inside the document; that is the integrator's decision. |
+| B2-1 | A document makes the validating server contact addresses of the attacker's choice (issuer certificates, revocation data), which exposes the server's network position or delays validation. | I, D | High | Medium | High | Reduce: `BuildChain` sets `DisableCertificateDownloads` unless `AllowCertificateDownloads` is set; `RevocationMode` defaults to `NoCheck`; `UrlRetrievalTimeout` defaults to 10 seconds. `ValidationOptions_Should_BeSafeByDefault` pins these defaults. Changed for 11.2.0 (commit `49fa812`, P2-3): chain building is on by default. With default options the chain engine of the operating system therefore runs on certificates from the document, and the settings above are what keeps it off the network. Observed since commit `97dc89d` by `Tests/PdfSigning/NoNetworkAccessTests.cs`: the signer certificate names a loopback listener for its issuer (AIA), its revocation list (CDP) and OCSP, and `Validate_Should_SendNoRequest_WithDefaultOptions_ForACertificateThatNamesDownloadAddresses` (issuer absent; both validators; array and stream; with and without trust anchors) and `Validate_Should_SendNoRevocationRequest_WithDefaultOptions_ForATrustedChain` require zero connections. Two controls show that the listener can be reached: `Validate_Should_ContactTheAddressInTheCertificate_OnlyWhenDownloadsAreAllowed` and `Validate_Should_ContactTheRevocationAddress_OnlyWhenRevocationCheckingIsOn`. Mutation by the main session (`net10.0`, Windows): with `DisableCertificateDownloads = false` one test fails; with revocation mode `Online` by default one test fails. | Low with the defaults. The four tests pass on Linux and on Windows on both target frameworks (run 51164738911 of the workflow "Tests" on commit `7b4204e`, read for this file). Not covered by the tests: the chain of a time-stamp token, which goes through the same `BuildChain` with the same options, and macOS, where nothing is tested. When the integrator turns on online revocation or downloads, the addresses come from certificates inside the document; that is the integrator's decision. |
 
 ### 6.17 B3 Files the library writes
 
@@ -356,7 +364,7 @@ Code: `Sources/Main/PostQuantumCryptography/PqcEnvelopedCryptoService.cs`,
 
 | ID | Threat | STRIDE | L | I | Risk | Treatment and evidence | Residual |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| B4-1 | Key material stays in memory after use and is exposed by a memory dump, a swap file or another defect of the application. | I | Low | High | Medium | Reduce: keys are filled into buffers on the pinned object heap that are zeroed on dispose (`Sources/Main/SafeByteArray.cs`, `SafeByteSpan.cs`); the library stores no key; `Tests/SafeMemoryTests.cs`. | Medium. Copies outside the library's control stay: the caller's `ISecret`, key objects inside Bouncy Castle and the runtime, private keys held as DER in `AsymmetricPrivateKey.Content`, and passwords passed as `string`. Accepted by the owner on 2026-12-22 as a limit of a managed runtime. Recorded after that acceptance and not part of it: the key classes keep the caller's array, and `Dispose` wipes the caller's buffer (K-8, section 6.24). |
+| B4-1 | Key material stays in memory after use and is exposed by a memory dump, a swap file or another defect of the application. | I | Low | High | Medium | Reduce: keys are filled into buffers on the pinned object heap that are zeroed on dispose (`Sources/Main/SafeByteArray.cs`, `SafeByteSpan.cs`); the library stores no key; `Tests/SafeMemoryTests.cs`. Since commit `b6443eb` `BouncyCastleHkdfKeyDerivationFunction` zeroes its own copy of the input key material; the copies that Bouncy Castle makes inside its objects stay until they are collected. | Medium. Copies outside the library's control stay: the caller's `ISecret`, key objects inside Bouncy Castle and the runtime, private keys held as DER in `AsymmetricPrivateKey.Content`, and passwords passed as `string`. Accepted by the owner on 2026-12-22 as a limit of a managed runtime. Recorded after that acceptance and not part of it: the key classes keep the caller's array, and `Dispose` wipes the caller's buffer (K-8, section 6.24). |
 
 ### 6.19 B5 Random numbers
 
@@ -487,14 +495,19 @@ Tests (all in `Tests/Pqc/`):
   rows K-1 and K-4 of the table above.
 - Run for this file on 2026-12-22, on Windows, in Release, at commit
   `d00ce82`: 1007 tests passed on `net10.0` and 1031 on `net11.0`, 0 failed.
-  The main session reported the same numbers. CI for these commits: see the
-  checks of pull request #9; no run was read for this file.
-- Mutation checks, as the test agent reported them (`net10.0`; not repeated
-  by the main session or for this file). Number of failing tests when the
-  code is changed: binding without the classical encapsulation 56; without
-  the post-quantum encapsulation 6; without the length prefixes 6; the
-  second attempt made also in strict mode 7 (decryptor) and 6 (service); no
-  second attempt 9 and 7; no translation of exceptions 42.
+  The main session reported the same numbers. The later result of the whole
+  suite is in section 12.
+- Mutation checks, run again by the main session after the fixes of the
+  review (`net10.0`, Windows; tests of `Tests/Pqc/` and
+  `NoNetworkAccessTests`, 413 tests without a change). They were not
+  repeated for this file. Number of failing tests when the code is changed:
+  binding without the bytes of the classical encapsulation 26; without the
+  post-quantum encapsulation 6; without the length prefixes 6; the
+  decryptor makes the second attempt also in strict mode 7; the service
+  does so 7; the decryptor never makes the second attempt 9; the service
+  never does 8; no translation of exceptions 44; the service derives new
+  keys the earlier way 33. These numbers replace those that the test agent
+  reported before the review fixes.
 
 Independent review: done on 2026-12-22 by the read-only reviewer agent for
 hostile input of this project. It is not a review by a party outside the
@@ -534,7 +547,8 @@ Remaining limits:
   `HybridDecryptor_Should_ThrowArgumentException_ForEmptyOrWrongLengthPqcEncapsulation`).
 - R-4 (the envelope part) and R-5 are deferred (`docs/hardening-plan.md`).
 - Nothing was run on Linux or macOS by the reviewer, by the main session or
-  for this file.
+  for this file. The tests of the fix ran on Linux in CI later (run
+  51164738911 on commit `7b4204e`; section 12); nothing ran on macOS.
 
 Limits of these tests: the .NET SLH-DSA class was tested only on a platform
 without SLH-DSA support (Windows); the exact exception types of the .NET
@@ -569,7 +583,7 @@ is treated.
 | # | Item | Risk | State |
 | --- | --- | --- | --- |
 | 1 | Release 11.2.0; approve the proposed severity of both findings; publish the advisories; mark the 10.x versions as deprecated | C-1, B9-1 | Decided by the owner on 2026-12-22: one package, 11.2.0; the 10.x line is not supported and gets no fix; both findings get a public advisory after the release. Not done: the release (no date; it needs the owner's separate go-ahead), the deprecation, the advisories. TODO(owner): approve or change the proposed severity ([registers/vulnerabilities.md](registers/vulnerabilities.md)) |
-| 2 | Apply the result of the review of the 19 open code scanning alerts | C-2 | Read on 2026-12-22; a proposal exists ([00-inventory.md](00-inventory.md), section 6.3). TODO(owner): dismiss the alerts as proposed, decide on the fix of `cleanup.ps1`, check after the merge that the CodeQL alerts close |
+| 2 | Apply the result of the review of the 19 open code scanning alerts | C-2 | Read on 2026-12-22; a proposal exists ([00-inventory.md](00-inventory.md), section 6.3). Done from it: the line of `cleanup.ps1` is removed on this branch (commit `03e6006`). TODO(owner): dismiss the alerts as proposed; after the merge check that the CodeQL alerts close, and dismiss the alert of `cleanup.ps1` as fixed |
 | 3 | Default of PDF validation | P2-3, P2-4 | Done for 11.2.0 on the owner's decision of 2026-12-22 (commit `49fa812`): the certificate chain is checked by default; integrity-only validation is the explicit opt-out. Independent review: done on 2026-12-22 (section 12). Revocation checking stays off by default (P2-4, unchanged). Not released |
 | 4 | Time-stamping over `http` and without a check of the authority at signing time | P4-3 | Accepted by the owner on 2026-12-22, and documented (row P4-3) |
 | 5 | Associated data and a versioned wire format for AEAD and streaming | P8-3, P9-4 | Queued in `docs/hardening-plan.md` (12.0); needs the owner's go-ahead |
@@ -582,7 +596,7 @@ is treated.
 | 12 | Branch protection, default token permission, two-factor authentication | B8-1 | Two-factor authentication: on for the GitHub account and the nuget.org account (owner's statement of 2026-12-22, not verified). TODO(owner): branch protection and the default token permission; the owner asked for the steps and will apply them |
 | 13 | Accept the residual risks B4-1 and B8-2 | B4-1, B8-2 | Accepted by the owner on 2026-12-22 |
 | 14 | The nine findings of the key and signature tests (section 6.24) | P10-1, P12-1, P12-3, P13-1, P13-2, P15-1, P15-2, B4-1 | Decided by the owner on 2026-12-22 (third message): fix everything from medium upward now, in this pull request; the minor findings wait and are written down as work to do. K-1 and K-4: fixed in commits `886797c` and `d00ce82`, tested, independent review done. K-2, K-3, K-5, K-6, K-7, K-8, K-9: deferred. The review of the fix left three more deferred points (recipient's public keys, R-4, R-5). The list of work is in `docs/hardening-plan.md`, section "Deferred findings of the key and signature tests (2026-12-22)", and each entry needs the owner's go-ahead. Open: severity and advisory for the fixed findings ([registers/vulnerabilities.md](registers/vulnerabilities.md), HEIM-2026-003) |
-| 15 | A repository test that validation with default options sends no request; a review of chain building on Linux and macOS and on `net11.0`; hostile time-stamp tokens | B2-1, P2-5, P5-1, P5-2 | Open. Test work in the product repository; needs the owner's go-ahead |
+| 15 | A repository test that validation with default options sends no request; a review of chain building on Linux and macOS and on `net11.0`; hostile time-stamp tokens | B2-1, P2-5, P5-1, P5-2 | The test: done in commit `97dc89d` (`Tests/PdfSigning/NoNetworkAccessTests.cs`; owner's instruction of 2026-12-22). Open: the same observation for the chain of a time-stamp token; a review of chain building on Linux and macOS; hostile time-stamp tokens. Test work in the product repository; needs the owner's go-ahead |
 
 ## 9. Applicability of Annex I, Part I, point (2)
 
@@ -602,7 +616,7 @@ applicable" needs its justification in the technical documentation (Art. 13(4)).
 | (2)(f) | Integrity of data, commands, programs and configuration | Yes | P2, P3, P5, P8, P9, P13, P14, B7 |
 | (2)(g) | Data minimisation | Yes, in part | The library processes only the data the caller passes in, stores none and sends none, except the digest sent to a time-stamping authority (P4-4). |
 | (2)(h) | Availability of essential functions; resilience against denial of service | Yes | P1-1, P2-1, P4-1, P6-1, P7-2 |
-| (2)(i) | No negative impact on the availability of other services | Yes, in part | The only outbound traffic is one request for each time-stamp, and what certificate chain building does when the integrator allows downloads or revocation checks (P4, B2-1). Chain building itself runs by default from 11.2.0; see B2-1 for what was not verified. |
+| (2)(i) | No negative impact on the availability of other services | Yes, in part | The only outbound traffic is one request for each time-stamp, and what certificate chain building does when the integrator allows downloads or revocation checks (P4, B2-1). Chain building itself runs by default from 11.2.0; since commit `97dc89d` a test observes that it sends no request with default options (B2-1, with what the test does not cover). |
 | (2)(j) | Limited attack surface | Yes | No listening interface; network features off by default; experimental interfaces are marked ([00-inventory.md](00-inventory.md), section 4.1; P11-1, P16-1) |
 | (2)(k) | Reduced impact of an incident | Yes, in part | Zeroing of key buffers (B4-1), fixed limits (P1-1), no `unsafe` code (`Sources/Main/Main.csproj`). The library runs with the rights of the application and cannot isolate itself. |
 | (2)(l) | Recording and monitoring of security events | No | The library has no log and no long-running activity; it reports results and errors to the caller, which decides what to record. The return values are in P2 (`PdfSignatureInfo.Errors`). |
@@ -670,7 +684,8 @@ Update this file:
     limit and the `catch` both removed it fails (on Windows).
   - A probe of the reviewer, which is not a test in the repository: with
     default options no connection attempt reached AIA, OCSP or CRL addresses
-    on a loopback listener (Windows only).
+    on a loopback listener (Windows only). Since commit `97dc89d` a
+    repository test observes the same (row B2-1).
   - Not reviewed or not verified: chain building on Linux and macOS
     (exception types, cost with many certificates of one name, downloads on
     macOS), `net11.0`, hostile time-stamp tokens.
@@ -683,9 +698,18 @@ Update this file:
   file on 2026-12-22 on Windows, in Release, at commit `d00ce82`: 1007
   tests passed on `net10.0` and 1031 on `net11.0`, 0 failed. CI for these
   commits: see the checks of pull request #9; no run of them was read for
-  this file, and nothing was run on Linux or macOS. The independent review
+  this file at that time, and nothing was run on Linux or macOS (the next
+  point names the later run). The independent review
   and the mutation checks of the fix are recorded in section 6.24 as they
   were reported; they were not repeated for this file. The counts of 232
   and 243 tests above are those of commit `0153e95`.
+- Commits `97dc89d`, `b6443eb`, `03e6006` and `7b4204e` (the fourth update):
+  the whole suite was run for this file on 2026-12-22 on Windows, in
+  Release, at commit `7b4204e`: 1011 tests passed on `net10.0` and 1035 on
+  `net11.0`, 0 failed; the main session reported the same numbers. CI on
+  that commit, read for this file on 2026-12-22: run 51164738911 ("Tests")
+  ended with success on Linux and on Windows, with 1011 and 1035 tests
+  passed in each job and the macOS job skipped; run 51164738924 ("CRA
+  evidence") ended with success. Nothing was run on macOS.
 - The ratings are qualitative and were not checked against incident data.
 - The process controls of B8 and B9 have not been used in a real case.

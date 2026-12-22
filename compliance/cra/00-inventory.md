@@ -77,9 +77,22 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
   - Commit `b0ad808` added documentation comments in 50 files under
     `Sources/Main` (public interfaces, base classes and contract types). The
     commit changes comment lines only.
-  - Tests on commit `d00ce82`: 1007 pass on `net10.0` and 1031 on `net11.0`
-    in a local run on Windows, in Release. CI for the commits after
-    `0153e95`: see the checks of pull request #9.
+  - Commit `97dc89d` added `Tests/PdfSigning/NoNetworkAccessTests.cs`: with
+    default options PDF validation makes no connection to the addresses that
+    a certificate names (section 4.1, row "Outbound: certificate chain
+    building").
+  - Commit `b6443eb`: `BouncyCastleHkdfKeyDerivationFunction` zeroes its copy
+    of the input key material.
+  - Commit `03e6006` removed the line `Set-ExecutionPolicy Unrestricted
+    -Force` from `cleanup.ps1`, so the rows of sections 6.3 and 7 on that
+    script describe `master` only.
+  - Commit `7b4204e` added `CHANGELOG.md` and `PackageReleaseNotes` in
+    `Sources/Main/Main.csproj`, so the row "Changelog or release notes" of
+    section 6.1 no longer describes this branch.
+  - Tests on commit `7b4204e`: 1011 pass on `net10.0` and 1035 on `net11.0`
+    in a local run on Windows, in Release, and in the Linux and Windows jobs
+    of run 51164738911. CI for the commits between `0153e95` and `7b4204e`:
+    see the checks of pull request #9.
   - Tests on commit `0153e95`: 866 pass on `net10.0` and 890 on `net11.0`, on
     Linux and on Windows (runs 51146982144 and 51146982080), so the counts of
     section 6.2 no longer describe this branch.
@@ -369,7 +382,7 @@ are in the tests (`Tests/PdfSigning/QuestPdfSigningTests.cs`).
 | Private vulnerability reporting on GitHub | Enabled | `gh api repos/DevOnBike/Security/private-vulnerability-reporting` returns `{"enabled":true}` |
 | Published security advisories | None | `gh api repos/DevOnBike/Security/security-advisories` returns an empty list |
 | Vulnerability register, disclosure policy, support period statement | Do not exist | `git ls-files` |
-| Changelog or release notes | Do not exist | `git ls-files`; no GitHub releases |
+| Changelog or release notes | Do not exist on `master`. On this branch since commit `7b4204e`: `CHANGELOG.md` (first entry 11.2.0, not released) and `PackageReleaseNotes` in `Sources/Main/Main.csproj` | `git ls-files`; no GitHub releases |
 | Contributor and agent guide with security invariants | Exists | `AGENTS.md` (section "Conventions and invariants") |
 | Design note for PDF signing, with scope and limits | Exists | `docs/pdf-signing-plan.md` |
 | User documentation | Exists | `README.md`, `Sources/Main/README.md` (packed into the package), `Sources/Main/Hashing/README.md` |
@@ -429,7 +442,7 @@ this file with the same query.
 | DevSkim, DS172412 ("unsafe code") | 12 | Six files under `Sources/Main`: `Cryptography/MicrosoftChaCha20Poly1305.cs`, `Cryptography/BouncyCastleChacha20Poly1305.cs`, `Cryptography/MicrosoftXChaCha20Poly1305.cs`, `Cryptography/BouncyCastleXChaCha20Poly1305.cs`, `FormatPreservingEncryption/CreditCardFpe.cs`, `FormatPreservingEncryption/EmailFpe.cs` | The flagged code no longer exists: `git grep -n "unsafe" origin/master -- Sources Tests` returns nothing, and the same search on this branch returns nothing | Dismiss, with that reason |
 | DevSkim, DS173237 | 2 | `Tests/Hashing/Sha3256Tests.cs` | A digest of a public test vector, not a secret | Dismiss as a false positive |
 | DevSkim, DS440100 | 1 | `Tests/Pqc/HybridTests.cs` | A named elliptic curve in a test | Dismiss: test code |
-| DevSkim, DS113853 | 1 | `cleanup.ps1`, line 1 | `Set-ExecutionPolicy Unrestricted -Force` in a developer script. A real finding. The script is not part of the package and is not used by CI (section 7) | Fix proposed; not done |
+| DevSkim, DS113853 | 1 | `cleanup.ps1`, line 1 | `Set-ExecutionPolicy Unrestricted -Force` in a developer script. A real finding. The script is not part of the package and is not used by CI (section 7) | Fixed on this branch: the line is removed (commit `03e6006`). Not verified on `master`. The alert does not close by itself, because DevSkim no longer runs (see the limits below): dismiss it as fixed after the merge |
 
 Limits of this reading:
 
@@ -442,8 +455,9 @@ Limits of this reading:
   were not matched to the rules for this file.
 
 TODO(owner): Apply the proposal: dismiss the 15 DevSkim alerts named above
-with their reasons, decide on the fix of `cleanup.ps1`, and check after the
-merge that the 3 CodeQL alerts close.
+with their reasons; after the merge check that the 3 CodeQL alerts close,
+and dismiss the alert of `cleanup.ps1` as fixed (commit `03e6006`; DevSkim
+no longer runs, so that alert does not close by itself).
 
 ### 6.4 Independent verification done so far
 
@@ -460,7 +474,7 @@ attach the result to each release. That step does not exist yet
 | Path | What it is | Relevance |
 | --- | --- | --- |
 | `.claude/` (agents, commands, skills; on this branch also `output-styles`) | Tooling files for an AI coding assistant; several describe a different project | Not part of the product and not packed. Replaced on this branch (see the top of this file). |
-| `cleanup.ps1`, `cleanup.cmd` | Local clean-up scripts; `cleanup.ps1` line 1 runs `Set-ExecutionPolicy Unrestricted -Force` | Developer machine only; not used by CI |
+| `cleanup.ps1`, `cleanup.cmd` | Local clean-up scripts; on `master`, `cleanup.ps1` line 1 runs `Set-ExecutionPolicy Unrestricted -Force` (removed on this branch, commit `03e6006`) | Developer machine only; not used by CI |
 | `Sources/Benchmark/` | BenchmarkDotNet console application | Not packed (`IsPackable` is `false`) |
 | `.idea/`, `.vs/` | IDE folders in the working copy | Not tracked |
 
@@ -474,6 +488,6 @@ attach the result to each release. That step does not exist yet
    (`01-scope-and-role.md`, section 7).
 2. Closed: the Checkmarx workflow is removed on this branch (2.4).
 3. Closed: the DevSkim workflow is removed on this branch (2.4).
-4. The 19 open code scanning alerts were read on 2026-12-22 and a proposal exists (6.3). TODO(owner): apply it (dismissals are the owner's action).
+4. The 19 open code scanning alerts were read on 2026-12-22 and a proposal exists (6.3); the fix of `cleanup.ps1` is done on this branch. TODO(owner): apply the rest (dismissals are the owner's action).
 5. Decided: release assets, produced by the pipeline; the step is not built yet (6.4).
 6. Closed: `.claude/` is replaced on this branch (7). Decided on 2026-12-22: the history of `master` is not rewritten; the old files stay in it.

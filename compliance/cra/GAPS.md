@@ -15,10 +15,12 @@ How to read this file:
 - No item, and no sum of items, is a statement that the product meets the
   regulation. Closing every item here would not be such a statement either:
   that judgement is not made in this folder.
-- The state described is the source at commit `d00ce82` on branch `cra-file`
+- The state described is the source at commit `7b4204e` on branch `cra-file`
   (package version 11.2.0, not released), and the versions on nuget.org where
   an item says so. For the commits after `0153e95` the tests were run
-  locally on Windows; for CI see the checks of pull request #9.
+  locally on Windows; CI on commit `7b4204e` ended with success on Linux and
+  on Windows (run 51164738911), and for the commits between see the checks
+  of pull request #9.
 - This file fixes nothing. Each proposed fix is a proposal. Effort and
   priority are estimates made for this file; the owner has not confirmed
   them.
@@ -87,7 +89,7 @@ only row with the status "not met".
 | b | The 10.x versions stay on nuget.org with the weaknesses of HEIM-2026-002 and are not marked as deprecated | Mark them as deprecated on nuget.org at the release of 11.2.0 (owner's decision of 2026-12-22) | S | Owner |
 | c | The severity of the two entries is a proposal; the affected versions of HEIM-2026-002 are not determined | Approve or change the severity; compare the hashers and `EmailFpe` of the released versions with the fix to find the affected versions | S | Owner |
 | d | HEIM-2026-003: K-1 and K-4 are fixed on this branch, not in a release; seven findings are deferred and stay in 11.2.0; no severity, affected versions or advisory decision | Item G-K, sub-points a and b | S | Owner |
-| e | The proposal for the 19 open code scanning alerts is not applied | Item G-A | S | Owner |
+| e | The proposal for the 19 open code scanning alerts is applied in part: one fix is on this branch, no alert is closed | Item G-A | S | Owner |
 
 Priority: 1 (a known weakness in a released version).
 
@@ -172,15 +174,19 @@ Priority: 2 (P2-1 is rated Medium).
 
 Why it matters: since commit `49fa812` chain building runs with the default
 options, on certificates taken from the document. Two settings keep it off
-the network, and no test in the repository observes that they do.
+the network. Since commit `97dc89d` a test in the repository observes that
+they do (`Tests/PdfSigning/NoNetworkAccessTests.cs`; passed on Linux and on
+Windows in run 51164738911 on commit `7b4204e`), so the gap that lowered
+this row from "met" is closed. The row stays "partly met" for what that test
+does not show.
 
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
-| a | No repository test shows that validation with default options sends no request. The probe of the reviewer (Windows) is not in the repository | Add a test with a local listener whose address is in the AIA, OCSP and CRL fields of a test certificate, and assert that no connection arrives | M | Product work |
-| b | Not verified on Linux, macOS and `net11.0` | Run that test in CI on Linux and on both target frameworks; macOS when a runner is available | S | Product work |
+| a | The test does not cover the chain of a time-stamp token; it goes through the same `BuildChain` with the same options | Add a case with a time-stamp token whose certificate names the listener | S | Product work |
+| b | macOS is not tested (its job is switched off), and what its chain engine downloads was never verified | Run the test on macOS when a runner is available, or state macOS as not tested in the user information | S | Owner |
 
-Priority: 3 (B2-1 is rated Low with the defaults). The status returns to
-"met" only with sub-point a.
+Priority: 3 (B2-1 is rated Low with the defaults). The status can return to
+"met" when sub-point a is closed and sub-point b is decided.
 
 ### G-I-2j: Part I, (2)(j) Limited attack surface (partly met)
 
@@ -216,7 +222,7 @@ expires after 90 days.
 | a | No SBOM for a released version | The release workflow attaches it to the GitHub release | S | Pipeline |
 | b | The SBOM does not list the .NET runtime or the build tools | State the limit with each release (it is in [evidence/README.md](evidence/README.md)), or extend the SBOM | M | Owner, then this folder |
 | c | Severity of two entries only proposed; affected versions of HEIM-2026-002 not determined; HEIM-2026-003 without severity, affected versions or advisory decision | Items G-I-2a, sub-point c, and G-K, sub-point b | S | Owner |
-| d | The proposal for the 19 alerts is not applied | Item G-A | S | Owner |
+| d | The proposal for the 19 alerts is applied in part: one fix is on this branch, no alert is closed | Item G-A | S | Owner |
 
 Priority: 1 (sub-point a is due at the release of 11.2.0).
 
@@ -246,7 +252,7 @@ that one was made.
 | c | No fuzz harness and no vectors from NIST ACVP | Items G-I-2j, sub-point a, and G-I-2e, sub-point e | M | Product work |
 | d | The coverage figures are from a run before the last product commits | Read them again from a run on the release commit | S | This folder |
 | e | No review by a party outside the project, and none is planned | See G-I-1, sub-point d | L | Owner |
-| f | The alerts were read but the proposal is not applied; seven findings and three points of the review of the hybrid fix are deferred | Items G-A and G-K | S | Owner, product work |
+| f | The alerts were read and one is fixed on this branch, but none is closed; seven findings and three points of the review of the hybrid fix are deferred | Items G-A and G-K | S | Owner, product work |
 | g | The pipeline does not validate signed sample documents with independent tools, although the owner decided that it should ([evidence/README.md](evidence/README.md), section 6) | Add the step to the evidence workflow | M | This folder, with the owner's go-ahead |
 
 Priority: 1 (sub-point a is due before the release of 11.2.0).
@@ -331,7 +337,7 @@ established whether one of the nine can be exploited in an application.
 
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
-| a | The fix of K-1 and K-4 was run on Windows only (1007 tests on `net10.0`, 1031 on `net11.0`, 0 failed, at commit `d00ce82`); the reviewer ran nothing on Linux or macOS, and no workflow run of these commits was read for this file | Read the checks of pull request #9 for the commit that is released; macOS when a runner is available | S | Owner, this folder |
+| a | The tests of the fix of K-1 and K-4 ran on Windows (locally) and on Linux and Windows in CI (run 51164738911 on commit `7b4204e`: 1011 tests on `net10.0`, 1035 on `net11.0`, 0 failed), but that commit is not the release commit, the reviewer ran nothing on Linux or macOS, and nothing ran on macOS | Read the run of the workflow "Tests" for the commit that is released and record it; macOS when a runner is available | S | Owner, this folder |
 | b | HEIM-2026-003 has no severity and no affected versions, and no decision says whether the fixed findings get an advisory with 11.2.0 | Decide; K-1 is in released versions | S | Owner |
 | c | Ciphertexts of versions before 11.2.0 are still read by default and keep the property of K-1 | Tell users to pass `acceptLegacyKeyDerivation: false` when no earlier ciphertext is left ([05-user-information.md](05-user-information.md), item 5, point 18); decide when the default changes | S | Owner |
 | d | The public keys of the recipient are not bound into the hybrid key derivation (P15-2) | Deferred by the owner to 12.0, with a versioned format | L | Product work |
@@ -349,7 +355,8 @@ owner's go-ahead: ten deferred points in all (seven findings, the
 recipient's public keys, R-4 and R-5). The fixes proposed for them are
 recommendations of the main session, not decisions of the owner. The same
 section of `docs/hardening-plan.md` also lists six points found while the
-documentation comments were written; they are not part of this item.
+documentation comments were written (one is done in commit `b6443eb`, five
+are open); they are not part of this item.
 
 Priority: 1 for sub-points a and b (a fix that ships in 11.2.0 is checked on
 the release commit, and the review before a release covers the register); 2
@@ -361,11 +368,12 @@ of sub-points e to k (graded minor by the owner, or low by the reviewer).
 Source: [00-inventory.md](00-inventory.md), section 6.3; risk C-2.
 
 Why it matters: open alerts hide a new alert, and three of them point at a
-real setting of `.github/workflows/build.yml` on `master`.
+real setting of `.github/workflows/build.yml` on `master`. All 19 are still
+open.
 
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
-| a | The proposal is not applied: 15 DevSkim alerts to dismiss, the decision on `cleanup.ps1`, and the check that the three CodeQL alerts close after the merge | Apply it as written in the inventory | S | Owner |
+| a | The proposal is applied in part. Done: the line of `cleanup.ps1` is removed on this branch (commit `03e6006`). Not done: 15 DevSkim alerts to dismiss; the check that the three CodeQL alerts close after the merge; the alert of `cleanup.ps1` stays open, and it does not close by itself after the merge because DevSkim no longer runs | Dismiss the 15 alerts with the reasons of the inventory; after the merge check the CodeQL alerts and dismiss the alert of `cleanup.ps1` as fixed | S | Owner |
 
 Priority: 1 (the review of the open alerts is a part of the review before a
 release; [07-vulnerability-handling.md](07-vulnerability-handling.md),
@@ -431,7 +439,7 @@ that the library cannot enforce.
 | c | Item 5: the conditions do not cover the seven deferred findings; the owner has not decided which of them becomes a condition of use | When a deferred finding is documented and not fixed (recommended for K-8 and K-9), add it as a condition | S | This folder, after the owner's decision |
 | d | Item 6: no declaration exists | Item G-AV | See G-AV | Owner |
 | e | Item 7: the version that users of 10.x are sent to has no release date | Release 11.2.0 | S | Owner |
-| f | The file is not inside the package; the link from the package readme works after the merge | Merge to the default branch | S | Owner |
+| f | The file is not inside the package; the links from the package readme and from the package release notes (to `CHANGELOG.md`) work after the merge | Merge to the default branch | S | Owner |
 | g | English only; no translation exists | None proposed today (owner's decision of 2026-12-22); translate on the request of an authority | None | None |
 
 Priority: 1 for sub-points b, e and f (the merge and the release); 2 for the
@@ -521,7 +529,7 @@ urgent. Effort is that of the largest sub-point with a proposed fix.
 | 2 | G-AV | Annex V | not a row | L | Owner |
 | 2 | G-14 | Art. 14 | not a row | S | Owner |
 | 2 | G-R | Role of the publisher | not a row | L | Owner |
-| 3 | G-I-2i | Part I, (2)(i) | partly met | M | Product work |
+| 3 | G-I-2i | Part I, (2)(i) | partly met | S | Product work, owner |
 | 3 | G-I-2j | Part I, (2)(j) | partly met | M | Product work |
 
 Count: 26 items. 18 are rows of Annex I (17 "partly met", 1 "not met") and 8
