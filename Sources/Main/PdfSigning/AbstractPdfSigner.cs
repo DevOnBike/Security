@@ -7,13 +7,19 @@ using DevOnBike.Heimdall.PdfSigning.Abstractions;
 namespace DevOnBike.Heimdall.PdfSigning
 {
     /// <summary>
-    /// PDF side of signing, shared by every implementation: locates the catalog and first page,
+    /// PDF side of signing, shared by every implementation: locates the catalog and the page of the signature (the
+    /// first page, or <see cref="PdfSignatureAppearance.PageNumber"/> for a visible signature),
     /// appends an incremental update (signature dictionary, signature field widget, <c>/AcroForm</c>,
     /// new xref section and trailer), computes the byte ranges and embeds the signature.
-    /// Subclasses only supply the detached CMS (<c>adbe.pkcs7.detached</c>) over the signed bytes.
+    /// Subclasses only supply the detached CMS over the digest of the signed bytes, and read and extend that CMS
+    /// when the signature is timestamped. <see cref="MicrosoftPdfSigner"/> and <see cref="BouncyCastlePdfSigner"/>
+    /// write the same document except for the signature in <c>/Contents</c>.
     /// <para>
-    /// Layout of the appended update: modified catalog, modified first page, signature object,
-    /// widget object, classic xref section, trailer. The original bytes are never changed.
+    /// Layout of the appended update: the existing objects that change (the catalog and the page, and the form
+    /// dictionary and the <c>/Fields</c> and <c>/Annots</c> arrays where they are objects of their own), the
+    /// signature object, the widget object, the appearance stream of a visible signature, then a cross-reference
+    /// section and trailer in the form the document already uses (classic table or cross-reference stream).
+    /// The original bytes are never changed.
     /// The signed content is everything except the <c>/Contents</c> hex string.
     /// The stream and path overloads never hold the document in memory: the original is copied to the output and hashed in
     /// 64 KB chunks and only the structures the update needs are read, so memory use does not grow with the file

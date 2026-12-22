@@ -3,8 +3,10 @@
 namespace DevOnBike.Heimdall.Cryptography.Abstractions
 {
     /// <summary>
-    /// ChaCha20-Poly1305 (RFC 8439) authenticated encryption with a random 96-bit nonce.
-    /// The payload layout is nonce + tag + ciphertext.
+    /// ChaCha20-Poly1305 (RFC 8439) authenticated encryption with a 32-byte key and a random 96-bit nonce.
+    /// The payload layout is nonce (12 bytes) + tag (16 bytes) + ciphertext.
+    /// <see cref="MicrosoftChaCha20Poly1305"/> and <see cref="BouncyCastleChaCha20Poly1305"/> are byte-compatible:
+    /// each reads what the other wrote.
     /// <para>
     /// With random 96-bit nonces do not encrypt more than about 2^32 messages under one key;
     /// <see cref="IXChaCha20Poly1305"/> (192-bit nonce) is the choice for higher volumes.
@@ -24,7 +26,9 @@ namespace DevOnBike.Heimdall.Cryptography.Abstractions
 
         /// <summary>
         /// Decrypts a nonce + tag + ciphertext payload. Throws <see cref="ArgumentException"/> when the payload is shorter
-        /// than a nonce and a tag, and throws when authentication fails (the exception type depends on the implementation).
+        /// than a nonce and a tag, and throws when authentication fails (the exception type depends on the implementation:
+        /// a <see cref="System.Security.Cryptography.CryptographicException"/> from the .NET class,
+        /// <see cref="Org.BouncyCastle.Crypto.InvalidCipherTextException"/> from the Bouncy Castle class).
         /// </summary>
         byte[] Decrypt(ISecret key, byte[] toDecrypt);
     }

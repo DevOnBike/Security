@@ -5,6 +5,15 @@ namespace DevOnBike.Heimdall.Cryptography.Abstractions
     /// Keys are the suite's raw encapsulation (public) and decapsulation (private) keys;
     /// the concrete suite (KEM / KDF / AEAD) is fixed by the implementation instance,
     /// and both sides must use the same suite.
+    /// <para>
+    /// The associated data is authenticated but not encrypted, and it is not part of the output: the receiver must
+    /// pass the same bytes to <see cref="Open"/>. The same holds for <c>info</c>, which names the context of the
+    /// message. For both, <c>null</c> means empty. The sender is not authenticated in base mode.
+    /// </para>
+    /// <para>
+    /// The one implementation, <c>MicrosoftHpke</c>, exists only in the net11.0 build of the library and is
+    /// experimental (diagnostic <c>SYSLIB5009</c>); check <c>Hpke.IsSupported</c> for the suite before use.
+    /// </para>
     /// </summary>
     public interface IHpke
     {
@@ -24,7 +33,7 @@ namespace DevOnBike.Heimdall.Cryptography.Abstractions
 
         /// <summary>
         /// Opens a sealed message with the recipient's decapsulation (private) key.
-        /// Throws when authentication fails.
+        /// Throws a <see cref="System.Security.Cryptography.CryptographicException"/> when authentication fails.
         /// </summary>
         byte[] Open(
             byte[] recipientDecapsulationKey,

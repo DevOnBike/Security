@@ -6,6 +6,12 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Abstractions
     /// CMS / PKCS#7 enveloped-data encryption (RFC 5652) to a certificate holder.
     /// The wire format is standard EnvelopedData, so output interoperates with
     /// any CMS-capable stack (OpenSSL, Java, S/MIME agents).
+    /// <para>
+    /// EnvelopedData gives confidentiality only: it does not say who the sender was, and the content encryption of
+    /// the implementation is not authenticated. The one implementation, <c>MlKemEnvelopedCms</c> (ML-KEM recipient,
+    /// RFC 9629), exists only in the net11.0 build of the library and is experimental (diagnostic <c>SYSLIB5006</c>);
+    /// read its remarks on platforms and on what a modified envelope does before you use it.
+    /// </para>
     /// </summary>
     public interface ICmsEnvelope
     {

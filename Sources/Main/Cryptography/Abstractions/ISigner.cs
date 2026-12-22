@@ -1,5 +1,24 @@
 ﻿namespace DevOnBike.Heimdall.Cryptography.Abstractions
 {
+    /// <summary>
+    /// A stateless digital signature scheme. Implementations: ML-DSA (FIPS 204), SLH-DSA (FIPS 205) and Ed25519
+    /// (RFC 8032) with Bouncy Castle, and ML-DSA and SLH-DSA with the .NET classes (experimental, diagnostic
+    /// <c>SYSLIB5006</c>; they need platform support, see <c>IsSupported</c> of the .NET class).
+    /// <para>
+    /// Keys are DER: PKCS#8 PrivateKeyInfo to sign, SubjectPublicKeyInfo to verify. Pass the whole message; the scheme
+    /// hashes it itself.
+    /// </para>
+    /// <para>
+    /// <c>VerifySignature</c> returns <c>false</c> for a signature that does not fit the data and the key. The Bouncy
+    /// Castle classes and <c>MicrosoftMlDsaSigner</c> also return <c>false</c> for a signature that is empty, cut short
+    /// or too long. A public key that cannot be read does not give <c>false</c>: it raises an exception, whose type
+    /// depends on the implementation.
+    /// </para>
+    /// <para>
+    /// HSS/LMS is not an <see cref="ISigner"/> on purpose: every signature changes its private key. See
+    /// <see cref="PostQuantumCryptography.Abstractions.IStatefulSigner"/>.
+    /// </para>
+    /// </summary>
     public interface ISigner
     {
         /// <summary>

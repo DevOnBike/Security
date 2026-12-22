@@ -6,10 +6,20 @@ using System.Security.Cryptography;
 
 namespace DevOnBike.Heimdall.Cryptography.Contracts
 {
+    /// <summary>
+    /// A private key: an algorithm name and the encoded key. The factories that take a key object of Bouncy Castle or
+    /// .NET encode it as DER PKCS#8 PrivateKeyInfo.
+    /// <para>
+    /// <see cref="Content"/> is the array the key holds, and <see cref="Dispose"/> overwrites it with zeros. Dispose
+    /// the key when it is no longer needed, and do not keep the array beyond that.
+    /// </para>
+    /// </summary>
     public class AsymmetricPrivateKey : IAsymmetricPrivateKey
     {
+        /// <inheritdoc />
         public string AlgorithmName { get; }
 
+        /// <inheritdoc />
         public byte[] Content { get; }
 
         private AsymmetricPrivateKey()
@@ -22,6 +32,11 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
             Content = content;
         }
 
+        /// <summary>
+        /// Wraps an already encoded private key, for example one read from a key store. The array is kept, not copied:
+        /// <see cref="Dispose"/> wipes the caller's array, and a change of the array changes the key. Neither argument is
+        /// examined here: whether the array is a key of that algorithm shows only when the key is used.
+        /// </summary>
         public static AsymmetricPrivateKey Create(string algorithmName, byte[] content)
         {
             return new AsymmetricPrivateKey(algorithmName, content);
@@ -97,6 +112,7 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
             return Create(mlKem.Algorithm.Name, privateKey);
         }
 
+        /// <summary>Overwrites <see cref="Content"/> with zeros. Does not throw.</summary>
         public void Dispose()
         {
             try

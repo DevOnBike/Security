@@ -7,6 +7,11 @@ namespace DevOnBike.Heimdall.Cryptography.Abstractions
     /// chunks with constant memory. Each chunk is individually authenticated and
     /// bound to its position, so truncation, reordering and chunk removal are
     /// detected — unlike naive CryptoStream-style encryption.
+    /// <para>
+    /// The implementations, <see cref="MicrosoftStreamingAesGcm"/> and <see cref="BouncyCastleStreamingAesGcm"/>, are
+    /// byte-compatible; <see cref="AbstractStreamingAesGcm"/> documents the wire format, the key and the exceptions.
+    /// Like the other AEAD contracts this one takes no associated data. Neither method closes or flushes a stream.
+    /// </para>
     /// </summary>
     public interface IStreamingAead
     {

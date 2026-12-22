@@ -28,6 +28,7 @@
         /// (absurdly expensive parameters forcing a huge allocation).
         /// </summary>
         public int MinMemoryKbOnVerify { get; set; } = 8_192; // 8 MiB
+        /// <summary>Lowest number of passes accepted when verifying an existing hash.</summary>
         public int MinIterationsOnVerify { get; set; } = 1;
 
         /// <summary>
@@ -95,6 +96,10 @@
             Check(HashSize >= MinHashSize && HashSize <= MaxHashSizeOnVerify, "HashSize must lie within [16, MaxHashSizeOnVerify].");
         }
 
+        /// <summary>
+        /// The instance the hasher uses when it is created without options. It is shared and its properties can be set:
+        /// do not change it, create your own instance instead.
+        /// </summary>
         public static readonly Argon2PasswordHasherOptions Default = new();
     }
 }

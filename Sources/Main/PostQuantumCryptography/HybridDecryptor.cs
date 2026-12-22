@@ -13,8 +13,9 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
     /// rejected. Ciphertexts written by versions before 11.2.0 were not bound; they are still read, by a second
     /// attempt with the earlier derivation, unless <c>acceptLegacyKeyDerivation</c> is <c>false</c>. The second attempt
     /// cannot be used against a ciphertext of 11.2.0 or later: its payload is encrypted under the bound key, which the
-    /// earlier derivation does not produce. A ciphertext that is malformed, altered or not for these keys raises
-    /// <see cref="CryptographicException"/>.
+    /// earlier derivation does not produce. A ciphertext that is altered or not for these keys, or whose classical
+    /// encapsulation is not a usable public key, raises <see cref="CryptographicException"/>. Not every malformed
+    /// ciphertext does: a post-quantum encapsulation or a nonce of the wrong length raises <see cref="ArgumentException"/>.
     /// </para>
     /// </summary>
     public class HybridDecryptor : IHybridDecryptor

@@ -18,7 +18,9 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
         /// Requests a timestamp over <paramref name="messageImprint"/>, the <paramref name="hashAlgorithm"/> digest of
         /// the data to stamp, and returns the DER-encoded <c>TimeStampToken</c> (a CMS <c>ContentInfo</c>) that includes
         /// the authority's certificate. Throws <see cref="CryptographicException"/> when the authority refuses or answers
-        /// with something that does not belong to the request.
+        /// with something that does not belong to the request. The clients of this library also throw
+        /// <see cref="HttpRequestException"/> when the authority answers with an HTTP error status, and
+        /// <see cref="ArgumentException"/> when the imprint does not have the length of a digest of that algorithm.
         /// </summary>
         byte[] GetTimestampToken(byte[] messageImprint, HashAlgorithmName hashAlgorithm);
 

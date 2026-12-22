@@ -18,20 +18,41 @@ namespace DevOnBike.Heimdall.Cryptography
     /// flag authenticates the end of the stream, so chunks cannot be reordered,
     /// removed, duplicated, or the stream truncated, without failing authentication.
     /// Memory use is constant (one chunk buffer), independent of stream length.
+    /// <para>
+    /// The key given to <see cref="Encrypt"/> and <see cref="Decrypt"/> is input to HKDF, not the AES key, so its
+    /// length is not fixed; a fresh salt gives every stream its own AES key. Salt and nonce prefix come from the
+    /// operating system's random number generator.
+    /// </para>
+    /// <para>
+    /// <see cref="Decrypt"/> raises <see cref="CryptographicException"/> for a chunk that does not authenticate (altered
+    /// data, another key, chunks moved or removed) and for a stream that ends before its final chunk, and
+    /// <see cref="EndOfStreamException"/> for input that ends inside the 23-byte header. One stream holds at most
+    /// 2^32 chunks; beyond that <see cref="Encrypt"/> raises <see cref="OverflowException"/>.
+    /// </para>
     /// </summary>
     public abstract class AbstractStreamingAesGcm : IStreamingAead
     {
+        /// <summary>Plaintext bytes per chunk; only the last chunk of a stream may be shorter (or empty).</summary>
         public const int ChunkSizeInBytes = 64 * 1024;
+        /// <summary>Length of the random HKDF salt at the start of a stream.</summary>
         public const int SaltSizeInBytes = 16;
+        /// <summary>Length of the random nonce prefix that follows the salt.</summary>
         public const int NoncePrefixSizeInBytes = 7;
+        /// <summary>Length of the AES-GCM nonce of a chunk: prefix, 32-bit chunk counter, last-chunk flag.</summary>
         public const int NonceSizeInBytes = 12;
+        /// <summary>Length of the authentication tag appended to every chunk.</summary>
         public const int TagSizeInBytes = 16;
+        /// <summary>Length of the derived AES-256 key of a stream. It is not the length of the caller's key.</summary>
         public const int KeySizeInBytes = 32;
 
         private static readonly byte[] KdfInfo = "DevOnBike.Heimdall.StreamingAesGcm.v1"u8.ToArray();
 
         private readonly IKeyDerivationFunction _kdf;
 
+        /// <param name="kdf">
+        /// Derives the AES key of a stream; it is called with the salt as <c>label</c> and the fixed info as <c>context</c>.
+        /// The format above needs HKDF-SHA256 here. A stream written with another function can only be read with that function.
+        /// </param>
         protected AbstractStreamingAesGcm(IKeyDerivationFunction kdf)
         {
             _kdf = kdf;

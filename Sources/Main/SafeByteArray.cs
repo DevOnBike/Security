@@ -25,6 +25,10 @@ namespace DevOnBike.Heimdall
 
         private readonly byte[] _buffer;
 
+        /// <summary>
+        /// Wraps <paramref name="buffer"/> without copying it: <see cref="Dispose"/> zeroes the caller's array. The wipe
+        /// is reliable only when the array cannot move (see the type); <see cref="Create(int)"/> gives such an array.
+        /// </summary>
         public SafeByteArray(byte[] buffer)
         {
             _buffer = buffer;
@@ -42,6 +46,7 @@ namespace DevOnBike.Heimdall
             return new SafeByteArray(GC.AllocateArray<byte>(length, pinned: true));
         }
 
+        /// <summary>Overwrites the buffer with zeros. Does not throw.</summary>
         public void Dispose()
         {
             try

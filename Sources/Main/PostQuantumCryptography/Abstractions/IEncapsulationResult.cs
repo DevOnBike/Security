@@ -6,7 +6,9 @@
     public interface IEncapsulationResult
     {
         /// <summary>
-        /// Gets the derived shared secret. This should be used to derive an encryption key.
+        /// Gets the derived shared secret. This should be used to derive an encryption key
+        /// (for example with <see cref="Cryptography.Abstractions.IKeyDerivationFunction"/>), not as a key itself.
+        /// It is secret material: overwrite the array after use.
         /// </summary>
         byte[] SharedSecret { get; }
 

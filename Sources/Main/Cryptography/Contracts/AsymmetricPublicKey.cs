@@ -5,10 +5,16 @@ using Org.BouncyCastle.X509;
 
 namespace DevOnBike.Heimdall.Cryptography.Contracts
 {
+    /// <summary>
+    /// A public key: an algorithm name and the encoded key. The factories that take a key object of Bouncy Castle or
+    /// .NET encode it as DER SubjectPublicKeyInfo.
+    /// </summary>
     public class AsymmetricPublicKey : IAsymmetricPublicKey
     {
+        /// <inheritdoc />
         public string AlgorithmName { get; }
 
+        /// <inheritdoc />
         public byte[] Content { get; }
 
         private AsymmetricPublicKey()
@@ -21,6 +27,11 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
             Content = content;
         }
 
+        /// <summary>
+        /// Wraps an already encoded public key, for example one received from the other party. The array is kept, not
+        /// copied. Neither argument is examined here: whether the array is a key of that algorithm shows only when the
+        /// key is used.
+        /// </summary>
         public static AsymmetricPublicKey Create(string algorithmName, byte[] content)
         {
             return new AsymmetricPublicKey(algorithmName, content);

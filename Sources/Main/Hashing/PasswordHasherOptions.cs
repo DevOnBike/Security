@@ -1,5 +1,15 @@
 ﻿namespace DevOnBike.Heimdall.Hashing
 {
+    /// <summary>
+    /// Options for <see cref="Pbkdf2PasswordHasher"/>. The defaults follow the OWASP Password Storage Cheat Sheet for
+    /// PBKDF2-HMAC-SHA256.
+    /// <para>
+    /// The "OnVerify" bounds apply to stored records, which an attacker may have written: a record outside them is
+    /// not verified. A combination that cannot work, for example one under which the hasher would refuse its own new
+    /// records, is rejected with <see cref="ArgumentException"/> when the hasher is created and again by every
+    /// <c>Hash</c> call.
+    /// </para>
+    /// </summary>
     public class PasswordHasherOptions
     {
         /// <summary>
@@ -46,7 +56,8 @@
         public int MaxHashSizeOnVerify { get; set; } = 64;
 
         /// <summary>
-        /// The delimiter used to separate parts of the stored hash string.
+        /// The delimiter of the earlier record format <c>ITERATIONS;SALT;HASH</c>, which is still verified.
+        /// New records are PHC strings (<c>$pbkdf2-sha256$i=600000$salt$hash</c>) and do not use it.
         /// </summary>
         public char Delimiter { get; set; } = ';';
 
@@ -79,6 +90,10 @@
                 "Delimiter must not be '$', a letter, a digit or one of + / = (standard Base64 characters).");
         }
 
+        /// <summary>
+        /// The instance the hasher uses when it is created without options. It is shared and its properties can be set:
+        /// do not change it, create your own instance instead.
+        /// </summary>
         public static readonly PasswordHasherOptions Default = new();
     }
 }

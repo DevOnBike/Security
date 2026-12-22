@@ -4,10 +4,19 @@ using Org.BouncyCastle.Crypto.Parameters;
 
 namespace DevOnBike.Heimdall.Cryptography.Contracts
 {
+    /// <summary>
+    /// A public and a private key held together. The factories that take key objects of Bouncy Castle or .NET encode
+    /// them as DER: SubjectPublicKeyInfo and PKCS#8 PrivateKeyInfo.
+    /// <para>
+    /// The pair itself is not disposable. Dispose <see cref="Private"/> to wipe the private key.
+    /// </para>
+    /// </summary>
     public class AsymmetricKeyPair : IAsymmetricKeyPair
     {
+        /// <inheritdoc />
         public IAsymmetricPublicKey Public { get; }
 
+        /// <inheritdoc />
         public IAsymmetricPrivateKey Private { get; }
 
         private AsymmetricKeyPair()
@@ -21,6 +30,7 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
             Private = privateKey;
         }
 
+        /// <summary>Holds the two keys as they are given. Nothing checks that they belong together.</summary>
         public static AsymmetricKeyPair Create(IAsymmetricPublicKey publicKey, IAsymmetricPrivateKey privateKey)
         {
             return new AsymmetricKeyPair(publicKey, privateKey);
@@ -74,6 +84,10 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
             return new AsymmetricKeyPair(pub, priv);
         }
         
+        /// <summary>
+        /// Exports both keys of a .NET ML-KEM key object. The object must hold the private key; the pair does not
+        /// depend on the object afterwards.
+        /// </summary>
         [Experimental("SYSLIB5006")]
         public static AsymmetricKeyPair Create(System.Security.Cryptography.MLKem mlKem)
         {
