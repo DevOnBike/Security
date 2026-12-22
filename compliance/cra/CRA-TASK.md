@@ -80,13 +80,24 @@ compliance/cra/
     advisories).
   - Done when: every item above is listed with a file path.
 
-- [ ] **T2 Evidence pipeline, part 1** (needs T1)
+- [x] **T2 Evidence pipeline, part 1** (needs T1)
   - Add a manual-trigger workflow that builds the product and runs the tests.
   - Generate an SBOM in CycloneDX JSON, including transitive dependencies.
   - Scan dependencies for known vulnerabilities and save the report.
   - Save the test report.
   - Done when: a manual run is green and uploads the SBOM, the scan report and
     the test report as artefacts.
+  - Result: `.github/workflows/cra-evidence.yml`. Run 51092399973 (2026-12-22,
+    pull request #9) is green and uploaded `sbom-11.1.0` (CycloneDX 1.7 JSON,
+    16 components for `net10.0`, 7 for `net11.0`), `vulnerability-scan-11.1.0`
+    (no vulnerable packages) and `test-report-11.1.0` (464 and 475 tests, 0
+    failed).
+  - Open point: that run was started by the pull request, not by hand. GitHub
+    offers the manual trigger only for workflows on the default branch, so the
+    owner chose to add a `pull_request` trigger for now. Repeat the run with
+    "Run workflow" after the merge; "Finished when" below still needs it.
+  - TODO(owner): Should a known vulnerability fail the run? Today the scan
+    only reports (job summary and a warning).
 
 - [ ] **T3 Evidence pipeline, part 2** (needs T2)
   - Generate build provenance for each released artefact.
