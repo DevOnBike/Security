@@ -27,7 +27,7 @@ legal text is not reproduced.
 | Version described | 11.2.0, built for `net10.0` and `net11.0`; not released | `Sources/Main/Main.csproj` (`Version`, `TargetFrameworks`) |
 | Source | `https://github.com/DevOnBike/Security` | `Sources/Main/Main.csproj` (`RepositoryUrl`) |
 | Licence | MIT | `Sources/Main/Main.csproj` (`PackageLicenseExpression`) |
-| Name and address of the publisher | `Sharp IT, Maciej Rychter`, a sole proprietorship (a natural person who does business, not a legal person). Address as given: `Warsaw, Poland`, a city only. TODO(owner): full postal address | Owner's statements of 2026-12-22, not verified ([01-scope-and-role.md](01-scope-and-role.md), section 7). The owner chose to publish these values |
+| Name and address of the publisher | `Sharp IT, Maciej Rychter`, a sole proprietorship (a natural person who does business, not a legal person). Address as given: `Warsaw, Poland`, a city only. The full postal address is not recorded here | Owner's statements of 2026-12-22, not verified ([01-scope-and-role.md](01-scope-and-role.md), section 7). The owner chose to publish these values |
 | Category | Default category (owner's decision of 2026-12-22) | [01-scope-and-role.md](01-scope-and-role.md), sections 5 and 7 |
 
 ## 2. The items of Annex VII
@@ -46,7 +46,7 @@ content is complete or sufficient.
 | 2(c) | Production and monitoring processes and their validation | Present, in part | Build, test and release: [00-inventory.md](00-inventory.md), section 2, and [evidence/README.md](evidence/README.md); workflows `.github/workflows/build.yml`, `cra-evidence.yml`, `publish-nuget.yml`; dependency monitoring in `.github/dependabot.yml`; validation of the release workflow: dry run 51097220172 | The `publish` and `release` jobs have not run. No monitoring of the released package after publication is defined beyond the dependency scan and Dependabot |
 | 3 | Risk assessment, and how Part I of Annex I applies | Present | [02-risk-assessment.md](02-risk-assessment.md) (section 9 for the applicability of Part I, point (2)); [03-annex-I-mapping.md](03-annex-I-mapping.md) | The ratings wait for the owner's confirmation; the owner will read the file first. The three "not applicable" points were confirmed by the owner on 2026-12-22; their justification (Art. 13(4)) is the owner's reading, with no example for a library in the Commission guidance |
 | 4 | Information used to set the support period | Present, in part | [09-support-period.md](09-support-period.md) | Its section 4 has open questions (expected time of use, runtime support dates), and the fit with Art. 13(8) and 13(10) is not confirmed. Only the 11.x line is supported since the owner's decision of 2026-12-22 |
-| 5 | Harmonised standards, common specifications or certification schemes applied; otherwise the solutions adopted | Present, in part | None is applied. The solutions adopted are described in [03-annex-I-mapping.md](03-annex-I-mapping.md). Other technical specifications the product implements are in section 2.1 below | Whether references of harmonised standards for the regulation have been published was not checked for this file. TODO(owner) |
+| 5 | Harmonised standards, common specifications or certification schemes applied; otherwise the solutions adopted | Present, in part | None is applied. The solutions adopted are described in [03-annex-I-mapping.md](03-annex-I-mapping.md). Other technical specifications the product implements are in section 2.1 below | No published reference of a harmonised standard for the regulation was found on 2026-12-22. Pages of the Commission read that day: `https://digital-strategy.ec.europa.eu/en/policies/cra-standardisation` (last update 23 November 2026: a standardisation request, M/606, for 41 standards; delivery dates of some extended on 10 November 2026; no reference in the Official Journal named), `https://digital-strategy.ec.europa.eu/en/factpages/cyber-resilience-act-implementation` (last update 14 December 2026: deliverables planned, none named as published) and `https://single-market-economy.ec.europa.eu/single-market/goods/european-standards/harmonised-standards_en` (no entry for the regulation). The Official Journal itself was not searched, so this is not proof that none is published |
 | 6 | Test reports | Present, in part | Test report (TRX) and coverage report of each workflow run ([evidence/README.md](evidence/README.md), section 1); the mapping of tests to threats in [02-risk-assessment.md](02-risk-assessment.md), section 6 | Run artefacts expire after 90 days; no report is kept with a release yet. No test report exists for the vulnerability handling process, which has not been used. No test by a party outside the project |
 | 7 | Copy of the EU declaration of conformity | Missing | [06-eu-declaration-of-conformity.DRAFT.md](06-eu-declaration-of-conformity.DRAFT.md) is an unsigned template | No declaration exists. None can be made while requirements have the status "partly met" or "not met" |
 | 8 | SBOM, on a reasoned request of an authority | Present, in part | `sbom-net10.0.cdx.json`, `sbom-net11.0.cdx.json` from `.github/workflows/cra-evidence.yml` ([evidence/README.md](evidence/README.md)) | Kept with a release only from the first release made with the pipeline |
@@ -116,10 +116,10 @@ Owner's decisions of 2026-12-22 (statements of the owner, not verified):
 
 What is not decided or not in place:
 
-- The mirror is not set up, and no second copy exists today. TODO(owner):
+- The mirror is not set up, and no second copy exists today. Not decided:
   which provider, which account, and how the mirror is updated (how often,
   and how the release assets get there).
-- TODO(owner): What happens to the material if the business stops before
+- Not decided: what happens to the material if the business stops before
   the 10 years end.
 - No release with evidence exists yet, so no version has documentation that
   is frozen with it. The first release sets the pattern: the commit of the
@@ -132,10 +132,13 @@ What is not decided or not in place:
 Art. 33(5) lets microenterprises and small enterprises give the elements of
 Annex VII in a simplified format that the Commission specifies. The owner
 stated on 2026-12-22 that the owner's business is a microenterprise
-([08-reporting-procedure.md](08-reporting-procedure.md), section 3.3). Whether
-the Commission has published that format was not checked for this file.
-TODO(owner): check before the manufacturer role starts; this skeleton follows
-the full list of Annex VII.
+([08-reporting-procedure.md](08-reporting-procedure.md), section 3.3). No
+published simplified format was found on 2026-12-22: the Commission's page
+for small enterprises, `https://digital-strategy.ec.europa.eu/en/policies/cra-msmes`
+(last update 23 November 2026), says that the Commission may establish a
+simplified technical documentation form and names no act and no date. The
+Official Journal itself was not searched. This skeleton follows the full
+list of Annex VII.
 
 ## 5. When this file is updated
 

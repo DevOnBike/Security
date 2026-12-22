@@ -15,7 +15,7 @@ Status of this file:
 - It describes version 11.2.0, which is not released. Statements about
   behaviour are true for that version; older versions differ (item 5,
   point 15).
-- Each item names its source. An item without a source is `TODO(owner)`.
+- Each item names its source. Where a value is not known, the item says so.
 
 Items are named by their number and a short neutral label; the wording of the
 legal text is not reproduced.
@@ -40,7 +40,7 @@ branch is merged; `CHANGELOG.md` is not on `master` today.
 | Element | Value | Source |
 | --- | --- | --- |
 | Name | `Sharp IT, Maciej Rychter`, as given by the owner. A sole proprietorship: a natural person who does business, not a legal person. The packages name the author `DevOnBike` | Owner's statement of 2026-12-22, not verified; `Sources/Main/Main.csproj` (`Authors`) |
-| Postal address | `Warsaw, Poland`, as given by the owner. This is a city, not a full postal address. TODO(owner): full postal address; Annex II, item 1, names a postal address | Owner's statement of 2026-12-22, not verified |
+| Postal address | `Warsaw, Poland`, as given by the owner. This is a city, not a full postal address; the full postal address is not recorded here. Annex II, item 1, names a postal address | Owner's statement of 2026-12-22, not verified |
 | E-mail address or other digital contact | `devonbike@gmail.com` (owner's decision of 2026-12-22), and the private reporting form of item 2 | `SECURITY.md` |
 | Website | `https://github.com/DevOnBike/Security` | `Sources/Main/Main.csproj` (`RepositoryUrl`) |
 

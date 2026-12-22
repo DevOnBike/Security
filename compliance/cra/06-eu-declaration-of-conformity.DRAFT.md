@@ -35,8 +35,8 @@ Task T8 of [CRA-TASK.md](CRA-TASK.md).
 4. The conformity assessment procedure is carried out. For the default
    category the owner accepted, that is internal control (Art. 32(1),
    Annex VIII, Part I).
-5. The items marked `TODO(owner)` below have values.
-6. A lawyer has read the final text. TODO(owner).
+5. The fields of the template that say "to be filled at issue" have values.
+6. A lawyer has read the final text. No lawyer has read this template.
 
 A declaration is made for one version of the product. Each later version that
 is placed on the market needs the declaration to be checked and updated
@@ -48,18 +48,18 @@ The numbers are the items of Annex V. Text in square brackets is a
 placeholder.
 
 **EU declaration of conformity** [number, if the publisher numbers its
-declarations: TODO(owner)]
+declarations: to be filled at issue]
 
 | # | Item of Annex V (short label) | Content |
 | --- | --- | --- |
-| 1 | Name, type and unique identification of the product | `DevOnBike.Heimdall`, software library for .NET (NuGet package), version [version: TODO at issue], package file SHA-256 [value from `SHA256SUMS.txt` of the release: TODO at issue]. Source of the fixed parts: [05-user-information.md](05-user-information.md), item 3 |
-| 2 | Name and address of the manufacturer or its authorised representative | [Name as given by the owner on 2026-12-22, not verified: `Sharp IT, Maciej Rychter`, a sole proprietorship. Address as given: `Warsaw, Poland`, which is a city only. TODO(owner): full postal address. To be checked again at issue] |
+| 1 | Name, type and unique identification of the product | `DevOnBike.Heimdall`, software library for .NET (NuGet package), version [version: to be filled at issue], package file SHA-256 [value from `SHA256SUMS.txt` of the release: to be filled at issue]. Source of the fixed parts: [05-user-information.md](05-user-information.md), item 3 |
+| 2 | Name and address of the manufacturer or its authorised representative | [Name as given by the owner on 2026-12-22, not verified: `Sharp IT, Maciej Rychter`, a sole proprietorship. Address as given: `Warsaw, Poland`, which is a city only. Full postal address: to be filled at issue. To be checked again at issue] |
 | 3 | Statement that the declaration is issued under the sole responsibility of the provider | [NOT MADE. To be written at issue.] |
 | 4 | Object of the declaration (identification that allows traceability) | NuGet package `DevOnBike.Heimdall` [version], built from commit [commit of the release tag] of `https://github.com/DevOnBike/Security`, with the build provenance [file name of the provenance asset]. How to check these: [evidence/README.md](evidence/README.md), section 4 |
 | 5 | Statement that the object is in conformity with the relevant Union harmonisation legislation | [NOT MADE. This item will name Regulation (EU) 2024/2847. It may be written only when the conditions of the section above are met.] |
-| 6 | Harmonised standards, common specifications or cybersecurity certification used | [None applied today: [04-technical-documentation.md](04-technical-documentation.md), section 2, item 5. To be checked again at issue: TODO(owner)] |
+| 6 | Harmonised standards, common specifications or cybersecurity certification used | [None applied today: [04-technical-documentation.md](04-technical-documentation.md), section 2, item 5, which also says what was read on 2026-12-22 about published references of harmonised standards. To be checked again at issue] |
 | 7 | Notified body, procedure and certificate, where applicable | [Not applicable for internal control (Art. 32(1)). To be confirmed at issue if the category is still "default"] |
-| 8 | Additional information | [Support period: the 11.x line until December 2031; the 10.x and 0.0.x lines are not supported (owner's decision of 2026-12-22, [09-support-period.md](09-support-period.md)). To be checked again at issue. Other: TODO(owner)] |
+| 8 | Additional information | [Support period: the 11.x line until December 2031; the 10.x and 0.0.x lines are not supported (owner's decision of 2026-12-22, [09-support-period.md](09-support-period.md)). To be checked again at issue. Other: to be filled at issue] |
 
 Signed for and on behalf of: [NOT SIGNED]
 

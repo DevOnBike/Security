@@ -5,7 +5,9 @@ Save this file in the repository as `compliance/cra/CRA-TASK.md`.
 ## Parameters
 
 - Language of all documents: English
-- Manufacturer: TODO(owner): legal name, address, contact e-mail
+- Manufacturer: none today. Owner's decision of 2026-12-22: the publisher is
+  not treated as the manufacturer; the name, the city and the contact that
+  the owner gave are in `01-scope-and-role.md`, section 7
 - Regulation: (EU) 2024/2847, Cyber Resilience Act (CRA). Use the official text
   as the only source for requirements:
   https://eur-lex.europa.eu/eli/reg/2024/2847/oj
@@ -26,6 +28,10 @@ This work creates documentation, templates and CI. It does not fix product code.
 2. Do not invent facts. Company data, dates, the support period, test results
    and decisions you cannot verify in the repo become
    `TODO(owner): <question>`.
+   Owner's decision of 2026-12-22: the marker `TODO(owner)` is no longer
+   used. A fact that cannot be verified is stated in plain words as not
+   known, not decided or not checked; GAPS.md lists the open work and who
+   acts.
 3. Evidence must be real: a file path, a line of code, a workflow run or a
    generated artefact. No evidence means "not met".
 4. Do not quote legal text from memory. Refer to requirements by article or
@@ -174,7 +180,7 @@ compliance/cra/
   - `08-reporting-procedure.md`: steps and templates for Art. 14 notifications,
     with roles and deadlines taken from the regulation.
   - `09-support-period.md`: how the support period is determined; the value is
-    `TODO(owner)`.
+    left open for the owner.
   - Done when: a reporter can find the contact and the policy from the repo
     front page, and the reporting procedure names roles, steps and deadlines
     with article references.
@@ -197,7 +203,7 @@ compliance/cra/
     - GitHub shows `SECURITY.md` under the "Security" tab only for the default
       branch, so the front-page path works after the merge.
     - The roles are named as roles, not as persons, and the only contact is
-      the GitHub form. See the TODO(owner) items in the four files: person and
+      the GitHub form. See the open items in the four files: person and
       deputy, e-mail contact, Member State and notification end-point, time
       targets, disclosure deadline, safe-harbour statement, support period.
     - Neither the handling process nor the reporting procedure has been
@@ -220,10 +226,10 @@ compliance/cra/
   - Is this a product with digital elements? Is the owner the manufacturer?
     Which category applies (default, important, critical), and why?
   - Done when: the reasoning covers all three questions and the decision is
-    left as `TODO(owner)`.
+    left open for the owner.
   - Result:
     - `01-scope-and-role.md` covers the three questions in sections 3, 4 and
-      5 and leaves each decision as `TODO(owner)` (section 7).
+      5 and leaves each decision open for the owner (section 7).
     - Sources read on 2026-12-22 from the Publications Office of the EU: the
       regulation (CELEX 32024R2847), Commission Implementing Regulation (EU)
       2025/2392 on the categories of Annexes III and IV (CELEX 32025R2392),
@@ -272,10 +278,10 @@ compliance/cra/
       it applies (Art. 13(3)); the status of each point is left to T7.
     - Every path and every test named in the file was checked to exist.
   - Open points:
-    - The ratings are a proposal; `TODO(owner)` to confirm them and to decide
+    - The ratings are a proposal; the owner has not confirmed them or decided
       on the open rows of section 8 of the file.
     - Three points of Annex I are marked "not applicable" ((2)(d), (l), (m));
-      `TODO(owner)` to confirm.
+      not confirmed by the owner at that time.
     - New findings that are product work and need the owner's go-ahead:
       `MlKemEnvelopedCms` does not select a content encryption algorithm and
       has no tamper test (P16-1); three ChaCha20 classes have no explicit
@@ -336,7 +342,7 @@ compliance/cra/
   - `06-eu-declaration-of-conformity.DRAFT.md`: template following Annex V,
     marked DRAFT, unsigned.
   - Done when: each Annex VII, Annex II and Annex V item is present and links
-    to its source file or is `TODO(owner)`.
+    to its source file or is marked as open.
   - Result:
     - `04-technical-documentation.md`: the 13 items of Annex VII, each with
       its place in the repository and what is missing (2 present, 9 present
@@ -352,7 +358,7 @@ compliance/cra/
     - The readme inside the package links to `05-user-information.md`.
     - The annex texts were read in the official text of the regulation.
   - Open points:
-    - `TODO(owner)`: legal name, postal address, e-mail address; a second
+    - Open at that time: legal name, postal address, e-mail address; a second
       copy of the repository and of the release assets outside GitHub, and
       who keeps the material for 10 years; who may sign for the company;
       whether another language is needed; whether harmonised standards and
@@ -376,7 +382,7 @@ compliance/cra/
   - Every "partly met" or "not met" row becomes an item: what is missing, why
     it matters, proposed fix, effort (S/M/L), priority. Do not fix the gaps.
   - Done when: every such row has a gap item; no document claims compliance;
-    all links resolve; all `TODO(owner)` items are listed at the end of
+    all links resolve; all open items for the owner are listed at the end of
     `README.md`; the pull request description lists what was created,
     assumptions made, TODOs for the owner and anything that could not be
     verified.
@@ -388,8 +394,8 @@ compliance/cra/
       Annex II, Annex V, Art. 14 readiness, the role of the publisher. Each
       item has: what is missing, why it matters, proposed fix, effort,
       priority, who acts. No gap was fixed by this task.
-    - The end of `README.md` lists every `TODO(owner)` item (41 lines in 11
-      files).
+    - The end of `README.md` listed every open item for the owner at that
+      time (41 lines in 11 files).
     - Final check by script: 18 of 18 rows have exactly one item; `03` and
       `README.md` agree on 22 rows; no broken link in 16 files; the only
       cited paths that do not exist are the two removed workflows that
@@ -413,6 +419,9 @@ compliance/cra/
     `docs/hardening-plan.md`, with six points from the comment audit.
     `GAPS.md` still has 26 items; the list at the end of `README.md` now
     has 40 lines (39 since the repository settings were set the same day).
+  - Note of 2026-12-22, later: on the owner's decision the marker is no
+    longer used (rule 2) and the list at the end of `README.md` is removed.
+    The documents state open points in plain words; `GAPS.md` says who acts.
 
 ## Finished when
 

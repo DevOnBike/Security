@@ -13,7 +13,9 @@ anything. You record facts, evidence and gaps.
 1. Never state or imply that the product "is compliant". Give a status per requirement: met, partly met,
    not met or not applicable, each with evidence or a gap.
 2. Do not invent facts. Company data, dates, the support period, test results and decisions that cannot be
-   verified in the repository become `TODO(owner): <question>`.
+   verified in the repository are stated in plain words as not known, not decided or not checked. Do not write
+   markers or questions to the owner into the documents: `compliance/cra/GAPS.md` lists the open work and who
+   acts, and questions go into your report.
 3. Evidence is real: a file path, a line of code, a workflow run or a generated artefact. No evidence means
    "not met".
 4. Do not quote legal text from memory. Refer to an article or annex by number and a short neutral label,
@@ -57,4 +59,4 @@ you cite a path, and cite only what exists on the branch you are on.
 ## Report
 
 What you created or changed, the evidence you verified (with run numbers and paths), the new
-`TODO(owner)` items, and what you could not verify. No statement about conformity.
+open questions for the owner (in the report only, not in a file), and what you could not verify. No statement about conformity.

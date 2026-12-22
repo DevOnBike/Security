@@ -38,7 +38,7 @@ voluntarily (section 6).
 | Maintainer | Supplies the technical facts, prepares the fix or mitigation | The repository owner |
 | Recipient: CSIRT designated as coordinator | Receives the notification | The CSIRT of the Member State of the manufacturer's main establishment, which is where decisions about the product's cybersecurity are mainly taken (Art. 14(7)). The owner stated Poland on 2026-12-22. The name of the Polish CSIRT designated as coordinator was not checked against an official source and is not recorded here |
 | Recipient: ENISA | Receives the same notification at the same time | Art. 14(1) and (3) |
-| Channel | The single reporting platform set up and run by ENISA, through the electronic end-point of that CSIRT | Art. 14(7), Art. 16(1). TODO(owner): record the address of the end-point and the account to use, and test the login before it is needed |
+| Channel | The single reporting platform set up and run by ENISA, through the electronic end-point of that CSIRT | Art. 14(7), Art. 16(1). The address of the end-point and the account to use are not recorded here, and no login was tested |
 
 Art. 14(7) also gives the order for choosing the Member State when a
 manufacturer has no main establishment in the Union. Read it if that is the
@@ -207,7 +207,7 @@ A vulnerability that is not actively exploited, a cyber threat, an incident
 that is not severe, or a near miss may be reported to a CSIRT designated as
 coordinator or to ENISA on a voluntary basis (Art. 15(1) and (2)). Such a
 report alone does not add obligations (Art. 15(5)), and the act of notifying
-does not increase liability (Art. 17(4)). TODO(owner): Decide when to use this.
+does not increase liability (Art. 17(4)). When to use this is not decided.
 
 ## 7. Records to keep for each case
 

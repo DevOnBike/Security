@@ -83,9 +83,12 @@ suffix (`-dryrun.<run number>`) and are never published.
   nuget.org adds its own repository signature to a package it accepts, which
   changes the bytes of the `.nupkg`. The provenance and `SHA256SUMS.txt`
   describe the file as it was pushed, which is the release asset.
-  TODO(owner): On the first release, download the package from nuget.org,
-  record here whether its SHA-256 differs, and if it does, how to compare the
-  two files (content of the archive without the signature entry).
+  Comparing the two is a step of the release procedure, done at the first
+  release ([07-vulnerability-handling.md](../07-vulnerability-handling.md),
+  section 5, step 5): download the package from nuget.org, record here
+  whether its SHA-256 differs, and if it does, how to compare the two files
+  (content of the archive without the signature entry). Not done: no release
+  was made with this pipeline.
 - **The package is not signed by its author.** Provenance says where and from
   which commit the package was built; it is not a NuGet author signature.
 - **The scan gates a release, for the released library only.** Owner's

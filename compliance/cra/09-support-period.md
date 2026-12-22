@@ -56,7 +56,7 @@ Open points on the value:
   period counted from the first release of the line gives a version released
   late in the line less than five years. Whether that is acceptable depends on
   the expected use time and on Art. 13(10); section 4, questions 1 and 5, are
-  still open. TODO(owner): take advice before the manufacturer role starts.
+  still open. No advice has been taken on this point.
 - **Fit with Art. 13(10) is not checked.** That paragraph lets a manufacturer
   remediate in the latest version only, under conditions: users of earlier
   versions get the latest version free of charge and have no additional cost
@@ -64,7 +64,11 @@ Open points on the value:
   no new runtime, but the cost of changes to the public API was not checked
   (section 1.1). The paragraph is about versions placed on the market; on the
   owner's position none was (`01-scope-and-role.md`, section 4.9).
-- **Runtime support was not compared.** Section 4, questions 2 and 3.
+- **Runtime support ends before the period does.** Read on 2026-12-22:
+  Microsoft supports .NET 10 and .NET 11 until November 14, 2028; the 11.x
+  line is declared until December 2031. The Bouncy Castle project states no
+  support period. How the 11.x line is supported after November 2028 is
+  not decided (section 4, questions 2 and 3).
 
 ## 2. What the regulation asks
 
@@ -92,24 +96,38 @@ Open points on the value:
 | Stored data that outlives a version | Password hashes, ciphertexts, wrapped keys, format-preserving ciphertexts, signed PDF documents | `README.md`; wire formats in `AGENTS.md` |
 | Distribution | nuget.org, free of charge, licence MIT; old versions stay downloadable | `Sources/Main/Main.csproj`, nuget.org |
 
-## 4. Questions the owner must answer to set the value
+## 4. Questions behind the value, and their state
 
-1. TODO(owner): How long is an application that uses this library expected to
-   stay in use? Stored password hashes and signed documents suggest years, not
-   months.
-2. TODO(owner): Until when are .NET 10 and .NET 11 supported by Microsoft?
-   Take the dates from Microsoft's published support policy and record them
-   here with the date they were read. A version line of this library cannot
+1. How long is an application that uses this library expected to stay in
+   use? Not answered. Stored password hashes and signed documents suggest
+   years, not months.
+2. Until when are .NET 10 and .NET 11 supported by Microsoft? Read on
+   2026-12-22 from Microsoft's support policy page,
+   `https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core`:
+   .NET 10 is an LTS release (released November 11, 2025) with end of
+   support on November 14, 2028; .NET 11 is an STS release (released
+   November 10, 2026) with end of support on November 14, 2028. The page
+   says that LTS releases are supported for three years and STS releases
+   for two. Both dates are about three years before the end date of the
+   11.x line (December 2031). A version line of this library cannot
    sensibly be supported longer than the runtime it targets, unless a later
-   line also targets that runtime.
-3. TODO(owner): What does the Bouncy Castle project state about support for
-   the version line in use?
+   line also targets that runtime. Not decided: what the support of 11.x
+   means after November 2028.
+3. What does the Bouncy Castle project state about support for the version
+   line in use? Read on 2026-12-22: the security policy of the C# repository
+   (`https://github.com/bcgit/bc-csharp/security/policy`) names an
+   address for reports and states no supported versions and no support
+   period. The readme of the repository (`https://github.com/bcgit/bc-csharp`)
+   states no support period either and says that a support contract can be
+   bought. The download page (`https://www.bouncycastle.org/download/bouncy-castle-c/`)
+   showed no statement on support, but its text was read only in part. So no
+   support period of the project is known for `BouncyCastle.Cryptography`.
 4. Answered on 2026-12-22, and changed the same day: fixes go into the latest
    version of the 11.x line only. The first answer (fixes for 10.x and 11.x)
    is withdrawn (section 1.1). Whether the conditions of Art. 13(10) hold for
    users of 10.x is not checked (section 1, open points).
-5. TODO(owner): If the answer to 1 is less than five years, what supports
-   that (Art. 13(8), third subparagraph)?
+5. If the answer to 1 is less than five years, what supports that
+   (Art. 13(8), third subparagraph)? Not answered.
 6. Answered on 2026-12-22: `SECURITY.md` and `README.md`.
 
 ## 5. What follows now that the value is set

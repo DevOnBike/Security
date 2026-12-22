@@ -25,8 +25,8 @@ How to read this file:
   priority are estimates made for this file; the owner has not confirmed
   them.
 - The detail of each gap, with its evidence, is in the file that the item
-  names. Open questions for the owner are marked in those files and listed at
-  the end of [README.md](README.md).
+  names. Each of those files states in plain words what is not known, not
+  decided or not checked; this file says who acts.
 - Risk identifiers such as P2-3 and finding identifiers such as K-1 refer to
   [02-risk-assessment.md](02-risk-assessment.md), sections 6 and 6.24.
 
@@ -87,9 +87,9 @@ only row with the status "not met".
 | --- | --- | --- | --- | --- |
 | a | No released version has the fixes; 11.2.0 has no release date | Merge the branch and release 11.2.0 from the default branch; check the release against [evidence/README.md](evidence/README.md), section 6 | S | Owner, pipeline |
 | b | The 10.x versions stay on nuget.org with the weaknesses of HEIM-2026-002 and are not marked as deprecated | Mark them as deprecated on nuget.org at the release of 11.2.0 (owner's decision of 2026-12-22) | S | Owner |
-| c | The severity of the two entries is a proposal; the affected versions of HEIM-2026-002 are not determined | Approve or change the severity; compare the hashers and `EmailFpe` of the released versions with the fix to find the affected versions | S | Owner |
-| d | HEIM-2026-003: K-1 and K-4 are fixed on this branch, not in a release; seven findings are deferred and stay in 11.2.0; no severity, affected versions or advisory decision | Item G-K, sub-points a and b | S | Owner |
-| e | The proposal for the 19 open code scanning alerts is applied in part: one fix is on this branch, no alert is closed | Item G-A | S | Owner |
+| c | The severity of the entries is a proposal that the owner has not approved; the affected versions of HEIM-2026-002 are not determined | Approve or change the severity; compare the hashers and `EmailFpe` of the released versions with the fix to find the affected versions | S | Owner |
+| d | HEIM-2026-003: K-1 and K-4 are fixed on this branch, not in a release; seven findings are deferred and stay in 11.2.0; the severity is a proposal, the first affected version is not determined, and no decision says whether the fixed findings get an advisory | Item G-K, sub-points a and b | S | Owner |
+| e | 4 code scanning alerts are open until after the merge (15 of 19 were dismissed on 2026-12-22) | Item G-A | S | Owner |
 
 Priority: 1 (a known weakness in a released version).
 
@@ -221,8 +221,8 @@ expires after 90 days.
 | --- | --- | --- | --- | --- |
 | a | No SBOM for a released version | The release workflow attaches it to the GitHub release | S | Pipeline |
 | b | The SBOM does not list the .NET runtime or the build tools | State the limit with each release (it is in [evidence/README.md](evidence/README.md)), or extend the SBOM | M | Owner, then this folder |
-| c | Severity of two entries only proposed; affected versions of HEIM-2026-002 not determined; HEIM-2026-003 without severity, affected versions or advisory decision | Items G-I-2a, sub-point c, and G-K, sub-point b | S | Owner |
-| d | The proposal for the 19 alerts is applied in part: one fix is on this branch, no alert is closed | Item G-A | S | Owner |
+| c | Severity of the three entries only proposed; affected versions of HEIM-2026-002 not determined; HEIM-2026-003 without a first affected version or a decision on an advisory | Items G-I-2a, sub-point c, and G-K, sub-point b | S | Owner |
+| d | 4 code scanning alerts are open until after the merge (15 of 19 were dismissed on 2026-12-22) | Item G-A | S | Owner |
 
 Priority: 1 (sub-point a is due at the release of 11.2.0).
 
@@ -252,7 +252,7 @@ that one was made.
 | c | No fuzz harness and no vectors from NIST ACVP | Items G-I-2j, sub-point a, and G-I-2e, sub-point e | M | Product work |
 | d | The coverage figures are from a run before the last product commits | Read them again from a run on the release commit | S | This folder |
 | e | No review by a party outside the project, and none is planned | See G-I-1, sub-point d | L | Owner |
-| f | The alerts were read and one is fixed on this branch, but none is closed; seven findings and three points of the review of the hybrid fix are deferred | Items G-A and G-K | S | Owner, product work |
+| f | 4 code scanning alerts are open until after the merge; seven findings and three points of the review of the hybrid fix are deferred | Items G-A and G-K | S | Owner, product work |
 | g | The pipeline does not validate signed sample documents with independent tools, although the owner decided that it should ([evidence/README.md](evidence/README.md), section 6) | Add the step to the evidence workflow | M | This folder, with the owner's go-ahead |
 
 Priority: 1 (sub-point a is due before the release of 11.2.0).
@@ -338,7 +338,7 @@ established whether one of the nine can be exploited in an application.
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
 | a | The tests of the fix of K-1 and K-4 ran on Windows (locally) and on Linux and Windows in CI (run 51164738911 on commit `7b4204e`: 1011 tests on `net10.0`, 1035 on `net11.0`, 0 failed), but that commit is not the release commit, the reviewer ran nothing on Linux or macOS, and nothing ran on macOS | Read the run of the workflow "Tests" for the commit that is released and record it; macOS when a runner is available | S | Owner, this folder |
-| b | HEIM-2026-003 has no severity and no affected versions, and no decision says whether the fixed findings get an advisory with 11.2.0 | Decide; K-1 is in released versions | S | Owner |
+| b | HEIM-2026-003: the severity is a proposal of the main session (CVSS 4.0 base score 6.3 for K-1 and K-4; "Low" for the seven deferred findings) that the owner has not approved; the affected versions are "up to 11.1.0" without a first version; no decision says whether the fixed findings get an advisory with 11.2.0 | Approve or change the proposal; decide on the advisory; K-1 is in released versions | S | Owner |
 | c | Ciphertexts of versions before 11.2.0 are still read by default and keep the property of K-1 | Tell users to pass `acceptLegacyKeyDerivation: false` when no earlier ciphertext is left ([05-user-information.md](05-user-information.md), item 5, point 18); decide when the default changes | S | Owner |
 | d | The public keys of the recipient are not bound into the hybrid key derivation (P15-2) | Deferred by the owner to 12.0, with a versioned format | L | Product work |
 | e | K-2 (another parameter set accepted), K-3 (null data verifies as the empty message), K-5 (`InvalidCastException` for a key of another algorithm), K-6 (`NullReferenceException` for null arguments): deferred | The entries of `docs/hardening-plan.md`; recommended there for the next version after 11.2.0 | S each; M for K-6 | Product work |
@@ -363,20 +363,21 @@ the release commit, and the review before a release covers the register); 2
 for sub-points c and d (P15-2 is rated Medium); 3 for the deferred findings
 of sub-points e to k (graded minor by the owner, or low by the reviewer).
 
-### G-A: The 19 open code scanning alerts
+### G-A: The open code scanning alerts
 
 Source: [00-inventory.md](00-inventory.md), section 6.3; risk C-2.
 
 Why it matters: open alerts hide a new alert, and three of them point at a
-real setting of `.github/workflows/build.yml` on `master`. All 19 are still
+real setting of `.github/workflows/build.yml` on `master`. Of the 19 alerts
+read on 2026-12-22, 15 were dismissed that day with a reason each, and 4 are
 open.
 
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
-| a | The proposal is applied in part. Done: the line of `cleanup.ps1` is removed on this branch (commit `03e6006`). Not done: 15 DevSkim alerts to dismiss; the check that the three CodeQL alerts close after the merge; the alert of `cleanup.ps1` stays open, and it does not close by itself after the merge because DevSkim no longer runs | Dismiss the 15 alerts with the reasons of the inventory; after the merge check the CodeQL alerts and dismiss the alert of `cleanup.ps1` as fixed | S | Owner |
+| a | Done on 2026-12-22: 15 DevSkim alerts dismissed with a reason each (12 DS172412, 2 DS173237, 1 DS440100; read back with `gh api`), and the line of `cleanup.ps1` removed on this branch (commit `03e6006`). Open: 4 alerts. The three CodeQL alerts are expected to close after the merge (not verified); the alert of `cleanup.ps1` does not close by itself, because DevSkim no longer runs | After the merge check the CodeQL alerts and dismiss the alert of `cleanup.ps1` as fixed | S | Owner |
 
-Priority: 1 (the review of the open alerts is a part of the review before a
-release; [07-vulnerability-handling.md](07-vulnerability-handling.md),
+Priority: 1 (what is left is small, but the review of the open alerts is a
+part of the review before a release; [07-vulnerability-handling.md](07-vulnerability-handling.md),
 section 11).
 
 ### G-S: Repository settings
@@ -419,8 +420,8 @@ as the manufacturer.
 | c | Item 2(a): no single architecture description and no diagram | Write one document from the files that item 2(a) names | M | This folder, on the owner's request |
 | d | Item 2(b): `SECURITY.md` not on the default branch; process never used; no notification end-point | Items G-II-5 and G-14 | See those | Owner |
 | e | Item 2(c): release jobs never ran; no monitoring of the released package beyond the dependency scan and Dependabot; builds are not checked for reproducibility | Release 11.2.0; decide whether more monitoring is needed | S | Owner |
-| f | Item 4: open questions on the support period (expected time of use, support dates of the runtimes and of Bouncy Castle; fit with Art. 13(8) and 13(10)) | Answer the questions of [09-support-period.md](09-support-period.md), section 4 | M | Owner |
-| g | Item 5: whether references of harmonised standards have been published was not checked | Check before the manufacturer role starts | S | Owner |
+| f | Item 4: the support of .NET 10 and .NET 11 by Microsoft ends on November 14, 2028 (read on 2026-12-22), about three years before the declared end of the 11.x line (December 2031), and what support means after that date is not decided; the Bouncy Castle project states no support period; the expected time of use and the fit with Art. 13(8) and 13(10) are not answered | Decide how the 11.x line is supported after November 2028 (for example a later line that targets a supported runtime), and answer the open questions of [09-support-period.md](09-support-period.md), section 4 | M | Owner |
+| g | Item 5: no published reference of a harmonised standard, and no published simplified format of Art. 33(5), was found on the Commission's pages on 2026-12-22; the Official Journal itself was not searched | Search the Official Journal before the manufacturer role starts | S | Owner |
 | h | Item 6: no test by a party outside the project; no test report for the vulnerability handling process | See G-I-1, sub-point d, and G-II-5, sub-point b | L | Owner |
 | i | Item 7 (missing): no declaration | Item G-AV | See G-AV | Owner |
 | j | Keeping: the mirror on a second hosting provider is not set up; nothing says what happens to the material if the business stops | Set up the mirror; record the provider, the account and how it is updated; decide the second point | S | Owner |
@@ -523,7 +524,7 @@ urgent. Effort is that of the largest sub-point with a proposed fix.
 | 1 | G-II-7 | Part II, (7) | partly met | L | Owner, pipeline |
 | 1 | G-II-8 | Part II, (8) | partly met | S | Owner, pipeline |
 | 1 | G-K | Findings of the key and signature tests | not a row | L | Owner, product work |
-| 1 | G-A | 19 code scanning alerts | not a row | S | Owner |
+| 1 | G-A | Open code scanning alerts (4 of 19) | not a row | S | Owner |
 | 1 | G-VII | Annex VII | not a row | L | Pipeline, owner |
 | 1 | G-AII | Annex II | not a row | S | Owner |
 | 2 | G-I-2e | Part I, (2)(e) | partly met | L | Product work |

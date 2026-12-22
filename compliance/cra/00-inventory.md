@@ -446,22 +446,26 @@ Open alerts on `master`, read on 2026-12-22 with the owner's permission
 | Source | Open alerts | Detail | Query |
 | --- | --- | --- | --- |
 | Code scanning, tool CodeQL | 3 | Security severity "medium" | `gh api "repos/DevOnBike/Security/code-scanning/alerts?state=open"` |
-| Code scanning, tool DevSkim | 16 | 2 "error", 1 "warning", 13 "note"; from analyses made before GitHub disabled the workflow | Same query |
+| Code scanning, tool DevSkim | 16 at the first reading; 1 after the dismissals of 2026-12-22 (section 6.3 below) | 2 "error", 1 "warning", 13 "note"; from analyses made before GitHub disabled the workflow | Same query |
 | Dependabot | 0 | | `gh api "repos/DevOnBike/Security/dependabot/alerts?state=open"` |
 | Secret scanning | 0 | | `gh api "repos/DevOnBike/Security/secret-scanning/alerts?state=open"` |
 
 First the alerts were counted only. Later on 2026-12-22 they were read, with
-the owner's permission, and a proposal was made for each. The proposal is not
-applied: a dismissal is the owner's action. The list below was read again for
-this file with the same query.
+the owner's permission, and a proposal was made for each. The same day the
+main session dismissed the 15 DevSkim alerts of the proposal with `gh api`,
+each with a reason, on the owner's instruction (as the main session relayed
+it). Read for this file after that, with the same query and with
+`state=dismissed`: 4 alerts are open (CodeQL 1, 3 and 4; DevSkim 7) and 15
+are dismissed. The table lists the 19 alerts as they were read first, with
+the state of each group.
 
-| Tool, rule | Alerts | Where | What was found | Proposal |
+| Tool, rule | Alerts | Where | What was found | Proposal and state |
 | --- | --- | --- | --- | --- |
 | CodeQL, `actions/missing-workflow-permissions` | 3 (numbers 1, 3, 4) | `.github/workflows/build.yml` on `master` | The workflow declares no `permissions` on `master` (section 2.3) | Fixed on this branch: `build.yml` declares `permissions: contents: read`. Expected to close after the merge; not verified on `master` |
-| DevSkim, DS172412 ("unsafe code") | 12 | Six files under `Sources/Main`: `Cryptography/MicrosoftChaCha20Poly1305.cs`, `Cryptography/BouncyCastleChacha20Poly1305.cs`, `Cryptography/MicrosoftXChaCha20Poly1305.cs`, `Cryptography/BouncyCastleXChaCha20Poly1305.cs`, `FormatPreservingEncryption/CreditCardFpe.cs`, `FormatPreservingEncryption/EmailFpe.cs` | The flagged code no longer exists: `git grep -n "unsafe" origin/master -- Sources Tests` returns nothing, and the same search on this branch returns nothing | Dismiss, with that reason |
-| DevSkim, DS173237 | 2 | `Tests/Hashing/Sha3256Tests.cs` | A digest of a public test vector, not a secret | Dismiss as a false positive |
-| DevSkim, DS440100 | 1 | `Tests/Pqc/HybridTests.cs` | A named elliptic curve in a test | Dismiss: test code |
-| DevSkim, DS113853 | 1 | `cleanup.ps1`, line 1 | `Set-ExecutionPolicy Unrestricted -Force` in a developer script. A real finding. The script is not part of the package and is not used by CI (section 7) | Fixed on this branch: the line is removed (commit `03e6006`). Not verified on `master`. The alert does not close by itself, because DevSkim no longer runs (see the limits below): dismiss it as fixed after the merge |
+| DevSkim, DS172412 ("unsafe code") | 12 | Six files under `Sources/Main`: `Cryptography/MicrosoftChaCha20Poly1305.cs`, `Cryptography/BouncyCastleChacha20Poly1305.cs`, `Cryptography/MicrosoftXChaCha20Poly1305.cs`, `Cryptography/BouncyCastleXChaCha20Poly1305.cs`, `FormatPreservingEncryption/CreditCardFpe.cs`, `FormatPreservingEncryption/EmailFpe.cs` | The flagged code no longer exists: `git grep -n "unsafe" origin/master -- Sources Tests` returns nothing, and the same search on this branch returns nothing | Dismissed on 2026-12-22 as "false positive", with that reason |
+| DevSkim, DS173237 | 2 | `Tests/Hashing/Sha3256Tests.cs` | A digest of a public test vector, not a secret | Dismissed on 2026-12-22 as "false positive" (alerts 13 and 16) |
+| DevSkim, DS440100 | 1 | `Tests/Pqc/HybridTests.cs` | A named elliptic curve in a test (secp256r1) | Dismissed on 2026-12-22 as "used in tests" (alert 18) |
+| DevSkim, DS113853 | 1 | `cleanup.ps1`, line 1 | `Set-ExecutionPolicy Unrestricted -Force` in a developer script. A real finding. The script is not part of the package and is not used by CI (section 7) | Fixed on this branch: the line is removed (commit `03e6006`). Not verified on `master`. Open (alert 7). The alert does not close by itself, because DevSkim no longer runs (see the limits below); it is to be dismissed as fixed after the merge |
 
 Limits of this reading:
 
@@ -473,10 +477,11 @@ Limits of this reading:
 - The DevSkim severities counted above (2 "error", 1 "warning", 13 "note")
   were not matched to the rules for this file.
 
-TODO(owner): Apply the proposal: dismiss the 15 DevSkim alerts named above
-with their reasons; after the merge check that the 3 CodeQL alerts close,
-and dismiss the alert of `cleanup.ps1` as fixed (commit `03e6006`; DevSkim
-no longer runs, so that alert does not close by itself).
+State on 2026-12-22: 4 alerts are open and wait for the merge. The 3 CodeQL
+alerts are expected to close when `master` holds the fixed `build.yml`; that
+was not verified. The alert of `cleanup.ps1` (fixed in commit `03e6006`) is
+to be dismissed by hand after the merge. Nobody outside the project checked
+the 15 dismissals.
 
 ### 6.4 Independent verification done so far
 
@@ -497,16 +502,16 @@ attach the result to each release. That step does not exist yet
 | `Sources/Benchmark/` | BenchmarkDotNet console application | Not packed (`IsPackable` is `false`) |
 | `.idea/`, `.vs/` | IDE folders in the working copy | Not tracked |
 
-## 8. Open questions for the owner
+## 8. Questions of this inventory and their state
 
 1. Answered on 2026-12-22 (owner's statements, not verified): the publisher
    is `Sharp IT, Maciej Rychter`, a sole proprietorship (a natural person who
    does business, not a legal person; this corrects the earlier answer "a
    company"), in `Warsaw, Poland`; the contact e-mail is
-   `devonbike@gmail.com`. TODO(owner): the full postal address
+   `devonbike@gmail.com`. The full postal address is not recorded
    (`01-scope-and-role.md`, section 7).
 2. Closed: the Checkmarx workflow is removed on this branch (2.4).
 3. Closed: the DevSkim workflow is removed on this branch (2.4).
-4. The 19 open code scanning alerts were read on 2026-12-22 and a proposal exists (6.3); the fix of `cleanup.ps1` is done on this branch. TODO(owner): apply the rest (dismissals are the owner's action).
+4. The 19 open code scanning alerts were read on 2026-12-22 (6.3). 15 were dismissed that day with a reason each; the fix of `cleanup.ps1` is done on this branch. 4 alerts are open until after the merge.
 5. Decided: release assets, produced by the pipeline; the step is not built yet (6.4).
 6. Closed: `.claude/` is replaced on this branch (7). Decided on 2026-12-22: the history of `master` is not rewritten; the old files stay in it.

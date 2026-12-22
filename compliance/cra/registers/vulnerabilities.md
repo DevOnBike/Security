@@ -13,9 +13,9 @@ Rules:
 
 | id | Date reported | Source | Affected versions | Severity | Decision | Fix version | Advisory link |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| HEIM-2026-001 | 2026-12-20 | Internal review of `master` after the 11.1.0 release (`docs/hardening-plan.md`, stage 1) | 11.1.0 (PDF signing and validation) | Proposal, not approved by the owner: CVSS 4.0 base score 8.7 (High). See "Proposed severity" | Fix | 11.2.0, not released yet | None yet. Owner's decision of 2026-12-22: a public GitHub security advisory after 11.2.0 is on nuget.org |
-| HEIM-2026-002 | 2026-12-20 | The same review (`docs/hardening-plan.md`, stage 2) | Not determined: password hashers and `EmailFpe` in 11.1.0 and earlier. TODO(owner) | Proposal, not approved by the owner: CVSS 4.0 base score 6.9 (Medium). See "Proposed severity" | Fix in 11.2.0. No fix for the 10.x and 0.0.x lines, which are not supported (owner's decision of 2026-12-22) | 11.2.0, not released yet | None yet. Owner's decision of 2026-12-22: a public GitHub security advisory after 11.2.0 is on nuget.org |
-| HEIM-2026-003 | 2026-12-22 | Tests added on this branch (`Tests/Pqc/HostileKeyAndSignatureTests.cs`, commits `fc8e800` and `0153e95`) | Not determined | Not rated. Owner's grading of 2026-12-22, as relayed: two findings "from medium upward", seven "minor" | Owner's decision of 2026-12-22: fix the two (K-1, K-4) in this pull request; defer the seven (`docs/hardening-plan.md`). TODO(owner): severity, affected versions and whether the fixed findings get an advisory | 11.2.0, not released yet, for K-1 and K-4 (commits `886797c` and `d00ce82`; tested; independent review done on 2026-12-22). None for the seven deferred findings | None |
+| HEIM-2026-001 | 2026-12-20 | Internal review of `master` after the 11.1.0 release (`docs/hardening-plan.md`, stage 1) | 11.1.0 (PDF signing and validation) | Proposal, not approved by the owner: CVSS 4.0 base score 8.7 (High). See "Proposed severity" | Fix. State: fixed in the code of 11.2.0, with tests (pull request #9). Open only: the release, the advisory, and the owner's approval of the proposed score | 11.2.0, not released yet | None yet. Owner's decision of 2026-12-22: a public GitHub security advisory after 11.2.0 is on nuget.org |
+| HEIM-2026-002 | 2026-12-20 | The same review (`docs/hardening-plan.md`, stage 2) | Not determined: password hashers and `EmailFpe` in 11.1.0 and earlier. The first affected version was not looked for | Proposal, not approved by the owner: CVSS 4.0 base score 6.9 (Medium). See "Proposed severity" | Fix in 11.2.0. No fix for the 10.x and 0.0.x lines, which are not supported (owner's decision of 2026-12-22). State: fixed in the code of 11.2.0, with tests (pull request #9). Open only: the release, the advisory, and the owner's approval of the proposed score | 11.2.0, not released yet | None yet. Owner's decision of 2026-12-22: a public GitHub security advisory after 11.2.0 is on nuget.org |
+| HEIM-2026-003 | 2026-12-22 | Tests added on this branch (`Tests/Pqc/HostileKeyAndSignatureTests.cs`, commits `fc8e800` and `0153e95`) | K-1 and K-4: the versions that contain `HybridEncryptor`, `HybridDecryptor` or `PqcEnvelopedCryptoService`, up to 11.1.0; the first such version is not determined. The seven deferred findings: not determined | Proposal of the main session, not approved by the owner: CVSS 4.0 base score 6.3 (Medium) for K-1 and K-4; "Low", without a score, for the seven deferred findings. See "Proposed severity". Owner's grading of 2026-12-22, as relayed: two findings "from medium upward", seven "minor" | Owner's decision of 2026-12-22: fix the two (K-1, K-4) in this pull request; defer the seven (`docs/hardening-plan.md`). State: K-1 and K-4 are fixed in the code of 11.2.0, with tests (pull request #9). Open: the release, the owner's approval of the proposed score, and the seven deferred findings. Not decided: whether the fixed findings get an advisory | 11.2.0, not released yet, for K-1 and K-4 (commits `886797c` and `d00ce82`; tested; independent review done on 2026-12-22). None for the seven deferred findings | None |
 
 ## Notes
 
@@ -74,8 +74,14 @@ Rules:
   public API changed between 10.x and 11.x. The 10.x versions on nuget.org
   keep the weaknesses of HEIM-2026-002; the owner will mark them as
   deprecated on nuget.org when 11.2.0 is released (not done yet).
-- Version 11.2.0 is not released and no date is set. The merge and the
-  publication need a separate go-ahead of the owner.
+- Version 11.2.0 is not released and no date is set. The go-ahead for the
+  merge of pull request #9 was given on 2026-12-22 (owner's instruction, as
+  the main session relayed it). Publishing to nuget.org needs its own
+  go-ahead of the owner.
+- State of HEIM-2026-001 and HEIM-2026-002 on 2026-12-22, in plain words:
+  both are fixed in the code of 11.2.0, and the fixes have tests. Neither
+  fix is in a released version. What is open for both: the release, the
+  advisory, and the owner's approval of the proposed score.
 - Owner's decisions of 2026-12-22 on disclosure: HEIM-2026-001 and
   HEIM-2026-002 each get a public
   GitHub security advisory after 11.2.0 is on nuget.org (Annex I, Part II,
@@ -83,9 +89,9 @@ Rules:
   2026-12-22 `gh api repos/DevOnBike/Security/security-advisories` returned
   an empty list, so no advisory exists on GitHub yet. No CVE identifier is
   recorded.
-- TODO(owner): Approve or change the proposed severity of HEIM-2026-001 and
-  HEIM-2026-002 (below), and determine the affected versions of
-  HEIM-2026-002.
+- The proposed severity of the three entries (below) is not approved by the
+  owner. The affected versions of HEIM-2026-002 are not determined, and the
+  first affected version of HEIM-2026-003 is not determined.
 - No report has been received from outside the project (the same query, read
   on 2026-12-22).
 
@@ -95,7 +101,11 @@ Rules:
 2026-12-22. The reasoning uses only what this register,
 `docs/hardening-plan.md` and `README.md` already say in public; it adds no
 detail, and no exploit was written or run for it. The scores were computed
-from the vectors below with the Python package `cvss`, version 3.6.
+from the vectors below with the Python package `cvss`, version 3.6. The
+proposal for HEIM-2026-003 is the main session's, made on 2026-12-22 at the
+owner's request; the main session computed the three scores again that day,
+and they were computed once more for this file with the same package: 8.7,
+6.9 and 6.3.
 
 A library has no fixed deployment, so each score needs an assumed one. The
 environment of a real application can raise or lower it. Each entry groups
@@ -165,3 +175,30 @@ The other findings of the group (options not validated, the broad `catch`,
 e-mail addresses that could not be parsed back) are rated lower here: as the
 two documents describe them, they lose or hide single values. They were not
 scored one by one.
+
+### HEIM-2026-003
+
+| Item | Value |
+| --- | --- |
+| Proposed vector | `CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:L/SC:N/SI:N/SA:N` |
+| Proposed base score | 6.3 (Medium) |
+| Findings scored | The two findings fixed in 11.2.0: K-1 (one message had several valid hybrid ciphertexts) and K-4 (exception types from the ephemeral key of a ciphertext that were not documented) |
+| Assumed deployment | A server application that decrypts hybrid ciphertexts from untrusted parties with 11.1.0 or earlier |
+
+Reasoning, as the main session gave it. The attacker sends a ciphertext over
+the network, with low complexity (AV:N, AC:L, PR:N, UI:N). An effect needs
+an application that relies on one ciphertext for one message (K-1), or one
+that handles only `CryptographicException` (K-4); that is the attack
+requirement (AT:P). Confidentiality is not affected (VC:N). Integrity is
+low (VI:L): a second valid ciphertext exists for the same plaintext, and
+the plaintext does not change. Availability is low (VA:L): one request
+fails.
+
+The seven deferred findings (K-2, K-3, K-5, K-6, K-7, K-8, K-9) are rated
+"Low" by the main session, without a vector or a score: each needs a mistake
+of the calling code, or gives only another exception type. They were not
+scored one by one.
+
+Not established: whether any of the nine behaviours is a vulnerability
+(see the note on HEIM-2026-003 above). The score is a proposal for the case
+that the owner treats K-1 and K-4 as one.

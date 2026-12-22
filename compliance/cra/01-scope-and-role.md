@@ -223,10 +223,11 @@ If the owner is not a manufacturer:
   manufacturer. Voluntary reporting under Art. 15 is open to anybody.
 - An EU declaration of conformity and the CE marking are acts of a
   manufacturer for a product placed on the market. Recital 19 says stewards
-  may not affix the CE marking. TODO(owner): before task T8 produces
-  `06-eu-declaration-of-conformity.DRAFT.md`, decide whether a declaration
-  makes sense for a product that is not placed on the market; this needs legal
-  advice.
+  may not affix the CE marking. The file
+  `06-eu-declaration-of-conformity.DRAFT.md` exists as an unsigned template
+  (owner's decision of 2026-12-22). Whether a declaration makes sense for a
+  product that is not placed on the market is not decided, and no legal
+  advice has been taken on this point.
 - Users who integrate the library into their own products are the
   manufacturers of those products and must exercise due diligence on the
   component (Art. 13(5)). The guidance, point 87, says a maintainer of a
@@ -299,8 +300,8 @@ None of these statements can be checked in the repository. With them:
   publisher no role for the library. Note the limit of that branch: section
   4.4 cites the guidance example it rests on (example 34) as one about an
   individual. Whether it also fits a natural person who publishes under a
-  business name was not checked for this update. TODO(owner): confirm this
-  reading with legal advice.
+  business name was not checked for this update. No legal advice has been
+  taken on this reading.
 - **If a legal person published the library** (for example if the business
   later takes another legal form), the steward role must be checked again.
   The guidance, examples 29 and 31, treats a company that publishes free and
@@ -466,24 +467,23 @@ were not verified. Rows 1 and 8 to 10 are from the second round.
 | 6 | Two target framework builds, one product? | Yes, one product (section 3.5) |
 | 7 | Size of the business? | Microenterprise (Art. 3(19)) |
 | 8 | Name of the publisher? | `Sharp IT, Maciej Rychter`, as given by the owner |
-| 9 | Address? | `Warsaw, Poland`, as given by the owner. This is a city, not a full postal address. TODO(owner): full postal address; Annex II, item 1, and Annex V, item 2, name an address |
+| 9 | Address? | `Warsaw, Poland`, as given by the owner. This is a city, not a full postal address; the full postal address is not recorded here. Annex II, item 1, and Annex V, item 2, name an address |
 | 10 | Publish these values in a public repository? | Yes. The owner was told that the repository is public and chose to publish the name, the city and the e-mail address `devonbike@gmail.com` |
 
 Still open:
 
 1. The steward question is answered "does not fit: not a legal person"
-   (section 4.9). TODO(owner): confirm this reading, and the reading of
-   case A for a natural person who does business, with legal advice.
-2. TODO(owner): Legal advice on case B before the paid services start:
-   recital 15 and the guidance point in different directions and the guidance
-   is not binding (section 4.4).
-3. TODO(owner): Before task T8 writes
-   `06-eu-declaration-of-conformity.DRAFT.md`: confirm that an unsigned
-   template is wanted although the product is not placed on the market
-   (section 4.5). The owner's choice "voluntary record, prepared" of
-   2026-12-22 points to yes, as a template only.
-4. TODO(owner): Tell this folder when the paid offer starts and what it
-   includes, so that the case (B or C) can be re-assessed.
+   (section 4.9). No legal advice has been taken on this reading, or on the
+   reading of case A for a natural person who does business.
+2. No legal advice has been taken on case B (paid services): recital 15 and
+   the guidance point in different directions and the guidance is not
+   binding (section 4.4).
+3. `06-eu-declaration-of-conformity.DRAFT.md` exists as an unsigned template
+   although the product is not placed on the market (section 4.5). This
+   follows the owner's choice "voluntary record, prepared" of 2026-12-22;
+   the template declares nothing.
+4. No start date of a paid offer and no content of it are recorded here.
+   When a paid offer starts, the case (B or C) has to be assessed again.
 
 ## 8. Limits of this file
 
