@@ -21,6 +21,9 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
     framework (10.0.16 for `net10.0`, 11.0.1 for `net11.0`). A package built
     from this branch declares 10.0.16 in its `net10.0` group, so sections 3.1
     to 3.3 change for `net10.0` once this is released.
+  - `.claude/` was replaced by a smaller set of tooling files written for this
+    repository (see `AGENTS.md`, section "Agent tooling"). The files of the
+    other project are gone from the tree but remain in the history of `master`.
 
 ## 1. What is released
 
@@ -359,7 +362,7 @@ in the repository or attached to releases, so they can count as evidence?
 
 | Path | What it is | Relevance |
 | --- | --- | --- |
-| `.claude/` (agents, commands, skills) | Tooling files for an AI coding assistant; several describe a different project | Not part of the product and not packed. TODO(owner): keep, trim or remove? |
+| `.claude/` (agents, commands, skills) | Tooling files for an AI coding assistant; several describe a different project | Not part of the product and not packed. Replaced on this branch (see the top of this file). |
 | `cleanup.ps1`, `cleanup.cmd` | Local clean-up scripts; `cleanup.ps1` line 1 runs `Set-ExecutionPolicy Unrestricted -Force` | Developer machine only; not used by CI |
 | `Sources/Benchmark/` | BenchmarkDotNet console application | Not packed (`IsPackable` is `false`) |
 | `.idea/`, `.vs/` | IDE folders in the working copy | Not tracked |
@@ -372,4 +375,4 @@ in the repository or attached to releases, so they can count as evidence?
 3. TODO(owner): Re-enable or remove the DevSkim workflow, which GitHub disabled for inactivity (2.4).
 4. TODO(owner): Open CodeQL and Dependabot alert counts and who reviews them (6.3).
 5. TODO(owner): Where the external PDF validation evidence should live (6.4).
-6. TODO(owner): What to do with `.claude/` (7).
+6. Closed: `.claude/` is replaced on this branch (7). TODO(owner): Should the old files also be removed from the history of `master`? That needs a history rewrite and a forced push.
