@@ -8,14 +8,33 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
     /// Counterpart of <see cref="HybridEncryptor"/>: recovers both shared secrets
     /// (classical agreement with the sender's ephemeral key, KEM decapsulation),
     /// re-derives the AES-256-GCM key per SP 800-56C Rev. 2 and opens the payload.
+    /// <para>
+    /// The key is bound to both encapsulations of the ciphertext, so a ciphertext with an altered encapsulation is
+    /// rejected. Ciphertexts written by versions before 11.2.0 were not bound; they are still read, by a second
+    /// attempt with the earlier derivation, unless <c>acceptLegacyKeyDerivation</c> is <c>false</c>. The second attempt
+    /// cannot be used against a ciphertext of 11.2.0 or later: its payload is encrypted under the bound key, which the
+    /// earlier derivation does not produce. A ciphertext that is malformed, altered or not for these keys raises
+    /// <see cref="CryptographicException"/>.
+    /// </para>
     /// </summary>
     public class HybridDecryptor : IHybridDecryptor
     {
         private readonly IKeyDecapsulator _decapsulator;
+        private readonly bool _acceptLegacyKeyDerivation;
 
-        public HybridDecryptor(IKeyDecapsulator decapsulator)
+        public HybridDecryptor(IKeyDecapsulator decapsulator) : this(decapsulator, acceptLegacyKeyDerivation: true)
+        {
+        }
+
+        /// <param name="decapsulator">The KEM used for the post-quantum half.</param>
+        /// <param name="acceptLegacyKeyDerivation">
+        /// <c>false</c> refuses ciphertexts written before 11.2.0, whose key was not bound to the encapsulations
+        /// (one such message has several valid ciphertexts). Turn it off once no such ciphertext is left.
+        /// </param>
+        public HybridDecryptor(IKeyDecapsulator decapsulator, bool acceptLegacyKeyDerivation)
         {
             _decapsulator = decapsulator;
+            _acceptLegacyKeyDerivation = acceptLegacyKeyDerivation;
         }
 
         public HybridDecryptor() : this(new MlKemEncapsulation())
@@ -31,12 +50,42 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             var classicalSecret = HybridKeyAgreement.Agree(
                 classicalPrivateKey.Content, hybridCiphertext.ClassicalEncapsulation);
 
-            var pqcSecret = _decapsulator.Decapsulate(pqcPrivateKey, hybridCiphertext.PqcEncapsulation);
+            byte[] pqcSecret = null;
 
-            using var key = SafeByteArray.Create(HybridEncryptor.KeySizeInBytes);
+            try
+            {
+                pqcSecret = _decapsulator.Decapsulate(pqcPrivateKey, hybridCiphertext.PqcEncapsulation);
 
-            HybridEncryptor.DeriveKey(classicalSecret, pqcSecret, key);
+                using var key = SafeByteArray.Create(HybridEncryptor.KeySizeInBytes);
 
+                HybridEncryptor.DeriveKey(classicalSecret, pqcSecret,
+                    hybridCiphertext.ClassicalEncapsulation, hybridCiphertext.PqcEncapsulation, key);
+
+                try
+                {
+                    return Open(hybridCiphertext, key);
+                }
+                catch (AuthenticationTagMismatchException) when (_acceptLegacyKeyDerivation)
+                {
+                    // not a ciphertext of 11.2.0 or later (or not a genuine one): try the derivation earlier versions used
+                    HybridEncryptor.DeriveLegacyKey(classicalSecret, pqcSecret, key);
+
+                    return Open(hybridCiphertext, key);
+                }
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(classicalSecret);
+
+                if (pqcSecret is not null)
+                {
+                    CryptographicOperations.ZeroMemory(pqcSecret);
+                }
+            }
+        }
+
+        private static byte[] Open(IHybridCiphertext hybridCiphertext, ReadOnlySpan<byte> key)
+        {
             var ciphertext = hybridCiphertext.Ciphertext;
             var cipherLength = ciphertext.Length - HybridEncryptor.TagSizeInBytes;
 

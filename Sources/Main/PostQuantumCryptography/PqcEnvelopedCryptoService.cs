@@ -18,14 +18,24 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
     /// combined with an ML-KEM encapsulation (FIPS 203), concatenated and fed through
     /// a KDF as recommended by NIST SP 800-56C Rev. 2 for hybrid shared secrets.
     /// Data and DEK are protected with AES-256-GCM (NIST SP 800-38D).
+    /// <para>
+    /// Since 11.2.0 the KEK is bound to both encapsulations (they go into the KDF context), so an envelope whose
+    /// ephemeral key was re-encoded or otherwise altered no longer opens. Envelopes written by 11.2.0 and later cannot
+    /// be read by earlier versions. Envelopes written by earlier versions are still read, by a second attempt with the
+    /// earlier derivation, unless <c>acceptLegacyKeyDerivation</c> is <c>false</c>; that attempt cannot open an envelope
+    /// of 11.2.0 or later, whose DEK is wrapped under the bound key.
+    /// </para>
     /// </summary>
     public class PqcEnvelopedCryptoService : IPqcEnvelopedCryptoService
     {
+        private static readonly byte[] BoundContextLabel = "HybridContext.v2"u8.ToArray();
+
         private readonly IAsymmetricKeyPair _classicKeyPair;
         private readonly IAsymmetricKeyPair _pqcKeyPair;
         private readonly IKeyDerivationFunction _kdf;
         private readonly IEncapsulation _encapsulation;
         private readonly IRandom _random;
+        private readonly bool _acceptLegacyKeyDerivation;
 
         public PqcEnvelopedCryptoService(
             IAsymmetricKeyPair classicKeyPair,
@@ -33,12 +43,33 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             IKeyDerivationFunction kdf,
             IEncapsulation encapsulation,
             IRandom random)
+            : this(classicKeyPair, pqcKeyPair, kdf, encapsulation, random, acceptLegacyKeyDerivation: true)
+        {
+        }
+
+        /// <param name="classicKeyPair">The static EC key pair of the recipient.</param>
+        /// <param name="pqcKeyPair">The static KEM key pair of the recipient.</param>
+        /// <param name="kdf">The key derivation function for the KEK.</param>
+        /// <param name="encapsulation">The KEM.</param>
+        /// <param name="random">Source of nonces and of the DEK.</param>
+        /// <param name="acceptLegacyKeyDerivation">
+        /// <c>false</c> refuses envelopes written before 11.2.0, whose KEK was not bound to the encapsulations
+        /// (one such message has several valid envelopes). Turn it off once no such envelope is left.
+        /// </param>
+        public PqcEnvelopedCryptoService(
+            IAsymmetricKeyPair classicKeyPair,
+            IAsymmetricKeyPair pqcKeyPair,
+            IKeyDerivationFunction kdf,
+            IEncapsulation encapsulation,
+            IRandom random,
+            bool acceptLegacyKeyDerivation)
         {
             _classicKeyPair = classicKeyPair;
             _pqcKeyPair = pqcKeyPair;
             _kdf = kdf;
             _encapsulation = encapsulation;
             _random = random;
+            _acceptLegacyKeyDerivation = acceptLegacyKeyDerivation;
         }
 
         public PqcEnvelopedEncryptedData Encrypt(byte[] toEncrypt, byte[] aad)
@@ -86,7 +117,18 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             try
             {
                 // 2. Decrypt the wrapped DEK to recover the original Data Encryption Key.
-                dek = Decrypt(kek, encrypted.WrappedDek, encrypted.KekNonce, encrypted.KekTag, encrypted.Aad);
+                try
+                {
+                    dek = Decrypt(kek, encrypted.WrappedDek, encrypted.KekNonce, encrypted.KekTag, encrypted.Aad);
+                }
+                catch (AuthenticationTagMismatchException) when (_acceptLegacyKeyDerivation)
+                {
+                    // not an envelope of 11.2.0 or later (or not a genuine one): try the KEK earlier versions derived
+                    CryptographicOperations.ZeroMemory(kek);
+
+                    kek = CreateLegacyKeyWrappingKeyForDecryption(encrypted.Encapsulation, encrypted.ClassicalEncapsulation);
+                    dek = Decrypt(kek, encrypted.WrappedDek, encrypted.KekNonce, encrypted.KekTag, encrypted.Aad);
+                }
 
                 // 3. Decrypt the main ciphertext using the recovered DEK.
                 return Decrypt(dek, encrypted.Encrypted, encrypted.DataNonce, encrypted.DataTag, encrypted.Aad);
@@ -129,7 +171,8 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             var encapsulationResult = _encapsulation.Encapsulate(_pqcKeyPair.Public);
             var pqcSecret = encapsulationResult.SharedSecret;
 
-            var derivedKey = CombineAndDerive(classicSecret, pqcSecret);
+            var derivedKey = CombineAndDerive(classicSecret, pqcSecret,
+                HybridKeyAgreement.BindingInfo(BoundContextLabel, ephemeralPublicKey, encapsulationResult.Encapsulation));
 
             return (derivedKey, encapsulationResult.Encapsulation, ephemeralPublicKey);
         }
@@ -137,29 +180,48 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         /// <summary>
         /// Recreates the hybrid KEK for decryption from the static private keys and
         /// the stored encapsulations (ML-KEM ciphertext + ephemeral EC public key).
+        /// The KEK is bound to both encapsulations.
         /// </summary>
         protected virtual byte[] CreateKeyWrappingKeyForDecryption(byte[] pqcEncapsulation, byte[] classicalEncapsulation)
         {
-            // Recreate the classical secret: static private key + ephemeral public key.
-            var staticPrivate = PrivateKeyFactory.CreateKey(_classicKeyPair.Private.Content);
-            var ephemeralPublic = (ECPublicKeyParameters)PublicKeyFactory.CreateKey(classicalEncapsulation);
+            var (classicSecret, pqcSecret) = RecoverSecrets(pqcEncapsulation, classicalEncapsulation);
 
-            var agreement = new ECDHBasicAgreement();
-            agreement.Init(staticPrivate);
+            return CombineAndDerive(classicSecret, pqcSecret,
+                HybridKeyAgreement.BindingInfo(BoundContextLabel, classicalEncapsulation, pqcEncapsulation));
+        }
 
-            var agreementValue = agreement.CalculateAgreement(ephemeralPublic);
-            var classicSecret = BigIntegers.AsUnsignedByteArray(agreement.GetFieldSize(), agreementValue);
+        /// <summary>The KEK as versions before 11.2.0 derived it: from the two secrets only.</summary>
+        private byte[] CreateLegacyKeyWrappingKeyForDecryption(byte[] pqcEncapsulation, byte[] classicalEncapsulation)
+        {
+            var (classicSecret, pqcSecret) = RecoverSecrets(pqcEncapsulation, classicalEncapsulation);
 
-            // Recreate the PQC secret by decapsulating the stored blob.
-            var pqcSecret = _encapsulation.Decapsulate(_pqcKeyPair.Private, pqcEncapsulation);
+            return CombineAndDerive(classicSecret, pqcSecret, context: null);
+        }
 
-            return CombineAndDerive(classicSecret, pqcSecret);
+        private (byte[] classicSecret, byte[] pqcSecret) RecoverSecrets(byte[] pqcEncapsulation, byte[] classicalEncapsulation)
+        {
+            // Classical secret: static private key + the ephemeral public key of the envelope. The ephemeral key is
+            // hostile input; whatever is wrong with it surfaces as CryptographicException (see HybridKeyAgreement.Agree).
+            var classicSecret = HybridKeyAgreement.Agree(_classicKeyPair.Private.Content, classicalEncapsulation);
+
+            try
+            {
+                // PQC secret: decapsulate the stored blob.
+                return (classicSecret, _encapsulation.Decapsulate(_pqcKeyPair.Private, pqcEncapsulation));
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(classicSecret);
+
+                throw;
+            }
         }
 
         /// <summary>
         /// NIST SP 800-56C Rev. 2 hybrid construction: Z' = Z_classic || Z_pqc fed into an approved KDF.
+        /// With a <paramref name="context"/> the key is bound to it; without one it is the derivation used before 11.2.0.
         /// </summary>
-        private byte[] CombineAndDerive(byte[] classicSecret, byte[] pqcSecret)
+        private byte[] CombineAndDerive(byte[] classicSecret, byte[] pqcSecret, byte[] context)
         {
             var combinedKey = new byte[classicSecret.Length + pqcSecret.Length];
 
@@ -168,7 +230,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
             try
             {
-                return DeriveKey(combinedKey);
+                return context is null ? DeriveKey(combinedKey) : DeriveKey(combinedKey, context);
             }
             finally
             {
@@ -219,9 +281,19 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             return new AesGcm(key, AesGcm.TagByteSizes.MaxSize);
         }
 
+        /// <summary>The key derivation used before 11.2.0 (fixed context). Only decryption of earlier envelopes uses it.</summary>
         protected virtual byte[] DeriveKey(byte[] data)
         {
             return _kdf.DeriveKey(data, 32, "HybridKey"u8, "HybridContext"u8);
+        }
+
+        /// <summary>
+        /// The key derivation since 11.2.0: <paramref name="context"/> carries the hash of both encapsulations
+        /// (<see cref="HybridKeyAgreement.BindingInfo"/>), so the key belongs to one envelope.
+        /// </summary>
+        protected virtual byte[] DeriveKey(byte[] data, byte[] context)
+        {
+            return _kdf.DeriveKey(data, 32, "HybridKey"u8, context);
         }
 
         protected virtual byte[] GenerateDataEncryptionKey()
