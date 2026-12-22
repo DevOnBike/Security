@@ -16,13 +16,16 @@ Task T8 of [CRA-TASK.md](CRA-TASK.md).
   ([01-scope-and-role.md](01-scope-and-role.md), sections 4.9 and 7).
 - A declaration states that the essential requirements of Annex I were shown
   to be met (Art. 28(1)), and the person who signs takes responsibility for
-  that (Art. 28(4)). [03-annex-I-mapping.md](03-annex-I-mapping.md) shows 16
+  that (Art. 28(4)). [03-annex-I-mapping.md](03-annex-I-mapping.md) shows 17
   requirements "partly met" and 1 "not met".
 
 ## What must be true before anyone fills it in
 
-1. The owner decides that the company acts as the manufacturer
-   ([01-scope-and-role.md](01-scope-and-role.md), section 7).
+1. The owner decides that the owner's business acts as the manufacturer
+   ([01-scope-and-role.md](01-scope-and-role.md), section 7). The publisher
+   is a sole proprietorship, a natural person who does business (owner's
+   statement of 2026-12-22, not verified); the manufacturer role is open to a
+   natural person (Art. 3(13)).
 2. Every row of [03-annex-I-mapping.md](03-annex-I-mapping.md) is "met", or
    "not applicable" with a justification in the technical documentation
    (Art. 13(4)).
@@ -44,25 +47,27 @@ is placed on the market needs the declaration to be checked and updated
 The numbers are the items of Annex V. Text in square brackets is a
 placeholder.
 
-**EU declaration of conformity** [number, if the company numbers its
+**EU declaration of conformity** [number, if the publisher numbers its
 declarations: TODO(owner)]
 
 | # | Item of Annex V (short label) | Content |
 | --- | --- | --- |
 | 1 | Name, type and unique identification of the product | `DevOnBike.Heimdall`, software library for .NET (NuGet package), version [version: TODO at issue], package file SHA-256 [value from `SHA256SUMS.txt` of the release: TODO at issue]. Source of the fixed parts: [05-user-information.md](05-user-information.md), item 3 |
-| 2 | Name and address of the manufacturer or its authorised representative | [Legal name: TODO(owner)], [postal address: TODO(owner)] |
+| 2 | Name and address of the manufacturer or its authorised representative | [Name as given by the owner on 2026-12-22, not verified: `Sharp IT, Maciej Rychter`, a sole proprietorship. Address as given: `Warsaw, Poland`, which is a city only. TODO(owner): full postal address. To be checked again at issue] |
 | 3 | Statement that the declaration is issued under the sole responsibility of the provider | [NOT MADE. To be written at issue.] |
 | 4 | Object of the declaration (identification that allows traceability) | NuGet package `DevOnBike.Heimdall` [version], built from commit [commit of the release tag] of `https://github.com/DevOnBike/Security`, with the build provenance [file name of the provenance asset]. How to check these: [evidence/README.md](evidence/README.md), section 4 |
 | 5 | Statement that the object is in conformity with the relevant Union harmonisation legislation | [NOT MADE. This item will name Regulation (EU) 2024/2847. It may be written only when the conditions of the section above are met.] |
 | 6 | Harmonised standards, common specifications or cybersecurity certification used | [None applied today: [04-technical-documentation.md](04-technical-documentation.md), section 2, item 5. To be checked again at issue: TODO(owner)] |
 | 7 | Notified body, procedure and certificate, where applicable | [Not applicable for internal control (Art. 32(1)). To be confirmed at issue if the category is still "default"] |
-| 8 | Additional information | [Support period end date for the version line: [09-support-period.md](09-support-period.md). Other: TODO(owner)] |
+| 8 | Additional information | [Support period: the 11.x line until December 2031; the 10.x and 0.0.x lines are not supported (owner's decision of 2026-12-22, [09-support-period.md](09-support-period.md)). To be checked again at issue. Other: TODO(owner)] |
 
 Signed for and on behalf of: [NOT SIGNED]
 
 Place and date of issue: [NOT ISSUED]
 
-Name, function, signature: [NOT SIGNED. TODO(owner): who may sign for the company]
+Name, function, signature: [NOT SIGNED. Function of the person who may sign:
+the owner of the business (owner's decision of 2026-12-22; a role, no name
+is recorded here). The name is written at issue]
 
 ## Related items that this template does not cover
 
@@ -70,5 +75,7 @@ Name, function, signature: [NOT SIGNED. TODO(owner): who may sign for the compan
   address of the full declaration ([05-user-information.md](05-user-information.md),
   item 6): not prepared.
 - The CE marking (Art. 30): not prepared, and not used.
-- The languages that the Member States of the market require (Art. 28(2)):
-  not determined. TODO(owner).
+- Language: English only (owner's decision of 2026-12-22). Art. 28(2) asks
+  for the languages that the Member State of the market requires; which
+  languages those are was not determined, and an authority can ask for its
+  own. No translation is prepared.

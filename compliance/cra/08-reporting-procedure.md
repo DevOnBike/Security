@@ -16,7 +16,7 @@ been used or rehearsed.
 | --- | --- | --- |
 | From when | Art. 14 applies from 11 September 2026, earlier than the rest of the regulation (11 December 2027). That date has passed, so this procedure is already needed if the owner is a manufacturer (see the row "To whom") | Art. 71(2) |
 | To which versions | Also to products placed on the market before 11 December 2027 | Art. 69(3) |
-| To whom | The manufacturer. Whether the owner of this repository is one is reasoned in [01-scope-and-role.md](01-scope-and-role.md), section 4: the repository shows no commercial supply today, and the decision is the owner's. On 2026-12-22 the owner stated that the publisher is a company with no paid offer today, and chose to keep this folder as preparation for the manufacturer role. A company that publishes free and open-source software without placing it on the market may be an open-source software steward; Art. 24(3) applies Art. 14(1) to a steward as far as it takes part in development. See `01-scope-and-role.md`, section 4.9 | Art. 3(13), Art. 14(1) and (3) |
+| To whom | The manufacturer. Whether the owner of this repository is one is reasoned in [01-scope-and-role.md](01-scope-and-role.md), section 4: the repository shows no commercial supply today, and the decision is the owner's. On 2026-12-22 the owner stated that the publisher is a sole proprietorship (a natural person who does business, not a legal person; this corrects an earlier answer) with no paid offer today, and chose to keep this folder as preparation for the manufacturer role. The open-source software steward role, to which Art. 24(3) applies Art. 14(1) as far as the steward takes part in development, is defined for a legal person and does not fit as things stand. See `01-scope-and-role.md`, section 4.9 | Art. 3(13), Art. 14(1) and (3) |
 | Trigger A | An **actively exploited vulnerability** in the product: there is reliable evidence that a malicious actor exploited it in a system without the permission of the system's owner | Art. 3(42), Art. 14(1) |
 | Trigger B | A **severe incident having an impact on the security of the product**: it affects, or can affect, the product's ability to protect the availability, authenticity, integrity or confidentiality of sensitive or important data or functions, or it led, or can lead, to malicious code being introduced or run in the product or in a user's systems | Art. 3(44), Art. 14(3) and (5) |
 
@@ -74,9 +74,11 @@ All deadlines of the first two stages count from the moment the manufacturer
 
 Art. 64(10)(a) has a rule on fines for microenterprises and small enterprises
 that miss the 24-hour deadlines. It does not remove the deadlines.
-The owner stated on 2026-12-22 that the company is a microenterprise
+The owner stated on 2026-12-22 that the owner's business is a microenterprise
 (Art. 3(19)); this was not verified against its figures. Art. 64(10)(b)
-excludes fines for infringements by open-source software stewards.
+excludes fines for infringements by open-source software stewards; that role
+does not fit the publisher as things stand (`01-scope-and-role.md`,
+section 4.9).
 
 ## 4. Steps
 

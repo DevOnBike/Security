@@ -209,6 +209,10 @@ compliance/cra/
     Still open: the e-mail address to publish, the legal name and address,
     the CSIRT end-point and account, and a 10.x release with the fixes of
     HEIM-2026-002.
+  - Note of 2026-12-22, second round of the owner's answers: an e-mail
+    contact is published; the publisher's name and city are given (the full
+    postal address is open); the 10.x line is not supported, so no 10.x
+    release is planned and the support period covers 11.x only.
 
 - [x] **T5 Scope and role** -> `01-scope-and-role.md` (needs T1)
   - Is this a product with digital elements? Is the owner the manufacturer?
@@ -242,6 +246,10 @@ compliance/cra/
       is needed only if the owner is a manufacturer.
     - Not checked: national law, delegated acts under Art. 2(5), 7(3) and 8,
       and the Commission's frequently asked questions of 3 December 2025.
+  - Note of 2026-12-22, second round of the owner's answers: the publisher
+    is a sole proprietorship, a natural person and not a legal person
+    (owner's statement, not verified). The steward role does not fit as
+    things stand; legal advice on that reading is open.
 
 - [x] **T6 Risk assessment** -> `02-risk-assessment.md` (needs T1)
   - Assets, trust boundaries, threats per boundary (STRIDE), a risk table
@@ -276,6 +284,13 @@ compliance/cra/
     - The rows P7 and P17 of `00-inventory.md`, section 5, describe `master`
       and are out of date for this branch; `02-risk-assessment.md`, section 5,
       says what changed.
+  - Note of 2026-12-22, second round of the owner's answers: the three "not
+    applicable" points are confirmed; B4-1, B8-2 and P4-3 are accepted; the
+    ratings are still not confirmed. For P2-3 and P2-1, chain validation by
+    default and a document size limit are in commit `49fa812` for 11.2.0
+    (not released). Tests for hostile keys and signatures were added
+    (`Tests/Pqc/HostileKeyAndSignatureTests.cs`); their nine open findings
+    are in `02-risk-assessment.md`, section 6.24.
 
 - [x] **T7 Annex I mapping** -> `03-annex-I-mapping.md` and `README.md`
   (needs T2-T6)
@@ -304,6 +319,11 @@ compliance/cra/
       instruction "fix"): length check in three ChaCha20 classes;
       `MlKemEnvelopedCms` sets its algorithm explicitly and documents that it
       is not authenticated. `02-risk-assessment.md`, rows P8-2 and P16-1.
+  - Note of 2026-12-22, second round of the owner's answers: the 10.x line
+    is decided (not supported); the three "not applicable" rows are
+    confirmed; an e-mail contact is published. Counts now: 1 met ((2)(g)),
+    17 partly met, 1 not met, 3 not applicable. (2)(i) went from "met" to
+    "partly met"; the reason is in its row of `03-annex-I-mapping.md`.
 
 - [x] **T8 Documentation set** (needs T4-T7)
   - `04-technical-documentation.md`: skeleton following Annex VII, linking the
@@ -342,8 +362,15 @@ compliance/cra/
     - The links from the package to the default branch work only after the
       merge.
     - Not checked: the retention rules of nuget.org.
+  - Note of 2026-12-22, second round of the owner's answers: decided are
+    the name, the city and the e-mail address, the signer and keeper (the
+    owner of the business), the language (English only) and the form of the
+    second copy (a mirror, not set up). Open: the full postal address,
+    harmonised standards and the simplified format. The five conditions of
+    use are now also in the documentation comments and in `README.md`
+    (commit `49fa812`, not released).
 
-- [ ] **T9 Gap list and final check** -> `GAPS.md` (needs T7, T8)
+- [x] **T9 Gap list and final check** -> `GAPS.md` (needs T7, T8)
   - Every "partly met" or "not met" row becomes an item: what is missing, why
     it matters, proposed fix, effort (S/M/L), priority. Do not fix the gaps.
   - Done when: every such row has a gap item; no document claims compliance;
@@ -351,6 +378,31 @@ compliance/cra/
     `README.md`; the pull request description lists what was created,
     assumptions made, TODOs for the owner and anything that could not be
     verified.
+  - Result (2026-12-22, state of commit `0153e95` plus this commit):
+    - `GAPS.md`: 26 items. 18 are the rows of `03-annex-I-mapping.md` with
+      the status "partly met" (17) or "not met" (1), one item for each row.
+      8 are gaps outside Annex I: the nine findings of the key and signature
+      tests, the 19 code scanning alerts, repository settings, Annex VII,
+      Annex II, Annex V, Art. 14 readiness, the role of the publisher. Each
+      item has: what is missing, why it matters, proposed fix, effort,
+      priority, who acts. No gap was fixed by this task.
+    - The end of `README.md` lists every `TODO(owner)` item (41 lines in 11
+      files).
+    - Final check by script: 18 of 18 rows have exactly one item; `03` and
+      `README.md` agree on 22 rows; no broken link in 16 files; the only
+      cited paths that do not exist are the two removed workflows that
+      `00-inventory.md` names as removed; the claim patterns match only
+      negations, the task file and the empty template of the declaration.
+    - Before this task, the owner's decisions of the second round of
+      2026-12-22 were written into the documents (dated notes under T4 to
+      T8).
+  - Open points:
+    - The condition of "Finished when" for a manual pipeline run is met by
+      runs on the branch (51146982080: SBOM, scan report, test report;
+      51097220172: provenance, dry run). No run on the default branch and no
+      release exists yet.
+    - Effort and priority in `GAPS.md` are estimates; the owner has not
+      confirmed them, nor the risk ratings.
 
 ## Finished when
 

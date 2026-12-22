@@ -25,7 +25,7 @@ legal text is not reproduced.
 | Place | What it holds |
 | --- | --- |
 | The readme inside the package (`Sources/Main/README.md`, shown on nuget.org) | The feature list, the address for vulnerability reports, the supported version lines and their end dates, and a link to this file |
-| `README.md` of the repository | Features with examples, the validation options of PDF signatures, the security section |
+| `README.md` of the repository | Features with examples, the validation options of PDF signatures, the security section with "Conditions of secure use" |
 | `SECURITY.md` | How to report a vulnerability, what happens next, supported versions |
 | Documentation comments of the public types (shipped as `DevOnBike.Heimdall.xml` in the package) | Limits and security notes of each class and option |
 | This file | All items of Annex II in one place |
@@ -37,21 +37,26 @@ default branch. They work only after this branch is merged.
 
 | Element | Value | Source |
 | --- | --- | --- |
-| Name | TODO(owner): legal name of the company. The packages name the author `DevOnBike` | `Sources/Main/Main.csproj` (`Authors`) |
-| Postal address | TODO(owner) | Not given |
-| E-mail address or other digital contact | The private reporting form of item 2 is the only contact today. TODO(owner): e-mail address to publish (the owner decided on 2026-12-22 to publish one) | `SECURITY.md` |
+| Name | `Sharp IT, Maciej Rychter`, as given by the owner. A sole proprietorship: a natural person who does business, not a legal person. The packages name the author `DevOnBike` | Owner's statement of 2026-12-22, not verified; `Sources/Main/Main.csproj` (`Authors`) |
+| Postal address | `Warsaw, Poland`, as given by the owner. This is a city, not a full postal address. TODO(owner): full postal address; Annex II, item 1, names a postal address | Owner's statement of 2026-12-22, not verified |
+| E-mail address or other digital contact | `devonbike@gmail.com` (owner's decision of 2026-12-22), and the private reporting form of item 2 | `SECURITY.md` |
 | Website | `https://github.com/DevOnBike/Security` | `Sources/Main/Main.csproj` (`RepositoryUrl`) |
+
+The owner was told that this repository is public and chose to publish the
+name, the city and the e-mail address.
 
 ## Item 2: single point of contact for vulnerabilities; disclosure policy
 
 | Element | Value | Source |
 | --- | --- | --- |
-| Where to report a vulnerability | `https://github.com/DevOnBike/Security/security/advisories/new` (repository page, tab "Security", button "Report a vulnerability") | `SECURITY.md` |
+| Where to report a vulnerability, preferred | `https://github.com/DevOnBike/Security/security/advisories/new` (repository page, tab "Security", button "Report a vulnerability"). Private and tracked | `SECURITY.md` |
+| Second contact, for reports and questions | `devonbike@gmail.com` (owner's decision of 2026-12-22). E-mail is not encrypted: send no exploit details in the first message, and ask for the private form or another channel | `SECURITY.md` |
 | Coordinated vulnerability disclosure policy | [07-vulnerability-handling.md](07-vulnerability-handling.md), section 8; summary in `SECURITY.md` | |
 
-Gap: the contact is one automated form. Art. 13(17) asks for a contact that
-lets users select their means of communication and is not limited to automated
-tools; the e-mail address of item 1 is needed for that.
+Two means of contact exist now: a web form and an e-mail address (Art. 13(17)
+asks for a choice of means that is not limited to automated tools). Limits:
+one person reads both; the mailbox was not tested for this file; `SECURITY.md`
+is on this branch only until the merge. No report has arrived through either.
 
 ## Item 3: identification of the product
 
@@ -90,7 +95,10 @@ on Bouncy Castle (`BouncyCastle*`).
 
 - No listening network interface. Outbound traffic only for time-stamping,
   when the integrator configures it, and for certificate chain building, when
-  the integrator turns it on ([00-inventory.md](00-inventory.md), section 4.1).
+  the integrator allows downloads or online revocation checks. Chain building
+  itself runs by default since 11.2.0, with downloads and revocation checks
+  off ([00-inventory.md](00-inventory.md), section 4.1;
+  [02-risk-assessment.md](02-risk-assessment.md), row B2-1).
 - No storage, no telemetry, no log
   ([03-annex-I-mapping.md](03-annex-I-mapping.md), Part I, point (2)(g)).
 - Key material is held in buffers that are zeroed after use
@@ -109,11 +117,23 @@ and the evidence are.
 1. **What the signer sees.** The PDF signer signs the bytes it is given and
    does not show them. The application must show the document to the person
    before it signs. (P1-4)
-2. **`IsValid` does not say who signed, by default.** With the default options
-   the PDF validator checks integrity and the signer binding only; a signature
-   made with any certificate, also a self-made one, is reported as valid. To
-   know who signed, set `PdfValidationOptions.ValidateCertificateChain` and,
-   for your own trust anchors, `TrustedCertificates`. (P2-3)
+2. **Say whom you trust when you validate a PDF signature.** Since 11.2.0 the
+   certificate chain is checked by default
+   (`PdfValidationOptions.ValidateCertificateChain` is `true`): a signature
+   whose certificate does not chain to `TrustedCertificates`, or to the trust
+   store of the operating system when that list is empty, has
+   `IsValid == false`. What the caller still decides:
+   - *Which anchors.* With an empty `TrustedCertificates` every authority in
+     the operating system's store is trusted. That store is broad. Give your
+     own anchors when you expect signers from known authorities.
+   - *Which signer.* A valid chain says that an authority you trust issued
+     the certificate. It does not say that the signer is the party you
+     expect: compare `PdfSignatureInfo.SignerCertificate` with that party.
+   - *Integrity only.* `ValidateCertificateChain = false` is the explicit
+     opt-out. `IsValid` then says that the signed bytes are unchanged, and
+     nothing about who signed.
+
+   (P2-3)
 3. **Revocation is not checked by default.** Set
    `PdfValidationOptions.RevocationMode` when a revoked certificate must be
    rejected. (P2-4)
@@ -124,9 +144,12 @@ and the evidence are.
    signature covers is accepted, and what it changed is not analysed. Set
    `RequireWholeDocumentCoverage` when each signature must cover the whole
    file. (P2-2)
-6. **Size of documents to validate.** Validation holds the document in memory,
-   and `Validate(Stream)` has no size limit. Limit the size of what the
-   application accepts. (P2-1)
+6. **Size of documents to validate.** Validation holds the whole document in
+   memory. Since 11.2.0 `PdfValidationOptions.MaxDocumentLength` bounds its
+   size for all three `Validate` overloads; a larger document gives
+   `FormatException`. The default is 256 MiB, which is large for a server
+   that takes uploads: set it to the largest document the application
+   expects, and limit how many documents are validated at once. (P2-1)
 7. **One key, one context.** The AEAD interfaces take no associated data. A
    ciphertext made for one purpose can be presented for another purpose under
    the same key. Use a separate key for each purpose. (P8-3)
@@ -153,11 +176,16 @@ and the evidence are.
 14. **Time-stamping.** The client accepts `http` addresses and does not check
     the certificate of the authority when it signs. Use an `https` address of
     an authority you trust; the token is checked when the document is
-    validated with chain validation on. (P4-3)
+    validated with chain validation on, which is the default since 11.2.0.
+    The owner accepted this risk on 2026-12-22. (P4-3)
 15. **Versions before 11.2.0** do not have the hardening of the PDF parser and
     validator, of the password hashers and of `EmailFpe`
-    ([registers/vulnerabilities.md](registers/vulnerabilities.md)). Do not use
-    them for input from untrusted parties.
+    ([registers/vulnerabilities.md](registers/vulnerabilities.md)). Their PDF
+    validator checks integrity only unless the caller sets
+    `ValidateCertificateChain`, so by default it reports a signature made
+    with any certificate as valid, and it has no document size limit
+    (points 2 and 6). The 10.x and 0.0.x lines are not supported (item 7). Do
+    not use these versions for input from untrusted parties.
 16. **Experimental interfaces.** Types marked `[Experimental]` (`SYSLIB5006`,
     `SYSLIB5009`: HPKE, the .NET implementations of ML-KEM, ML-DSA and SLH-DSA,
     Composite ML-KEM, `MlKemEnvelopedCms`) rest on runtime interfaces that can
@@ -166,8 +194,22 @@ and the evidence are.
     the application, by the runtime or by Bouncy Castle, and passwords passed
     as `string`, are outside its control. (B4-1)
 
-Gap: points 1, 6, 7, 9 and 14 are stated only in this file and in the risk
-assessment, not in the documentation comments or the readme files.
+Where these conditions are stated outside this file. Points 1, 6, 7, 9 and 14
+were in this file only until 2026-12-22. They are now also in the
+documentation comments, which ship in the package, and in `README.md`,
+section "Conditions of secure use":
+
+| Point | Documentation comment |
+| --- | --- |
+| 1 | `Sources/Main/PdfSigning/Abstractions/IPdfSigner.cs` |
+| 6 | `Sources/Main/PdfSigning/Abstractions/IPdfSignatureValidator.cs`; `Sources/Main/PdfSigning/PdfValidationOptions.cs` (`MaxDocumentLength`) |
+| 7 | `IChaCha20Poly1305.cs`, `IXChaCha20Poly1305.cs`, `IAesGcm.cs`, `IAesGcmSiv.cs`, `IAsconAead128.cs` in `Sources/Main/Cryptography/Abstractions/` |
+| 9 | `Sources/Main/Cryptography/Abstractions/IStreamingAead.cs` |
+| 14 | `Sources/Main/PdfSigning/Abstractions/ITimestampClient.cs` |
+
+These changes, and the changes behind points 2 and 6, are in commit `49fa812`
+on this branch. They are not released. The readme inside the package
+(`Sources/Main/README.md`) does not repeat the list; it links to this file.
 
 ## Item 6: internet address of the EU declaration of conformity
 
@@ -180,15 +222,17 @@ is an unsigned template.
 | Element | Value | Source |
 | --- | --- | --- |
 | Type of support | Security fixes, released as a new version of the package on nuget.org, free of charge | [09-support-period.md](09-support-period.md), section 1 |
-| Supported lines | 11.x and 10.x; the 0.0.x line is not supported | The same |
+| Supported lines | 11.x only (owner's decision of 2026-12-22) | The same |
 | End date, 11.x | December 2031 | The same; `SECURITY.md` |
-| End date, 10.x | December 2030 | The same; `SECURITY.md` |
-| Which version gets the fix | The latest version of each supported line | The same |
+| Lines 10.x and 0.0.x | Not supported. Move to 11.2.0 or later, which also targets `net10.0` | The same, section 1.1; `SECURITY.md` |
+| Which version gets the fix | The latest version of the 11.x line | The same |
 
-Known limit: the 10.x line has no version with the fixes of HEIM-2026-002 yet
-(`SECURITY.md`, "Supported versions"). The owner set these values as a public
-statement of intent while the manufacturer role is not active
-([09-support-period.md](09-support-period.md)).
+The 10.x line is not supported: no 10.x version has the fixes of
+HEIM-2026-002 and none will be released. Version 11.2.0 is not released on
+2026-12-22. How much the public API changed between 10.x and 11.x was not
+checked, so a move can need changes in the application. The owner set these
+values as a public statement of intent while the manufacturer role is not
+active ([09-support-period.md](09-support-period.md)).
 
 ## Item 8: instructions
 
@@ -280,13 +324,19 @@ section 2). No SBOM exists for the versions released so far.
 
 ## Gaps of this file
 
-- Item 1: name, postal address and e-mail address are missing.
-- Item 2: the single point of contact is an automated form only.
-- Item 5: five conditions of use are not in the documentation that ships with
-  the package.
+- Item 1: the address is a city only; a full postal address is missing. The
+  name and the legal form are the owner's statements and were not verified.
+- Item 5: the changes behind points 2 and 6, and the documentation comments
+  for points 1, 6, 7, 9 and 14, are not released (commit `49fa812`). The
+  conditions do not cover the nine findings of the key and signature tests
+  ([02-risk-assessment.md](02-risk-assessment.md), section 6.24): the owner
+  has not decided which of them becomes a condition of use.
 - Item 6: no declaration exists.
+- Item 7: the release of 11.2.0, which users of 10.x are sent to, has no
+  date.
 - The file is in the repository, not inside the package. The package readme
   links to it; the link works after the merge to the default branch.
-- Art. 13(18) asks for a language that users and authorities understand
-  easily. The file is in English only. TODO(owner): decide whether another
-  language is needed for the markets you address.
+- Language: English only (owner's decision of 2026-12-22; the users are
+  software developers). Art. 13(18) asks for a language that users and market
+  surveillance authorities understand easily, so an authority of a Member
+  State can ask for its language. No translation exists.

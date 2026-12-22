@@ -93,7 +93,27 @@ suffix (`-dryrun.<run number>`) and are never published.
   reports. A release run stops when a known vulnerability is in the
   dependencies of `Sources/Main/Main.csproj`; a finding in a test or benchmark
   dependency is reported and does not stop it. Dry runs and evidence checks
-  never stop. The gate has not fired yet, so its failing path is untested.
+  never stop.
+- **The gate tests itself on every run.** Commit `9bd64e9` added a self-test
+  to the step "Scan dependencies for known vulnerabilities" of
+  `.github/workflows/cra-evidence.yml`. It feeds five made-up reports to the
+  gate and fails the run when a result differs from the expected one. Run
+  51143654610 (commit `9bd64e9`, 2026-12-22) shows all five in the log of
+  that step, and so does run 51146982080 (commit `0153e95`):
+
+  | Case | Kind of run | Expected and observed |
+  | --- | --- | --- |
+  | No finding | Release | Continue |
+  | Finding in the released library | Release | Stop |
+  | Finding in the released library | Not a release | Continue |
+  | Finding in a test dependency only | Release | Continue |
+  | Library missing from the report | Release | Cannot evaluate; a real run then fails |
+
+  The decision of the gate (the shell function `gate`) is therefore
+  exercised on every run, with made-up reports. Still true: no real release
+  has been stopped by the gate. No release was made with this pipeline, the
+  scan has not reported a real finding, and the last lines of the step,
+  which end a run after the answer "stop", have not run with that answer.
 - **External validation of signed PDF files is not evidence yet.** Owner's
   decision of 2026-12-22: the pipeline is to validate sample documents with
   independent tools (pyHanko, OpenSSL) and attach the result to each release.

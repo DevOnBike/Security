@@ -48,6 +48,29 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
   - `.claude/` was replaced by a smaller set of tooling files written for this
     repository (see `AGENTS.md`, section "Agent tooling"). The files of the
     other project are gone from the tree but remain in the history of `master`.
+    Commit `aab1589` added `.claude/output-styles/asd-ste-100.md`, a writing
+    style for the assistant.
+  - Product changes for 11.2.0, commit `49fa812`, not released (owner's
+    decisions of the second round of answers): PDF validation checks the
+    certificate chain by default; a document size limit
+    `PdfValidationOptions.MaxDocumentLength` exists; chain building takes at
+    most `PdfLimits.MaxChainCertificates` embedded certificates. The same
+    commit added documentation comments for the conditions of use and the
+    section "Conditions of secure use" of `README.md`. Sections 4.1 and 4.2
+    show the new defaults next to the `master` values. Independent review of
+    the change: done on 2026-12-22 by a reviewer agent of this project
+    (`02-risk-assessment.md`, section 12).
+  - Commits `fc8e800` and `0153e95` added
+    `Tests/Pqc/HostileKeyAndSignatureTests.cs`: tests that record how keys,
+    signatures and encapsulations from outside are handled today. No product
+    change. Their nine open findings are in `02-risk-assessment.md`,
+    section 6.24.
+  - Tests on commit `0153e95`: 866 pass on `net10.0` and 890 on `net11.0`, on
+    Linux and on Windows (runs 51146982144 and 51146982080), so the counts of
+    section 6.2 no longer describe this branch.
+  - Commit `9bd64e9` added a self-test of the release gate to
+    `.github/workflows/cra-evidence.yml` (`evidence/README.md`, section 6).
+  - The open code scanning alerts were read on 2026-12-22 (section 6.3).
 
 ## 1. What is released
 
@@ -252,7 +275,7 @@ and no user accounts.
 | --- | --- | --- | --- |
 | Listening (inbound) | None. The library opens no socket and hosts no server. | n/a | No `HttpListener`, `TcpListener` or `Socket` in `Sources/Main` |
 | Outbound: RFC 3161 time-stamping | HTTP POST to a URL the caller supplies (`http` or `https`); response limited to 1 MiB; 30 second timeout on the built-in client | Off. Used only when the caller sets `PdfSigningOptions.TimestampClient`. | `Sources/Main/PdfSigning/AbstractTimestampClient.cs`, `Sources/Main/PdfSigning/PdfSigningOptions.cs` |
-| Outbound: certificate chain building | The operating system may download issuer certificates (AIA) and revocation data (CRL, OCSP) from URLs inside the certificates of a validated document | Chain building off (`ValidateCertificateChain` is `false`); revocation `NoCheck`. On `master` nothing stops AIA downloads once chain building is on. Pull request #8 adds `DisableCertificateDownloads` by default. | `Sources/Main/PdfSigning/AbstractPdfSignatureValidator.cs` (`BuildChain`), `Sources/Main/PdfSigning/PdfValidationOptions.cs` |
+| Outbound: certificate chain building | The operating system may download issuer certificates (AIA) and revocation data (CRL, OCSP) from URLs inside the certificates of a validated document | On `master`: chain building off (`ValidateCertificateChain` is `false`); revocation `NoCheck`; nothing stops AIA downloads once chain building is on. On this branch: `DisableCertificateDownloads` is set unless the caller sets `AllowCertificateDownloads` (from pull request #8), and, since commit `49fa812` for 11.2.0, chain building is on by default (`ValidateCertificateChain` is `true`); revocation stays `NoCheck`. | `Sources/Main/PdfSigning/AbstractPdfSignatureValidator.cs` (`BuildChain`), `Sources/Main/PdfSigning/PdfValidationOptions.cs` |
 
 The time-stamping client accepts plain `http` URLs
 (`Sources/Main/PdfSigning/AbstractTimestampClient.cs`, constructor). RFC 3161
@@ -267,7 +290,8 @@ responses are signed, and the client checks status, nonce and message imprint
 | PBKDF2 | 600 000 iterations, HMAC-SHA256, 32-byte salt, 32-byte hash; verify accepts 1 000 to 10 000 000 iterations | `Sources/Main/Hashing/PasswordHasherOptions.cs` |
 | Argon2id | 19 456 KiB, 2 passes, parallelism 1, 16-byte salt, 32-byte hash; verify accepts 8 MiB to 1 GiB, 1 to 16 passes, parallelism up to 8 | `Sources/Main/Hashing/Argon2PasswordHasherOptions.cs` |
 | PDF signing | Invisible signature, `adbe.pkcs7.detached`, no timestamp, 16 384-byte signature placeholder | `Sources/Main/PdfSigning/PdfSigningOptions.cs` |
-| PDF validation | Integrity only; no chain building, no revocation check | `Sources/Main/PdfSigning/PdfValidationOptions.cs` |
+| PDF validation, `master` and the released 11.1.0 | Integrity only; no chain building, no revocation check; no limit on the document size | `Sources/Main/PdfSigning/PdfValidationOptions.cs` on `master` |
+| PDF validation, this branch (11.2.0, not released; commit `49fa812`) | Certificate chain checked (`ValidateCertificateChain` is `true`) against `TrustedCertificates`, or the trust store of the operating system when that list is empty; certificate downloads off; no revocation check (`NoCheck`); weak algorithms and unsuitable certificate purposes rejected; documents above `MaxDocumentLength` (256 MiB, `PdfLimits.DefaultMaxDocumentLength`) rejected. Integrity-only validation is the explicit opt-out | `Sources/Main/PdfSigning/PdfValidationOptions.cs`, `Sources/Main/PdfSigning/PdfLimits.cs`; pinned by `ValidationOptions_Should_BeSafeByDefault` in `Tests/PdfSigning/HostileInputTests.cs` |
 | Random numbers | `DefaultRandom` (operating system generator) | `Sources/Main/Randomization/DefaultRandom.cs` |
 
 ### 4.3 Authentication and secrets
@@ -350,7 +374,7 @@ a test report as evidence).
 | Tamper and downgrade tests | `Tests/Hashing/Pbkdf2PasswordHasherTests.cs`, `Tests/Hashing/Argon2idPasswordHasherTests.cs`, `Tests/PdfSigning/PdfSignatureValidatorTests.cs`, `Tests/Cryptography/StreamingAesGcmTests.cs` |
 | PDF structure and interoperability | `Tests/PdfSigning/XrefStreamTests.cs`, `AcroFormTests.cs`, `QuestPdfSigningTests.cs`, `StreamingSigningTests.cs`, `VisibleSignatureTests.cs`, `PdfTimestampTests.cs`, `PdfBytesTests.cs` |
 | Memory wiping | `Tests/SafeMemoryTests.cs` |
-| Hostile-input and fuzz-style tests | None on `master`. `Tests/PdfSigning/HostileInputTests.cs` is in pull request #8; `Tests/Hashing/HostileRecordTests.cs` and `Tests/FormatPreservingEncryption/EmailFpeTests.cs` are on branch `hardening_stage2`. |
+| Hostile-input and fuzz-style tests | None on `master`. `Tests/PdfSigning/HostileInputTests.cs` is in pull request #8; `Tests/Hashing/HostileRecordTests.cs` and `Tests/FormatPreservingEncryption/EmailFpeTests.cs` are on branch `hardening_stage2`. All three are merged into this branch. Added on this branch on 2026-12-22: `Tests/Pqc/HostileKeyAndSignatureTests.cs` (keys, signatures and encapsulations; records the current behaviour). |
 
 Vectors not yet pinned: NIST ACVP for ML-KEM, ML-DSA and SLH-DSA, and RFC 9106
 for Argon2id (no such test file is tracked).
@@ -379,11 +403,32 @@ Open alerts on `master`, read on 2026-12-22 with the owner's permission
 | Dependabot | 0 | | `gh api "repos/DevOnBike/Security/dependabot/alerts?state=open"` |
 | Secret scanning | 0 | | `gh api "repos/DevOnBike/Security/secret-scanning/alerts?state=open"` |
 
-The alerts were counted, not read or assessed. The 16 DevSkim alerts stay open
-after the workflow is removed, because no later analysis closes them.
+First the alerts were counted only. Later on 2026-12-22 they were read, with
+the owner's permission, and a proposal was made for each. The proposal is not
+applied: a dismissal is the owner's action. The list below was read again for
+this file with the same query.
 
-TODO(owner): Review the 3 CodeQL alerts and the 16 DevSkim alerts; fix or
-dismiss each with a reason. Until then they are unassessed findings.
+| Tool, rule | Alerts | Where | What was found | Proposal |
+| --- | --- | --- | --- | --- |
+| CodeQL, `actions/missing-workflow-permissions` | 3 (numbers 1, 3, 4) | `.github/workflows/build.yml` on `master` | The workflow declares no `permissions` on `master` (section 2.3) | Fixed on this branch: `build.yml` declares `permissions: contents: read`. Expected to close after the merge; not verified on `master` |
+| DevSkim, DS172412 ("unsafe code") | 12 | Six files under `Sources/Main`: `Cryptography/MicrosoftChaCha20Poly1305.cs`, `Cryptography/BouncyCastleChacha20Poly1305.cs`, `Cryptography/MicrosoftXChaCha20Poly1305.cs`, `Cryptography/BouncyCastleXChaCha20Poly1305.cs`, `FormatPreservingEncryption/CreditCardFpe.cs`, `FormatPreservingEncryption/EmailFpe.cs` | The flagged code no longer exists: `git grep -n "unsafe" origin/master -- Sources Tests` returns nothing, and the same search on this branch returns nothing | Dismiss, with that reason |
+| DevSkim, DS173237 | 2 | `Tests/Hashing/Sha3256Tests.cs` | A digest of a public test vector, not a secret | Dismiss as a false positive |
+| DevSkim, DS440100 | 1 | `Tests/Pqc/HybridTests.cs` | A named elliptic curve in a test | Dismiss: test code |
+| DevSkim, DS113853 | 1 | `cleanup.ps1`, line 1 | `Set-ExecutionPolicy Unrestricted -Force` in a developer script. A real finding. The script is not part of the package and is not used by CI (section 7) | Fix proposed; not done |
+
+Limits of this reading:
+
+- DevSkim last analysed commit `d7fb07c`, which is older than the snapshot of
+  this file, and its workflow is removed. Its alerts never close by
+  themselves, and they say nothing about code added after that commit.
+- No open alert points at a live weakness in `Sources/Main`. That is a
+  statement about these 19 alerts only, not about the code.
+- The DevSkim severities counted above (2 "error", 1 "warning", 13 "note")
+  were not matched to the rules for this file.
+
+TODO(owner): Apply the proposal: dismiss the 15 DevSkim alerts named above
+with their reasons, decide on the fix of `cleanup.ps1`, and check after the
+merge that the 3 CodeQL alerts close.
 
 ### 6.4 Independent verification done so far
 
@@ -399,18 +444,21 @@ attach the result to each release. That step does not exist yet
 
 | Path | What it is | Relevance |
 | --- | --- | --- |
-| `.claude/` (agents, commands, skills) | Tooling files for an AI coding assistant; several describe a different project | Not part of the product and not packed. Replaced on this branch (see the top of this file). |
+| `.claude/` (agents, commands, skills; on this branch also `output-styles`) | Tooling files for an AI coding assistant; several describe a different project | Not part of the product and not packed. Replaced on this branch (see the top of this file). |
 | `cleanup.ps1`, `cleanup.cmd` | Local clean-up scripts; `cleanup.ps1` line 1 runs `Set-ExecutionPolicy Unrestricted -Force` | Developer machine only; not used by CI |
 | `Sources/Benchmark/` | BenchmarkDotNet console application | Not packed (`IsPackable` is `false`) |
 | `.idea/`, `.vs/` | IDE folders in the working copy | Not tracked |
 
 ## 8. Open questions for the owner
 
-1. TODO(owner): Legal name, address and contact e-mail of the company that
-   publishes the library (the owner stated on 2026-12-22 that it is a company)
-   (from the parameters of [CRA-TASK.md](CRA-TASK.md)).
+1. Answered on 2026-12-22 (owner's statements, not verified): the publisher
+   is `Sharp IT, Maciej Rychter`, a sole proprietorship (a natural person who
+   does business, not a legal person; this corrects the earlier answer "a
+   company"), in `Warsaw, Poland`; the contact e-mail is
+   `devonbike@gmail.com`. TODO(owner): the full postal address
+   (`01-scope-and-role.md`, section 7).
 2. Closed: the Checkmarx workflow is removed on this branch (2.4).
 3. Closed: the DevSkim workflow is removed on this branch (2.4).
-4. Counts read on 2026-12-22 (6.3). TODO(owner): review the 19 open code scanning alerts.
+4. The 19 open code scanning alerts were read on 2026-12-22 and a proposal exists (6.3). TODO(owner): apply it (dismissals are the owner's action).
 5. Decided: release assets, produced by the pipeline; the step is not built yet (6.4).
 6. Closed: `.claude/` is replaced on this branch (7). Decided on 2026-12-22: the history of `master` is not rewritten; the old files stay in it.

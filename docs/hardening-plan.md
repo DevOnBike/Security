@@ -34,11 +34,18 @@ Origin: an external, read-only review of master after the 11.1.0 release (PDF si
 - EmailFpe: split on the last `@` instead of `MailAddress`, so any output of the cipher can be decrypted; opt-in host-case normalisation for the tweak; the alphabet and existing ciphertexts stay unchanged; document that FPE is unauthenticated.
 - Tests for each of the above, including records an attacker or a config change could produce.
 
+## Added on 2026-12-22 (version 11.2.0, owner's decisions)
+
+- Done in 11.2.0: `PdfValidationOptions.ValidateCertificateChain` defaults to `true`. With default options a signature whose certificate does not chain to `TrustedCertificates` (or the operating system's trust store) is invalid; integrity-only validation is the explicit opt-out. Revocation checking stays off by default.
+- Done in 11.2.0: `PdfValidationOptions.MaxDocumentLength` (default 256 MiB, `PdfLimits.DefaultMaxDocumentLength`) bounds the document for all three `Validate` overloads; a larger document raises `FormatException`.
+
+Version 11.2.0 is not released.
+
 ## Queued after stages 1 and 2 (each needs its own go-ahead)
 
 - AAD and a versioned wire format in the AEAD interfaces. This changes public interfaces, so it is a major version (12.0) and needs a design decision first.
 - X-Wing (ML-KEM-768 + X25519) as a ciphertext-bound hybrid combiner, context strings for ML-DSA and SLH-DSA, and ciphertext binding plus expected-AAD in the enveloped service.
-- PDF: signing through a digest callback (HSM, KMS), PAdES-B-LT, DocMDP and FieldMDP evaluation, resource limits in one public options type, streaming validation.
+- PDF: signing through a digest callback (HSM, KMS), PAdES-B-LT, DocMDP and FieldMDP evaluation, resource limits in one public options type (the document size limit is done in 11.2.0, see above; the other limits stay internal), streaming validation.
 - Test vectors: NIST ACVP for ML-KEM, ML-DSA and SLH-DSA, RFC 9106 for Argon2id, RFC and Wycheproof vectors for the AEAD pairs, and a fuzz harness for the PDF parser.
 
 ## Separate from code (the owner's decisions)
