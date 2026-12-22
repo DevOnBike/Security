@@ -98,9 +98,10 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
                         "The classical encapsulation of the ciphertext is a key of another type than the recipient's key.")
                 };
             }
-            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IndexOutOfRangeException
-                                                  or InvalidCastException or IOException or NullReferenceException)
+            catch (Exception exception) when (exception is not (CryptographicException or OutOfMemoryException))
             {
+                // every type, not a list: the decoder has more ways to refuse a key than a list would name (an unknown
+                // algorithm is Bouncy Castle's SecurityUtilityException, a curve given as NULL is NotImplementedException)
                 throw new CryptographicException("The classical encapsulation of the ciphertext is not a usable public key.", exception);
             }
         }

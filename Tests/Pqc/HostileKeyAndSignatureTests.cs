@@ -18,6 +18,7 @@ using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Pqc.Crypto.Lms;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.X509;
+using static DevOnBike.Security.Tests.Pqc.EphemeralKeyEncodings;
 using Ed25519Signer = DevOnBike.Heimdall.PostQuantumCryptography.Ed25519Signer;
 using HssSigner = DevOnBike.Heimdall.PostQuantumCryptography.HssSigner;
 
@@ -1051,35 +1052,45 @@ namespace DevOnBike.Security.Tests.Pqc
             Assert.Equal(X25519Ephemeral.Value.SharedSecret, HybridKeyAgreement.Agree(X25519.Value.Private.Content, X25519Ephemeral.Value.EphemeralPublicKey));
         }
 
+        // The recipient side takes the ephemeral key out of a ciphertext: whatever is wrong with it is a
+        // CryptographicException. The sender side and the recipient's own private key are the caller's input and
+        // keep the exception types of Bouncy Castle - the "ForRecipient..." and "ForOwn..." tests pin those.
+
         [Fact]
-        public void HybridKeyAgreement_Should_ThrowArgumentException_ForMalformedDerEphemeralKey()
+        public void HybridKeyAgreement_Should_ThrowCryptographicException_ForMalformedDerEphemeralKey()
         {
             var privateKey = Ec.Value.Private.Content;
             var ephemeral = EcEphemeral.Value.EphemeralPublicKey;
             var random = new Random(Seed);
 
-            Assert.Throws<ArgumentException>(() => HybridKeyAgreement.Agree(privateKey, Array.Empty<byte>()));
-            Assert.Throws<ArgumentException>(() => HybridKeyAgreement.Agree(privateKey, Append(ephemeral, 0x00)));
-            Assert.Throws<ArgumentException>(() => HybridKeyAgreement.Agree(privateKey, Ec.Value.Private.Content));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, Array.Empty<byte>()));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, Append(ephemeral, 0x00)));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, Ec.Value.Private.Content));
 
             foreach (var length in AllPrefixes(ephemeral))
             {
-                Assert.Throws<ArgumentException>(() => HybridKeyAgreement.Agree(privateKey, ephemeral[..length]));
+                ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, ephemeral[..length]));
             }
 
             foreach (var length in RandomKeyLengths(random, ephemeral.Length))
             {
                 var key = RandomBytes(random, length);
 
-                Assert.Throws<ArgumentException>(() => HybridKeyAgreement.Agree(privateKey, key));
+                ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, key));
             }
         }
 
-        // records current behaviour: NullReferenceException from PublicKeyFactory.CreateKey(null) / PrivateKeyFactory.CreateKey(null)
         [Fact]
-        public void HybridKeyAgreement_Should_ThrowNullReferenceException_ForNullKey()
+        public void HybridKeyAgreement_Should_ThrowCryptographicException_ForNullEphemeralKey()
         {
-            Assert.Throws<NullReferenceException>(() => HybridKeyAgreement.Agree(Ec.Value.Private.Content, (byte[])null));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(Ec.Value.Private.Content, (byte[])null));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, (byte[])null));
+        }
+
+        // records current behaviour: NullReferenceException from PrivateKeyFactory.CreateKey(null) / PublicKeyFactory.CreateKey(null) for the caller's own key
+        [Fact]
+        public void HybridKeyAgreement_Should_ThrowNullReferenceException_ForNullOwnKey()
+        {
             Assert.Throws<NullReferenceException>(() => HybridKeyAgreement.Agree(null, EcEphemeral.Value.EphemeralPublicKey));
             Assert.Throws<NullReferenceException>(() => HybridKeyAgreement.Agree(null, RecommendedSecureRandom.Instance));
         }
@@ -1096,35 +1107,103 @@ namespace DevOnBike.Security.Tests.Pqc
         [InlineData("PointOfSecp256k1LabelledP256")]
         [InlineData("CompressedWithoutSquareRoot")]
         [InlineData("PointAtInfinity")]
-        public void HybridKeyAgreement_Should_ThrowArgumentException_ForPointNotOnCurve(string kind)
+        public void HybridKeyAgreement_Should_ThrowCryptographicException_ForEphemeralPointNotOnCurve(string kind)
         {
             var hostile = HostileEcKey(kind);
 
-            Assert.Throws<ArgumentException>(() => HybridKeyAgreement.Agree(Ec.Value.Private.Content, hostile));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(Ec.Value.Private.Content, hostile));
+        }
 
-            // the sender side validates the recipient key the same way
+        /// <summary>
+        /// The sender side validates the recipient key the same way; that key is the caller's own input,
+        /// so the exception of Bouncy Castle is not translated.
+        /// </summary>
+        [Theory]
+        [InlineData("YBitFlipped")]
+        [InlineData("XOneYOne")]
+        [InlineData("ZeroZero")]
+        [InlineData("CoordinatesAboveFieldPrime")]
+        [InlineData("PointOfSecp256k1LabelledP256")]
+        [InlineData("CompressedWithoutSquareRoot")]
+        [InlineData("PointAtInfinity")]
+        public void HybridKeyAgreement_Should_ThrowArgumentException_ForRecipientPointNotOnCurve(string kind)
+        {
+            var hostile = HostileEcKey(kind);
+
             Assert.Throws<ArgumentException>(() => HybridKeyAgreement.Agree(hostile, RecommendedSecureRandom.Instance));
         }
 
-        // records current behaviour: IndexOutOfRangeException from Bouncy Castle for a key whose point is zero bytes long
         [Fact]
-        public void HybridKeyAgreement_Should_ThrowIndexOutOfRangeException_ForEmptyPoint()
+        public void HybridKeyAgreement_Should_ThrowCryptographicException_ForEmptyEphemeralPoint()
         {
-            var hostile = HostileEcKey("EmptyPoint");
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(Ec.Value.Private.Content, HostileEcKey("EmptyPoint")));
+        }
 
-            Assert.Throws<IndexOutOfRangeException>(() => HybridKeyAgreement.Agree(Ec.Value.Private.Content, hostile));
-            Assert.Throws<IndexOutOfRangeException>(() => HybridKeyAgreement.Agree(hostile, RecommendedSecureRandom.Instance));
+        // records current behaviour: on the sender side, IndexOutOfRangeException from Bouncy Castle for a recipient key whose point is zero bytes long
+        [Fact]
+        public void HybridKeyAgreement_Should_ThrowIndexOutOfRangeException_ForEmptyRecipientPoint()
+        {
+            Assert.Throws<IndexOutOfRangeException>(() => HybridKeyAgreement.Agree(HostileEcKey("EmptyPoint"), RecommendedSecureRandom.Instance));
         }
 
         [Theory]
         [InlineData("P-384")]
         [InlineData("secp256k1")]
-        public void HybridKeyAgreement_Should_ThrowInvalidOperationException_ForKeyOnAnotherCurve(string curve)
+        public void HybridKeyAgreement_Should_ThrowCryptographicException_ForEphemeralKeyOnAnotherCurve(string curve)
         {
             // a valid key, but on a different curve than the recipient's P-256 private key
             var foreign = GenerateEcPublicKey(curve);
 
-            Assert.Throws<InvalidOperationException>(() => HybridKeyAgreement.Agree(Ec.Value.Private.Content, foreign));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(Ec.Value.Private.Content, foreign));
+        }
+
+        /// <summary>
+        /// Keys that are well-formed on the outside and broken inside. Each one leaves Bouncy Castle as another
+        /// exception type (IOException, InvalidCastException, NullReferenceException, ArgumentException); the
+        /// recipient side reports all of them as CryptographicException. The nested one is 100 000 levels deep and
+        /// must come back as an error, not as a stack overflow.
+        /// </summary>
+        [Theory]
+        [InlineData("RsaKeyWithTruncatedInnerStructure")]
+        [InlineData("RsaKeyWithEmptyInnerStructure")]
+        [InlineData("RsaKeyWithDeeplyNestedInnerStructure")]
+        [InlineData("DsaKeyWithOctetStringInPlaceOfInteger")]
+        [InlineData("EcKeyWithoutParameters")]
+        [InlineData("EcKeyWithDeeplyNestedParameters")]
+        [InlineData("X25519KeyWithUnusedBitsInBitString")]
+        public void HybridKeyAgreement_Should_ThrowCryptographicException_ForEphemeralKeyBrokenInside(string kind)
+        {
+            var hostile = KeyBrokenInside(kind);
+
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(Ec.Value.Private.Content, hostile));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, hostile));
+            ThrowsCryptographic(() => DecryptHybrid(classicalEncapsulation: hostile));
+            ThrowsCryptographic(() => DecryptEnvelope("ClassicalEncapsulation", hostile));
+        }
+
+        // Bouncy Castle's own SecurityUtilityException for an algorithm it does not know is translated too
+        [Fact]
+        public void HybridKeyAgreement_Should_ThrowCryptographicException_ForEphemeralKeyOfUnknownAlgorithm()
+        {
+            var hostile = new SubjectPublicKeyInfo(new AlgorithmIdentifier(new DerObjectIdentifier("1.2.3.4")), new byte[32]).GetDerEncoded();
+
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(Ec.Value.Private.Content, hostile));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, hostile));
+            ThrowsCryptographic(() => DecryptHybrid(classicalEncapsulation: hostile));
+            ThrowsCryptographic(() => DecryptEnvelope("ClassicalEncapsulation", hostile));
+        }
+
+        // an EC key whose curve is NULL ("implicitlyCA") is a NotImplementedException inside Bouncy Castle; translated too
+        [Fact]
+        public void HybridKeyAgreement_Should_ThrowCryptographicException_ForEphemeralEcKeyWithImplicitCurve()
+        {
+            var point = SubjectPublicKeyInfo.GetInstance(EcEphemeral.Value.EphemeralPublicKey).PublicKey.GetBytes();
+            var hostile = new SubjectPublicKeyInfo(new AlgorithmIdentifier(X9ObjectIdentifiers.IdECPublicKey, DerNull.Instance), point).GetDerEncoded();
+
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(Ec.Value.Private.Content, hostile));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, hostile));
+            ThrowsCryptographic(() => DecryptHybrid(classicalEncapsulation: hostile));
+            ThrowsCryptographic(() => DecryptEnvelope("ClassicalEncapsulation", hostile));
         }
 
         // records current behaviour: the sender takes the curve from the recipient key, whatever curve that is
@@ -1140,16 +1219,25 @@ namespace DevOnBike.Security.Tests.Pqc
         }
 
         [Fact]
-        public void HybridKeyAgreement_Should_ThrowNotSupportedException_ForKeyOfAnotherType()
+        public void HybridKeyAgreement_Should_ThrowCryptographicException_ForEphemeralKeyOfAnotherType()
         {
             var ecPrivate = Ec.Value.Private.Content;
             var x25519Private = X25519.Value.Private.Content;
 
-            Assert.Throws<NotSupportedException>(() => HybridKeyAgreement.Agree(ecPrivate, X25519.Value.Public.Content));
-            Assert.Throws<NotSupportedException>(() => HybridKeyAgreement.Agree(ecPrivate, EdCase.Value.PublicKey));
-            Assert.Throws<NotSupportedException>(() => HybridKeyAgreement.Agree(ecPrivate, MlKem.Value.Public.Content));
-            Assert.Throws<NotSupportedException>(() => HybridKeyAgreement.Agree(x25519Private, Ec.Value.Public.Content));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(ecPrivate, X25519.Value.Public.Content));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(ecPrivate, EdCase.Value.PublicKey));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(ecPrivate, MlKem.Value.Public.Content));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(x25519Private, Ec.Value.Public.Content));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(x25519Private, EdCase.Value.PublicKey));
+        }
+
+        [Fact]
+        public void HybridKeyAgreement_Should_ThrowNotSupportedException_ForOwnKeyOfAnotherType()
+        {
+            // recipient side: the caller's own private key is not an EC or X25519 key - with a good and with a bad ephemeral key
             Assert.Throws<NotSupportedException>(() => HybridKeyAgreement.Agree(MlKem.Value.Private.Content, Ec.Value.Public.Content));
+            Assert.Throws<NotSupportedException>(() => HybridKeyAgreement.Agree(MlKem.Value.Private.Content, Array.Empty<byte>()));
+            Assert.Throws<NotSupportedException>(() => HybridKeyAgreement.Agree(EdCase.Value.PrivateKey, Ec.Value.Public.Content));
 
             // sender side
             Assert.Throws<NotSupportedException>(() => HybridKeyAgreement.Agree(EdCase.Value.PublicKey, RecommendedSecureRandom.Instance));
@@ -1160,8 +1248,8 @@ namespace DevOnBike.Security.Tests.Pqc
         /// The same point in another encoding (compressed, hybrid, explicit curve
         /// parameters, indefinite-length BER) and the negated point -Q (ECDH uses only
         /// the x coordinate) all give the SAME secret. Each is a valid point, so this is
-        /// not an invalid-point finding, but it is why the ciphertexts are malleable -
-        /// see the two Decrypt tests "ForReencodedEphemeralKey".
+        /// not an invalid-point finding. It is the reason why the derived key is bound to
+        /// the encapsulation bytes - see the two Decrypt tests "AReencodedEphemeralKey".
         /// </summary>
         [Theory]
         [InlineData("Compressed")]
@@ -1194,43 +1282,59 @@ namespace DevOnBike.Security.Tests.Pqc
         [InlineData("ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")] // p - 1, order 2
         [InlineData("edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")] // p, non-canonical 0
         [InlineData("eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")] // p + 1, non-canonical 1
-        public void HybridKeyAgreement_Should_ThrowInvalidOperationException_ForLowOrderX25519Point(string pointHex)
+        public void HybridKeyAgreement_Should_ThrowCryptographicException_ForLowOrderX25519EphemeralPoint(string pointHex)
         {
             var hostile = ReplaceTail(X25519.Value.Public.Content, Convert.FromHexString(pointHex));
 
-            Assert.Throws<InvalidOperationException>(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, hostile));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, hostile));
+        }
 
-            // the sender side refuses such a recipient key as well
+        /// <summary>
+        /// The sender side refuses a low-order recipient key as well; that key is the caller's own input,
+        /// so the exception of Bouncy Castle is not translated.
+        /// </summary>
+        [Theory]
+        [InlineData("0000000000000000000000000000000000000000000000000000000000000000")] // 0, order 4
+        [InlineData("0100000000000000000000000000000000000000000000000000000000000000")] // 1, order 1
+        [InlineData("e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800")] // order 8
+        [InlineData("5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157")] // order 8
+        [InlineData("ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")] // p - 1, order 2
+        [InlineData("edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")] // p, non-canonical 0
+        [InlineData("eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")] // p + 1, non-canonical 1
+        public void HybridKeyAgreement_Should_ThrowInvalidOperationException_ForLowOrderX25519RecipientPoint(string pointHex)
+        {
+            var hostile = ReplaceTail(X25519.Value.Public.Content, Convert.FromHexString(pointHex));
+
             Assert.Throws<InvalidOperationException>(() => HybridKeyAgreement.Agree(hostile, RecommendedSecureRandom.Instance));
         }
 
         [Fact]
-        public void HybridKeyAgreement_Should_ThrowArgumentException_ForMalformedX25519Key()
+        public void HybridKeyAgreement_Should_ThrowCryptographicException_ForMalformedX25519EphemeralKey()
         {
             var privateKey = X25519.Value.Private.Content;
             var ephemeral = X25519Ephemeral.Value.EphemeralPublicKey;
             var algorithm = SubjectPublicKeyInfo.GetInstance(ephemeral).Algorithm;
 
-            Assert.Throws<ArgumentException>(() => HybridKeyAgreement.Agree(privateKey, Array.Empty<byte>()));
-            Assert.Throws<ArgumentException>(() => HybridKeyAgreement.Agree(privateKey, Append(ephemeral, 0x00)));
-            Assert.Throws<ArgumentException>(() => HybridKeyAgreement.Agree(privateKey, new SubjectPublicKeyInfo(algorithm, new byte[31]).GetDerEncoded()));
-            Assert.Throws<ArgumentException>(() => HybridKeyAgreement.Agree(privateKey, new SubjectPublicKeyInfo(algorithm, new byte[33]).GetDerEncoded()));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, Array.Empty<byte>()));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, Append(ephemeral, 0x00)));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, new SubjectPublicKeyInfo(algorithm, new byte[31]).GetDerEncoded()));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, new SubjectPublicKeyInfo(algorithm, new byte[33]).GetDerEncoded()));
 
             foreach (var length in AllPrefixes(ephemeral))
             {
-                Assert.Throws<ArgumentException>(() => HybridKeyAgreement.Agree(privateKey, ephemeral[..length]));
+                ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, ephemeral[..length]));
             }
         }
 
-        // records current behaviour: the top bit of the u coordinate is ignored (RFC 7748 section 5), so two encodings give one secret
+        // the top bit of the u coordinate is ignored (RFC 7748 section 5), so two encodings give one secret;
+        // the binding of the derived key to the encapsulation bytes is what tells them apart
         [Fact]
         public void HybridKeyAgreement_Should_ReturnSameSecret_ForX25519KeyWithTopBitSet()
         {
             var original = X25519Ephemeral.Value.EphemeralPublicKey;
-            var reencoded = (byte[])original.Clone();
+            var reencoded = FlipX25519TopBit(original);
 
-            reencoded[^1] ^= 0x80;
-
+            Assert.NotEqual(original, reencoded);
             Assert.Equal(X25519Ephemeral.Value.SharedSecret, HybridKeyAgreement.Agree(X25519.Value.Private.Content, reencoded));
         }
 
@@ -1246,48 +1350,47 @@ namespace DevOnBike.Security.Tests.Pqc
         [InlineData("PointOfSecp256k1LabelledP256")]
         [InlineData("CompressedWithoutSquareRoot")]
         [InlineData("PointAtInfinity")]
-        public void Decrypt_Should_ThrowArgumentException_ForEphemeralPointNotOnCurve(string kind)
+        public void Decrypt_Should_ThrowCryptographicException_ForEphemeralPointNotOnCurve(string kind)
         {
             var hostile = HostileEcKey(kind);
 
-            Assert.Throws<ArgumentException>(() => DecryptHybrid(classicalEncapsulation: hostile));
-            Assert.Throws<ArgumentException>(() => DecryptEnvelope("ClassicalEncapsulation", hostile));
+            ThrowsCryptographic(() => DecryptHybrid(classicalEncapsulation: hostile));
+            ThrowsCryptographic(() => DecryptEnvelope("ClassicalEncapsulation", hostile));
         }
 
-        // records current behaviour: IndexOutOfRangeException reaches the caller of both Decrypt methods
         [Fact]
-        public void Decrypt_Should_ThrowIndexOutOfRangeException_ForEmptyEphemeralPoint()
+        public void Decrypt_Should_ThrowCryptographicException_ForEmptyEphemeralPoint()
         {
             var hostile = HostileEcKey("EmptyPoint");
 
-            Assert.Throws<IndexOutOfRangeException>(() => DecryptHybrid(classicalEncapsulation: hostile));
-            Assert.Throws<IndexOutOfRangeException>(() => DecryptEnvelope("ClassicalEncapsulation", hostile));
+            ThrowsCryptographic(() => DecryptHybrid(classicalEncapsulation: hostile));
+            ThrowsCryptographic(() => DecryptEnvelope("ClassicalEncapsulation", hostile));
         }
 
         [Theory]
         [InlineData("P-384")]
         [InlineData("secp256k1")]
-        public void Decrypt_Should_ThrowInvalidOperationException_ForEphemeralKeyOnAnotherCurve(string curve)
+        public void Decrypt_Should_ThrowCryptographicException_ForEphemeralKeyOnAnotherCurve(string curve)
         {
             var foreign = GenerateEcPublicKey(curve);
 
-            Assert.Throws<InvalidOperationException>(() => DecryptHybrid(classicalEncapsulation: foreign));
-            Assert.Throws<InvalidOperationException>(() => DecryptEnvelope("ClassicalEncapsulation", foreign));
+            ThrowsCryptographic(() => DecryptHybrid(classicalEncapsulation: foreign));
+            ThrowsCryptographic(() => DecryptEnvelope("ClassicalEncapsulation", foreign));
         }
 
-        // implementations differ: HybridDecryptor reports NotSupportedException, PqcEnvelopedCryptoService lets an InvalidCastException out
+        // both implementations go through HybridKeyAgreement.Agree, so they report the same type
         [Fact]
-        public void Decrypt_Should_ThrowDifferentExceptions_ForEphemeralKeyOfAnotherType()
+        public void Decrypt_Should_ThrowCryptographicException_ForEphemeralKeyOfAnotherType()
         {
             foreach (var foreign in new[] { X25519.Value.Public.Content, EdCase.Value.PublicKey, MlKem.Value.Public.Content })
             {
-                Assert.Throws<NotSupportedException>(() => DecryptHybrid(classicalEncapsulation: foreign));
-                Assert.Throws<InvalidCastException>(() => DecryptEnvelope("ClassicalEncapsulation", foreign));
+                ThrowsCryptographic(() => DecryptHybrid(classicalEncapsulation: foreign));
+                ThrowsCryptographic(() => DecryptEnvelope("ClassicalEncapsulation", foreign));
             }
         }
 
         [Fact]
-        public void HybridDecryptor_Should_ThrowInvalidOperationException_ForLowOrderX25519EphemeralKey()
+        public void HybridDecryptor_Should_ThrowCryptographicException_ForLowOrderX25519EphemeralKey()
         {
             var good = X25519Hybrid.Value;
             var decryptor = new HybridDecryptor();
@@ -1306,58 +1409,61 @@ namespace DevOnBike.Security.Tests.Pqc
                     Nonce = good.Nonce,
                 };
 
-                Assert.Throws<InvalidOperationException>(() => decryptor.Decrypt(hostile, X25519.Value.Private, MlKem.Value.Private));
+                ThrowsCryptographic(() => decryptor.Decrypt(hostile, X25519.Value.Private, MlKem.Value.Private));
             }
         }
 
-        // records current behaviour: DECRYPTS - the encapsulation bytes are not bound into the key derivation, so a modified ciphertext is accepted
+        /// <summary>
+        /// The re-encoded key agrees on the same secret (see
+        /// <see cref="HybridKeyAgreement_Should_ReturnSameSecret_ForReencodedEphemeralKey"/>), but the derived key is
+        /// bound to the bytes of the encapsulation, so the tag check fails. The decryptor is the default one, which
+        /// also tries the derivation of earlier versions: that attempt must not open the modified ciphertext either.
+        /// <see cref="HybridKeyBindingTests"/> has the same cases for the strict mode.
+        /// </summary>
         [Theory]
         [InlineData("Compressed")]
         [InlineData("Hybrid")]
         [InlineData("ExplicitParameters")]
         [InlineData("IndefiniteLengthBer")]
         [InlineData("Negated")]
-        public void HybridDecryptor_Should_Decrypt_ForReencodedEphemeralKey(string encoding)
+        public void HybridDecryptor_Should_Reject_AReencodedEphemeralKey(string encoding)
         {
             var reencoded = ReencodeEcKey(EcHybrid.Value.ClassicalEncapsulation, encoding);
 
             Assert.NotEqual(EcHybrid.Value.ClassicalEncapsulation, reencoded);
-            Assert.Equal(Plaintext, DecryptHybrid(classicalEncapsulation: reencoded));
+            Assert.Throws<AuthenticationTagMismatchException>(() => DecryptHybrid(classicalEncapsulation: reencoded));
         }
 
-        // records current behaviour: DECRYPTS - same malleability as HybridDecryptor
+        // the envelope binds its key wrapping key the same way
         [Theory]
         [InlineData("Compressed")]
         [InlineData("Hybrid")]
         [InlineData("ExplicitParameters")]
         [InlineData("IndefiniteLengthBer")]
         [InlineData("Negated")]
-        public void PqcEnvelopedCryptoService_Should_Decrypt_ForReencodedEphemeralKey(string encoding)
+        public void PqcEnvelopedCryptoService_Should_Reject_AReencodedEphemeralKey(string encoding)
         {
             var reencoded = ReencodeEcKey(Enveloped.Value.ClassicalEncapsulation, encoding);
 
             Assert.NotEqual(Enveloped.Value.ClassicalEncapsulation, reencoded);
-            Assert.Equal(Plaintext, DecryptEnvelope("ClassicalEncapsulation", reencoded));
+            Assert.Throws<AuthenticationTagMismatchException>(() => DecryptEnvelope("ClassicalEncapsulation", reencoded));
         }
 
-        // records current behaviour: DECRYPTS - one flipped bit in the X25519 ephemeral key is not noticed
+        // one flipped bit in the X25519 ephemeral key leaves the secret as it was; the binding notices it
         [Fact]
-        public void HybridDecryptor_Should_Decrypt_ForX25519EphemeralKeyWithTopBitFlipped()
+        public void HybridDecryptor_Should_Reject_AnX25519EphemeralKeyWithTopBitFlipped()
         {
             var good = X25519Hybrid.Value;
-            var flipped = (byte[])good.ClassicalEncapsulation.Clone();
-
-            flipped[^1] ^= 0x80;
-
             var modified = new HybridCiphertext
             {
-                ClassicalEncapsulation = flipped,
+                ClassicalEncapsulation = FlipX25519TopBit(good.ClassicalEncapsulation),
                 PqcEncapsulation = good.PqcEncapsulation,
                 Ciphertext = good.Ciphertext,
                 Nonce = good.Nonce,
             };
 
-            Assert.Equal(Plaintext, new HybridDecryptor().Decrypt(modified, X25519.Value.Private, MlKem.Value.Private));
+            Assert.Equal(Plaintext, new HybridDecryptor().Decrypt(good, X25519.Value.Private, MlKem.Value.Private));
+            Assert.Throws<AuthenticationTagMismatchException>(() => new HybridDecryptor().Decrypt(modified, X25519.Value.Private, MlKem.Value.Private));
         }
 
         // ------------------------------------------------------------------
@@ -1382,23 +1488,31 @@ namespace DevOnBike.Security.Tests.Pqc
             Assert.Throws<NullReferenceException>(() => decryptor.Decrypt(good, Ec.Value.Private, null));
         }
 
-        // records current behaviour: a null field is a NullReferenceException or an ArgumentException, depending on the field
         [Fact]
-        public void HybridDecryptor_Should_ThrowDifferentExceptions_ForNullField()
+        public void HybridDecryptor_Should_ThrowCryptographicException_ForNullEmptyOrTruncatedClassicalEncapsulation()
         {
-            Assert.Throws<NullReferenceException>(() => DecryptHybrid(nullField: "ClassicalEncapsulation"));
+            var classical = EcHybrid.Value.ClassicalEncapsulation;
+
+            ThrowsCryptographic(() => DecryptHybrid(nullField: "ClassicalEncapsulation"));
+            ThrowsCryptographic(() => DecryptHybrid(classicalEncapsulation: []));
+            ThrowsCryptographic(() => DecryptHybrid(classicalEncapsulation: classical[..^1]));
+            ThrowsCryptographic(() => DecryptHybrid(classicalEncapsulation: Append(classical, 0x00)));
+        }
+
+        // records current behaviour: for the other fields null is an ArgumentException or a NullReferenceException, depending on the field
+        [Fact]
+        public void HybridDecryptor_Should_ThrowDifferentExceptions_ForNullFieldOtherThanClassicalEncapsulation()
+        {
             Assert.Throws<ArgumentException>(() => DecryptHybrid(nullField: "PqcEncapsulation"));
             Assert.Throws<NullReferenceException>(() => DecryptHybrid(nullField: "Ciphertext"));
             Assert.Throws<ArgumentException>(() => DecryptHybrid(nullField: "Nonce"));
         }
 
         [Fact]
-        public void HybridDecryptor_Should_ThrowArgumentException_ForEmptyOrWrongLengthEncapsulation()
+        public void HybridDecryptor_Should_ThrowArgumentException_ForEmptyOrWrongLengthPqcEncapsulation()
         {
             var pqc = EcHybrid.Value.PqcEncapsulation;
 
-            Assert.Throws<ArgumentException>(() => DecryptHybrid(classicalEncapsulation: []));
-            Assert.Throws<ArgumentException>(() => DecryptHybrid(classicalEncapsulation: EcHybrid.Value.ClassicalEncapsulation[..^1]));
             Assert.Throws<ArgumentException>(() => DecryptHybrid(pqcEncapsulation: []));
             Assert.Throws<ArgumentException>(() => DecryptHybrid(pqcEncapsulation: pqc[..^1]));
             Assert.Throws<ArgumentException>(() => DecryptHybrid(pqcEncapsulation: Append(pqc, 0x00)));
@@ -1474,17 +1588,24 @@ namespace DevOnBike.Security.Tests.Pqc
 
         // records current behaviour: NullReferenceException, not an argument error
         [Fact]
-        public void PqcEnvelopedCryptoService_Should_ThrowNullReferenceException_ForNullOrBlankEnvelope()
+        public void PqcEnvelopedCryptoService_Should_ThrowNullReferenceException_ForNullEnvelope()
         {
             Assert.Throws<NullReferenceException>(() => Envelope.Value.Decrypt(null));
-            Assert.Throws<NullReferenceException>(() => Envelope.Value.Decrypt(new PqcEnvelopedEncryptedData()));
+        }
+
+        // an envelope with no field set: the missing ephemeral key is the first thing that is noticed
+        [Fact]
+        public void PqcEnvelopedCryptoService_Should_ThrowCryptographicException_ForBlankEnvelope()
+        {
+            ThrowsCryptographic(() => Envelope.Value.Decrypt(new PqcEnvelopedEncryptedData()));
         }
 
         /// <summary>
-        /// One row per field and damage. The exception type depends on which layer
-        /// meets the field first: Bouncy Castle (ArgumentException, or
-        /// NullReferenceException for null), the library (NullReferenceException on
-        /// <c>.Length</c> of a null array) or <c>AesGcm</c> (argument errors for sizes,
+        /// One row per field and damage. Whatever is wrong with the ephemeral key
+        /// (<c>ClassicalEncapsulation</c>) is a CryptographicException. For the other fields
+        /// the exception type depends on which layer meets the field first: Bouncy Castle
+        /// (ArgumentException), the library (NullReferenceException on <c>.Length</c> of a
+        /// null array) or <c>AesGcm</c> (argument errors for sizes,
         /// AuthenticationTagMismatchException for content).
         /// </summary>
         public static TheoryData<string, string, Type> EnvelopeFieldCases()
@@ -1505,8 +1626,11 @@ namespace DevOnBike.Security.Tests.Pqc
             var nullReference = typeof(NullReferenceException);
             var tagMismatch = typeof(AuthenticationTagMismatchException);
 
+            // the base type: matched with ThrowsCryptographic, which also refuses a tag mismatch
+            var cryptographic = typeof(CryptographicException);
+
             Add("Encapsulation", argument, argument, argument, argument, tagMismatch);
-            Add("ClassicalEncapsulation", nullReference, argument, argument, argument, argument);
+            Add("ClassicalEncapsulation", cryptographic, cryptographic, cryptographic, cryptographic, cryptographic);
             Add("WrappedDek", nullReference, tagMismatch, tagMismatch, tagMismatch, tagMismatch);
             Add("KekNonce", argumentNull, argument, argument, argument, tagMismatch);
             Add("KekTag", argumentNull, argument, argument, argument, tagMismatch);
@@ -1533,7 +1657,14 @@ namespace DevOnBike.Security.Tests.Pqc
                 _ => throw new ArgumentOutOfRangeException(nameof(damage), damage, null)
             };
 
-            Assert.Throws(expected, () => DecryptEnvelope(field, damaged));
+            if (expected == typeof(CryptographicException))
+            {
+                ThrowsCryptographic(() => DecryptEnvelope(field, damaged));
+            }
+            else
+            {
+                Assert.Throws(expected, () => DecryptEnvelope(field, damaged));
+            }
         }
 
         [Theory]
@@ -1763,7 +1894,10 @@ namespace DevOnBike.Security.Tests.Pqc
             var key = AsymmetricPublicKey.Create(new X25519PublicKeyParameters(new byte[32]));
 
             Assert.Equal("X25519", key.AlgorithmName);
-            Assert.Throws<InvalidOperationException>(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, key.Content));
+
+            // as a recipient key the sender refuses it with the exception of Bouncy Castle, as an ephemeral key the recipient with CryptographicException
+            Assert.Throws<InvalidOperationException>(() => HybridKeyAgreement.Agree(key.Content, RecommendedSecureRandom.Instance));
+            ThrowsCryptographic(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, key.Content));
         }
 
         [Fact]
@@ -1904,20 +2038,7 @@ namespace DevOnBike.Security.Tests.Pqc
             return AsymmetricPublicKey.Create("hostile", content);
         }
 
-        /// <summary>
-        /// The same SubjectPublicKeyInfo as an indefinite-length (BER) SEQUENCE: not DER, but the same key.
-        /// </summary>
-        private static byte[] ToIndefiniteLengthBer(byte[] spkiDer)
-        {
-            var spki = SubjectPublicKeyInfo.GetInstance(spkiDer);
-
-            return new BerSequence(spki.Algorithm, spki.PublicKey).GetEncoded();
-        }
-
-        private static byte[] WithEcPoint(byte[] spkiDer, byte[] point)
-        {
-            return new SubjectPublicKeyInfo(SubjectPublicKeyInfo.GetInstance(spkiDer).Algorithm, point).GetDerEncoded();
-        }
+        // ToIndefiniteLengthBer, WithEcPoint, ReencodeEcKey and FlipX25519TopBit are in EphemeralKeyEncodings
 
         private static byte[] GenerateEcPublicKey(string curve)
         {
@@ -1926,6 +2047,90 @@ namespace DevOnBike.Security.Tests.Pqc
             generator.Init(new ECKeyGenerationParameters(ECNamedCurveTable.GetOid(curve), RecommendedSecureRandom.Instance));
 
             return SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(generator.GenerateKeyPair().Public).GetDerEncoded();
+        }
+
+        /// <summary>
+        /// SubjectPublicKeyInfo structures with a known algorithm and a broken inside.
+        /// </summary>
+        private static byte[] KeyBrokenInside(string kind)
+        {
+            var rsa = new AlgorithmIdentifier(new DerObjectIdentifier("1.2.840.113549.1.1.1"), DerNull.Instance);
+            var dsa = new AlgorithmIdentifier(new DerObjectIdentifier("1.2.840.10040.4.1"));
+            var ecPoint = SubjectPublicKeyInfo.GetInstance(EcEphemeral.Value.EphemeralPublicKey).PublicKey.GetBytes();
+
+            switch (kind)
+            {
+                case "RsaKeyWithTruncatedInnerStructure":
+                    // the header of a SEQUENCE of 0x0100 bytes, and nothing after it
+                    return new SubjectPublicKeyInfo(rsa, [0x30, 0x82, 0x01]).GetDerEncoded();
+                case "RsaKeyWithEmptyInnerStructure":
+                    return new SubjectPublicKeyInfo(rsa, []).GetDerEncoded();
+                case "RsaKeyWithDeeplyNestedInnerStructure":
+                    return new SubjectPublicKeyInfo(rsa, NestedSequences(100_000)).GetDerEncoded();
+                case "DsaKeyWithOctetStringInPlaceOfInteger":
+                    return new SubjectPublicKeyInfo(dsa, new DerOctetString([1, 2, 3]).GetEncoded()).GetDerEncoded();
+                case "EcKeyWithoutParameters":
+                    return new SubjectPublicKeyInfo(new AlgorithmIdentifier(X9ObjectIdentifiers.IdECPublicKey), ecPoint).GetDerEncoded();
+                case "EcKeyWithDeeplyNestedParameters":
+                    // put together by hand, so that no encoder has to walk the nesting
+                    var algorithm = Tlv(0x30, [.. X9ObjectIdentifiers.IdECPublicKey.GetEncoded(), .. NestedSequences(100_000)]);
+                    var bitString = Tlv(0x03, [0x00, .. ecPoint]);
+                    return Tlv(0x30, [.. algorithm, .. bitString]);
+                case "X25519KeyWithUnusedBitsInBitString":
+                    // the octet before the 32 key bytes is the count of unused bits of the BIT STRING
+                    var key = (byte[])X25519Ephemeral.Value.EphemeralPublicKey.Clone();
+                    key[^33] = 1;
+                    return key;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
+            }
+        }
+
+        /// <summary>
+        /// Tag and definite length of a DER element with <paramref name="contentLength"/> bytes of content.
+        /// </summary>
+        private static byte[] DerHeader(byte tag, int contentLength)
+        {
+            return contentLength switch
+            {
+                < 0x80 => [tag, (byte)contentLength],
+                < 0x100 => [tag, 0x81, (byte)contentLength],
+                < 0x10000 => [tag, 0x82, (byte)(contentLength >> 8), (byte)contentLength],
+                _ => [tag, 0x83, (byte)(contentLength >> 16), (byte)(contentLength >> 8), (byte)contentLength],
+            };
+        }
+
+        private static byte[] Tlv(byte tag, byte[] content)
+        {
+            return [.. DerHeader(tag, content.Length), .. content];
+        }
+
+        /// <summary>
+        /// <paramref name="depth"/> empty SEQUENCEs, each inside the one before. Built from the inside out, without recursion.
+        /// </summary>
+        private static byte[] NestedSequences(int depth)
+        {
+            var headers = new List<byte[]>(depth);
+            var innerLength = 0;
+
+            for (var i = 0; i < depth; i++)
+            {
+                var header = DerHeader(0x30, innerLength);
+
+                headers.Add(header);
+                innerLength += header.Length;
+            }
+
+            var bytes = new byte[innerLength];
+            var offset = 0;
+
+            for (var i = depth - 1; i >= 0; i--)
+            {
+                headers[i].CopyTo(bytes, offset);
+                offset += headers[i].Length;
+            }
+
+            return bytes;
         }
 
         /// <summary>
@@ -1970,37 +2175,6 @@ namespace DevOnBike.Security.Tests.Pqc
                     return WithEcPoint(valid, []);
                 default:
                     throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
-            }
-        }
-
-        /// <summary>
-        /// Another encoding of the same public key - or, for "Negated", the point -Q,
-        /// which has the same x coordinate and therefore the same ECDH secret.
-        /// </summary>
-        private static byte[] ReencodeEcKey(byte[] spkiDer, string encoding)
-        {
-            var key = (ECPublicKeyParameters)PublicKeyFactory.CreateKey(spkiDer);
-
-            switch (encoding)
-            {
-                case "Compressed":
-                    return WithEcPoint(spkiDer, key.Q.GetEncoded(true));
-                case "Hybrid":
-                    // X9.62 hybrid form: 0x06 or 0x07 (by the parity of Y), then X and Y
-                    var hybrid = key.Q.GetEncoded(false);
-                    hybrid[0] = (byte)(0x06 + (hybrid[^1] & 0x01));
-                    return WithEcPoint(spkiDer, hybrid);
-                case "ExplicitParameters":
-                    // the curve spelled out (p, a, b, G, n, h) instead of named by its object identifier
-                    var named = ECNamedCurveTable.GetByName("P-256");
-                    var spelledOut = new ECDomainParameters(named.Curve, named.G, named.N, named.H, named.GetSeed());
-                    return SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(new ECPublicKeyParameters("EC", key.Q, spelledOut)).GetDerEncoded();
-                case "IndefiniteLengthBer":
-                    return ToIndefiniteLengthBer(spkiDer);
-                case "Negated":
-                    return WithEcPoint(spkiDer, key.Q.Negate().GetEncoded(false));
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(encoding), encoding, null);
             }
         }
 

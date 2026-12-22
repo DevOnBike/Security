@@ -271,8 +271,9 @@ out_temp/
 
 # Jetbrains Rider
 .idea/
-# Claude Code: local, per-machine settings
+# Claude Code: local, per-machine settings; working copies that subagents make
 .claude/settings.local.json
+.claude/worktrees/
 
 # Coverage reports downloaded from CI (local copies)
 .codecov/

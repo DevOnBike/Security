@@ -62,17 +62,29 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
                 HybridEncryptor.DeriveKey(classicalSecret, pqcSecret,
                     hybridCiphertext.ClassicalEncapsulation, hybridCiphertext.PqcEncapsulation, key);
 
+                var cipherLength = hybridCiphertext.Ciphertext.Length - HybridEncryptor.TagSizeInBytes;
+
+                if (cipherLength < 0)
+                {
+                    throw new CryptographicException("Ciphertext is shorter than the authentication tag.");
+                }
+
+                // one buffer for both attempts: a forged ciphertext must not cost a second allocation of its size
+                var plaintext = new byte[cipherLength];
+
                 try
                 {
-                    return Open(hybridCiphertext, key);
+                    Open(hybridCiphertext, key, plaintext);
                 }
                 catch (AuthenticationTagMismatchException) when (_acceptLegacyKeyDerivation)
                 {
                     // not a ciphertext of 11.2.0 or later (or not a genuine one): try the derivation earlier versions used
                     HybridEncryptor.DeriveLegacyKey(classicalSecret, pqcSecret, key);
 
-                    return Open(hybridCiphertext, key);
+                    Open(hybridCiphertext, key, plaintext);
                 }
+
+                return plaintext;
             }
             finally
             {
@@ -85,27 +97,17 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             }
         }
 
-        private static byte[] Open(IHybridCiphertext hybridCiphertext, ReadOnlySpan<byte> key)
+        private static void Open(IHybridCiphertext hybridCiphertext, ReadOnlySpan<byte> key, byte[] plaintext)
         {
             var ciphertext = hybridCiphertext.Ciphertext;
-            var cipherLength = ciphertext.Length - HybridEncryptor.TagSizeInBytes;
-
-            if (cipherLength < 0)
-            {
-                throw new CryptographicException("Ciphertext is shorter than the authentication tag.");
-            }
-
-            var plaintext = new byte[cipherLength];
 
             using var aes = new AesGcm(key, HybridEncryptor.TagSizeInBytes);
 
             aes.Decrypt(
                 hybridCiphertext.Nonce,
-                ciphertext.AsSpan(0, cipherLength),
-                ciphertext.AsSpan(cipherLength, HybridEncryptor.TagSizeInBytes),
+                ciphertext.AsSpan(0, plaintext.Length),
+                ciphertext.AsSpan(plaintext.Length, HybridEncryptor.TagSizeInBytes),
                 plaintext);
-
-            return plaintext;
         }
     }
 }

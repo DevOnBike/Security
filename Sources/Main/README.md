@@ -17,4 +17,6 @@ supported: move to 11.2.0 or later, which also runs on .NET 10.
 
 Changed in 11.2.0: PDF signature validation checks the certificate chain by default (`ValidateCertificateChain`),
 so a self-signed signer is rejected unless it is listed in `TrustedCertificates`; and documents larger than
-`MaxDocumentLength` (256 MiB by default) are refused.
+`MaxDocumentLength` (256 MiB by default) are refused. The key of the hybrid schemes (`HybridEncryptor`,
+`PqcEnvelopedCryptoService`) is bound to the encapsulations: a ciphertext written by 11.2.0 or later cannot be read by
+an earlier version, and earlier ciphertexts are still read unless `acceptLegacyKeyDerivation` is turned off.

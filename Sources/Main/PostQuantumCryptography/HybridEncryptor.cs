@@ -50,18 +50,24 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             var (classicalSecret, ephemeralPublicKey) = HybridKeyAgreement.Agree(
                 classicalPublicKey.Content, RecommendedSecureRandom.Instance);
 
-            var pqcResult = _encapsulator.Encapsulate(pqcPublicKey);
-
             using var key = SafeByteArray.Create(KeySizeInBytes);
+
+            IEncapsulationResult pqcResult = null;
 
             try
             {
+                pqcResult = _encapsulator.Encapsulate(pqcPublicKey);
+
                 DeriveKey(classicalSecret, pqcResult.SharedSecret, ephemeralPublicKey, pqcResult.Encapsulation, key);
             }
             finally
             {
                 CryptographicOperations.ZeroMemory(classicalSecret);
-                CryptographicOperations.ZeroMemory(pqcResult.SharedSecret);
+
+                if (pqcResult?.SharedSecret is not null)
+                {
+                    CryptographicOperations.ZeroMemory(pqcResult.SharedSecret);
+                }
             }
 
             var nonce = RandomNumberGenerator.GetBytes(NonceSizeInBytes);

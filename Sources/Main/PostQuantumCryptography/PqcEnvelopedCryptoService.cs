@@ -25,6 +25,16 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
     /// earlier derivation, unless <c>acceptLegacyKeyDerivation</c> is <c>false</c>; that attempt cannot open an envelope
     /// of 11.2.0 or later, whose DEK is wrapped under the bound key.
     /// </para>
+    /// <para>
+    /// For a subclass written before 11.2.0: new envelopes are made and opened through
+    /// <see cref="DeriveKey(byte[], byte[])"/>, <see cref="CreateKeyWrappingKeyForEncryption"/> and
+    /// <see cref="CreateKeyWrappingKeyForDecryption"/>; <see cref="DeriveKey(byte[])"/> and
+    /// <see cref="CreateLegacyKeyWrappingKeyForDecryption"/> only read earlier envelopes. A subclass that changes how the
+    /// key is derived must override both <c>DeriveKey</c> overloads, and one that changes how the secrets are recovered
+    /// (a private key that is not in memory, for example) must override both <c>Create…ForDecryption</c> methods.
+    /// An override of <see cref="CreateKeyWrappingKeyForDecryption"/> must return the key bound to both encapsulations,
+    /// or the service cannot open what it writes.
+    /// </para>
     /// </summary>
     public class PqcEnvelopedCryptoService : IPqcEnvelopedCryptoService
     {
@@ -184,14 +194,21 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         /// </summary>
         protected virtual byte[] CreateKeyWrappingKeyForDecryption(byte[] pqcEncapsulation, byte[] classicalEncapsulation)
         {
+            // before the secrets exist, so that nothing secret is left behind when an encapsulation is missing
+            var context = HybridKeyAgreement.BindingInfo(BoundContextLabel, classicalEncapsulation ?? [], pqcEncapsulation ?? []);
+
             var (classicSecret, pqcSecret) = RecoverSecrets(pqcEncapsulation, classicalEncapsulation);
 
-            return CombineAndDerive(classicSecret, pqcSecret,
-                HybridKeyAgreement.BindingInfo(BoundContextLabel, classicalEncapsulation, pqcEncapsulation));
+            return CombineAndDerive(classicSecret, pqcSecret, context);
         }
 
-        /// <summary>The KEK as versions before 11.2.0 derived it: from the two secrets only.</summary>
-        private byte[] CreateLegacyKeyWrappingKeyForDecryption(byte[] pqcEncapsulation, byte[] classicalEncapsulation)
+        /// <summary>
+        /// The KEK as versions before 11.2.0 derived it: from the two secrets only, through <see cref="DeriveKey(byte[])"/>.
+        /// Called only for an envelope that the bound key does not open, and only when earlier envelopes are accepted.
+        /// A subclass that overrides <see cref="CreateKeyWrappingKeyForDecryption"/> to recover the secrets in another
+        /// way must override this method too, or earlier envelopes are opened with the keys held by the base class.
+        /// </summary>
+        protected virtual byte[] CreateLegacyKeyWrappingKeyForDecryption(byte[] pqcEncapsulation, byte[] classicalEncapsulation)
         {
             var (classicSecret, pqcSecret) = RecoverSecrets(pqcEncapsulation, classicalEncapsulation);
 
@@ -230,7 +247,9 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
             try
             {
+#pragma warning disable CS0618 // the earlier derivation is what reads the earlier envelopes
                 return context is null ? DeriveKey(combinedKey) : DeriveKey(combinedKey, context);
+#pragma warning restore CS0618
             }
             finally
             {
@@ -281,7 +300,11 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             return new AesGcm(key, AesGcm.TagByteSizes.MaxSize);
         }
 
-        /// <summary>The key derivation used before 11.2.0 (fixed context). Only decryption of earlier envelopes uses it.</summary>
+        /// <summary>
+        /// The key derivation used before 11.2.0 (fixed context). Only decryption of earlier envelopes uses it: an
+        /// override of this overload alone no longer changes the key of new envelopes.
+        /// </summary>
+        [Obsolete("Since 11.2.0 new envelopes derive their key with DeriveKey(byte[], byte[]): override that overload too. This one only reads envelopes written before 11.2.0.")]
         protected virtual byte[] DeriveKey(byte[] data)
         {
             return _kdf.DeriveKey(data, 32, "HybridKey"u8, "HybridContext"u8);
