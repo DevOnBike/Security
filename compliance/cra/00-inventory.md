@@ -12,6 +12,15 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
   `hardening_stage2` change the PDF parser, the validator, the password hashers
   and `EmailFpe`. Section 5 marks the rows they affect. Re-check this inventory
   when they merge.
+- **Changed on this branch after the snapshot** (the tables below still show
+  the snapshot):
+  - `.github/workflows/cra-evidence.yml` was added (task T2).
+  - `.github/workflows/checkmarx-one.yml` was removed on the owner's decision
+    of 2026-12-22: there is no Checkmarx account, so the workflow only failed.
+  - `Directory.Packages.props` now sets the Microsoft packages per target
+    framework (10.0.16 for `net10.0`, 11.0.1 for `net11.0`). A package built
+    from this branch declares 10.0.16 in its `net10.0` group, so sections 3.1
+    to 3.3 change for `net10.0` once this is released.
 
 ## 1. What is released
 
@@ -101,12 +110,17 @@ with the default `write` token.
 | Checkmarx Scan | Failure on the two most recent runs (50672368070, 50652775838) | `gh run list` |
 | DevSkim | No runs returned | `gh run list --workflow devskim.yml` |
 
-TODO(owner): Are the `CX_CLIENT_ID`, `CX_CLIENT_SECRET` and `CX_TENANT` secrets
-meant to exist? The Checkmarx workflow fails without them; decide whether to
-configure or remove it.
+Checkmarx: decided on 2026-12-22, the workflow is removed on this branch (see
+the top of this file).
 
-TODO(owner): Why does the DevSkim workflow have no runs? Its results cannot be
-used as evidence until one exists.
+DevSkim: GitHub reports the workflow state as `disabled_inactivity`
+(`gh api repos/DevOnBike/Security/actions/workflows`, read 2026-12-22). GitHub
+disables scheduled workflows of a repository without recent activity, and a
+disabled workflow does not run on push or pull request either.
+
+TODO(owner): Re-enable the DevSkim workflow (Actions tab, or
+`gh workflow enable devskim.yml`) or remove it. Its results cannot be used as
+evidence until a run exists.
 
 ### 2.5 Build settings relevant to reproducibility
 
@@ -354,8 +368,8 @@ in the repository or attached to releases, so they can count as evidence?
 
 1. TODO(owner): Legal name, address and contact e-mail of the manufacturer
    (from the parameters of [CRA-TASK.md](CRA-TASK.md)).
-2. TODO(owner): Checkmarx secrets: configure or remove the workflow (2.4).
-3. TODO(owner): Why DevSkim has no runs (2.4).
+2. Closed: the Checkmarx workflow is removed on this branch (2.4).
+3. TODO(owner): Re-enable or remove the DevSkim workflow, which GitHub disabled for inactivity (2.4).
 4. TODO(owner): Open CodeQL and Dependabot alert counts and who reviews them (6.3).
 5. TODO(owner): Where the external PDF validation evidence should live (6.4).
 6. TODO(owner): What to do with `.claude/` (7).
