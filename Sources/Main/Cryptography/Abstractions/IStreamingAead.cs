@@ -19,6 +19,11 @@ namespace DevOnBike.Heimdall.Cryptography.Abstractions
         /// <summary>
         /// Decrypts a stream produced by <see cref="Encrypt"/>, writing the plaintext
         /// to <paramref name="output"/>. Throws on any tampering, truncation or reordering.
+        /// <para>
+        /// Plaintext reaches <paramref name="output"/> chunk by chunk, as each chunk is verified, and a stream that was
+        /// cut short is only recognised at its end. When this method throws, discard everything it wrote: until it
+        /// returns, the output is not known to be the complete message.
+        /// </para>
         /// </summary>
         void Decrypt(ISecret key, Stream input, Stream output);
     }

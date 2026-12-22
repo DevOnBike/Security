@@ -8,16 +8,38 @@ namespace DevOnBike.Heimdall.PdfSigning
     public sealed class PdfValidationOptions
     {
         /// <summary>
-        /// Also build the signer certificate's chain (and the timestamp authority's). Off by default: without it
-        /// only integrity and the signer binding are checked, which says nothing about <i>who</i> signed.
+        /// Build the signer certificate's chain (and the timestamp authority's) to a trusted root. On by default since
+        /// 11.2.0: a signature whose certificate does not chain to <see cref="TrustedCertificates"/> (or, when that is empty,
+        /// to the operating system's trust store) is reported invalid. In particular a self-signed certificate is rejected
+        /// unless it is listed in <see cref="TrustedCertificates"/>.
+        /// <para>
+        /// Turn it off only when you check integrity alone: then <see cref="PdfSignatureInfo.IsValid"/> says that the signed
+        /// bytes are unchanged and belong to the embedded certificate, and nothing about <i>who</i> signed, because anybody
+        /// can make a certificate with any name.
+        /// </para>
         /// </summary>
-        public bool ValidateCertificateChain { get; init; }
+        public bool ValidateCertificateChain { get; init; } = true;
 
         /// <summary>
         /// Trust anchors used when <see cref="ValidateCertificateChain"/> is on. When empty the operating
         /// system's trust store is used; when given, only these certificates are trusted.
+        /// <para>
+        /// Every certificate listed here is a trust anchor: whatever chains to it is accepted. List the certification
+        /// authorities you trust. A self-signed <i>signer</i> certificate can be listed too, but unless it carries
+        /// basicConstraints <c>CA:FALSE</c> a certificate issued with its key, under any name, is then accepted as well.
+        /// </para>
         /// </summary>
         public X509Certificate2Collection TrustedCertificates { get; init; } = new();
+
+        /// <summary>
+        /// Largest document, in bytes, the validator accepts. Defaults to 256 MiB. Validation holds the whole document in
+        /// memory, so a caller that takes documents from untrusted parties should set this to the largest size it expects.
+        /// A larger document is rejected with <see cref="FormatException"/> before it is read to the end; a value below 1
+        /// is rejected with <see cref="ArgumentOutOfRangeException"/>. A value above the largest array .NET can hold
+        /// (about 2 GB) counts as that size, so a document of 2 GB or more always raises <see cref="FormatException"/>.
+        /// Reading from a stream that cannot tell its length needs up to about three times the document's size for a moment.
+        /// </summary>
+        public long MaxDocumentLength { get; init; } = PdfLimits.DefaultMaxDocumentLength;
 
         /// <summary>Revocation checking for the chain. Defaults to <see cref="X509RevocationMode.NoCheck"/> (no network access).</summary>
         public X509RevocationMode RevocationMode { get; init; } = X509RevocationMode.NoCheck;

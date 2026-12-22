@@ -53,7 +53,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 signer.Sign(seekable ? new MemoryStream(pdf) : new ForwardOnlyReadStream(pdf), output, Options());
 
                 Assert.True(Mask(expected) == Mask(output.ToArray()), $"{name}, seekable input: {seekable}");
-                Assert.True(new MicrosoftPdfSignatureValidator().Validate(output.ToArray()).Single().IsValid, name);
+                Assert.True(new MicrosoftPdfSignatureValidator().Validate(output.ToArray(), TestPdf.IntegrityOnly).Single().IsValid, name);
             }
         }
 
@@ -66,7 +66,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             signer.Sign(new MemoryStream(pdf), sink, Options());
 
-            Assert.True(new MicrosoftPdfSignatureValidator().Validate(sink.ToArray()).Single().IsValid);
+            Assert.True(new MicrosoftPdfSignatureValidator().Validate(sink.ToArray(), TestPdf.IntegrityOnly).Single().IsValid);
         }
 
         [Theory]
@@ -116,7 +116,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 var signed = File.ReadAllBytes(path);
 
                 Assert.Equal(original, signed[..original.Length]);
-                Assert.True(new MicrosoftPdfSignatureValidator().Validate(signed).Single().IsValid);
+                Assert.True(new MicrosoftPdfSignatureValidator().Validate(signed, TestPdf.IntegrityOnly).Single().IsValid);
                 Assert.Equal([path], Directory.GetFiles(directory.FullName));
             }
             finally
@@ -139,7 +139,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
                 await signer.SignAsync(path, path, Options());
 
-                Assert.True(new MicrosoftPdfSignatureValidator().Validate(File.ReadAllBytes(path)).Single().IsValid);
+                Assert.True(new MicrosoftPdfSignatureValidator().Validate(File.ReadAllBytes(path), TestPdf.IntegrityOnly).Single().IsValid);
                 Assert.Single(Directory.GetFiles(directory.FullName));
             }
             finally

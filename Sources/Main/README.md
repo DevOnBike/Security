@@ -12,5 +12,9 @@ Policy and supported versions: <https://github.com/DevOnBike/Security/blob/maste
 Conditions of secure use and other information for integrators:
 <https://github.com/DevOnBike/Security/blob/master/compliance/cra/05-user-information.md>.
 
-Security fixes: the 11.x line until December 2031, the 10.x line until December 2030, in the latest version of
-each line. The 0.0.x line is not supported.
+Security fixes: the 11.x line until December 2031, in its latest version. The 10.x and 0.0.x lines are not
+supported: move to 11.2.0 or later, which also runs on .NET 10.
+
+Changed in 11.2.0: PDF signature validation checks the certificate chain by default (`ValidateCertificateChain`),
+so a self-signed signer is rejected unless it is listed in `TrustedCertificates`; and documents larger than
+`MaxDocumentLength` (256 MiB by default) are refused.

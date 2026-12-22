@@ -58,7 +58,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             foreach (var validator in new IPdfSignatureValidator[] { new MicrosoftPdfSignatureValidator(), new BouncyCastlePdfSignatureValidator() })
             {
-                var result = Assert.Single(validator.Validate(signed));
+                var result = Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly));
 
                 Assert.True(result.IsValid, string.Join("; ", result.Errors));
                 Assert.True(result.CoversWholeDocument);

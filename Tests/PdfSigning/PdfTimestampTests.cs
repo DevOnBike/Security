@@ -60,7 +60,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             var signed = signer.Sign(TestPdf.Create(), Options(CreateClient(bouncyCastleClient, authority)));
 
-            var result = Assert.Single(validator.Validate(signed));
+            var result = Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly));
 
             Assert.True(result.IsValid, string.Join("; ", result.Errors));
             Assert.NotNull(result.Timestamp);
@@ -139,7 +139,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             var forged = ReplaceTimestamp(victim, donor);
 
-            var result = Assert.Single(validator.Validate(forged));
+            var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
 
             Assert.True(result.IntegrityValid);          // the signature itself is untouched
             Assert.NotNull(result.Timestamp);
@@ -153,7 +153,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
 
-            Assert.Null(Assert.Single(validator.Validate(signed)).Timestamp);
+            Assert.Null(Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly)).Timestamp);
         }
 
         [Theory]
@@ -243,7 +243,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             var signed = await signer.SignAsync(TestPdf.Create(), Options(CreateClient(bouncyCastleClient, authority)));
 
-            var result = Assert.Single(validator.Validate(signed));
+            var result = Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly));
 
             Assert.True(result.IsValid, string.Join("; ", result.Errors));
             Assert.True(result.Timestamp!.IsValid);
@@ -257,7 +257,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             var signed = signer.Sign(TestPdf.Create(), Options(CreateClient(bouncyCastleClient, authority), PdfSignatureFormat.CadesDetached));
 
-            var result = Assert.Single(validator.Validate(signed));
+            var result = Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly));
 
             Assert.Equal("/ETSI.CAdES.detached", result.SubFilter);
             Assert.True(result.IsValid, string.Join("; ", result.Errors));
@@ -273,7 +273,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             var signed = new BouncyCastlePdfSigner().Sign(new MicrosoftPdfSigner().Sign(TestPdf.Create(), options), options);
 
-            var results = validator.Validate(signed);
+            var results = validator.Validate(signed, TestPdf.IntegrityOnly);
 
             Assert.Equal(2, results.Count);
             Assert.All(results, r => Assert.True(r.IsValid && r.Timestamp!.IsValid));

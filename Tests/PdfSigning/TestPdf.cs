@@ -1,4 +1,5 @@
 using System.Text;
+using DevOnBike.Heimdall.PdfSigning;
 
 namespace DevOnBike.Security.Tests.PdfSigning
 {
@@ -7,6 +8,12 @@ namespace DevOnBike.Security.Tests.PdfSigning
     /// </summary>
     internal static class TestPdf
     {
+        /// <summary>
+        /// Options for tests that are about integrity, structure or policy and sign with a self-signed test certificate:
+        /// chain validation is on by default since 11.2.0 and would reject every such signature for a reason the test is not about.
+        /// </summary>
+        public static PdfValidationOptions IntegrityOnly => new() { ValidateCertificateChain = false };
+
         public static byte[] Create(string pageExtras = "", string catalogExtras = "", string trailerExtras = "", params string[] extraObjects)
         {
             var builder = new StringBuilder("%PDF-1.7\n%\u00e2\u00e3\u00cf\u00d3\n");

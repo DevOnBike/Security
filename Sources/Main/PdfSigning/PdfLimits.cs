@@ -26,5 +26,17 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         /// <summary>Signatures validated in one document.</summary>
         public const int MaxSignatures = 100;
+
+        /// <summary>
+        /// Certificates of one signature (or one timestamp token) handed to chain building. Real signatures carry a handful;
+        /// hundreds of look-alike authorities make the operating system's chain engine slow or make it fail.
+        /// </summary>
+        public const int MaxChainCertificates = 50;
+
+        /// <summary>
+        /// Default of <see cref="PdfValidationOptions.MaxDocumentLength"/>: the size of a document the validator reads into
+        /// memory. Unlike the other bounds the caller can change this one, because it depends on the documents an application expects.
+        /// </summary>
+        public const long DefaultMaxDocumentLength = 256L * 1024 * 1024;
     }
 }

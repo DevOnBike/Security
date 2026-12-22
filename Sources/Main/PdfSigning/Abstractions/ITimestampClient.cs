@@ -5,6 +5,12 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
     /// <summary>
     /// Obtains an RFC 3161 timestamp token from a time-stamping authority (TSA) for a message imprint.
     /// Used by <see cref="IPdfSigner"/> (through <see cref="PdfSigningOptions.TimestampClient"/>) to produce PAdES-B-T signatures.
+    /// <para>
+    /// The clients of this library accept plain <c>http</c> addresses, because many authorities offer nothing else, and
+    /// while signing they only check that the answer belongs to the request, not who the authority is. Use an
+    /// <c>https</c> address of an authority you trust where there is one. The token is checked against trust anchors
+    /// later, when the document is validated with <see cref="PdfValidationOptions.ValidateCertificateChain"/> on.
+    /// </para>
     /// </summary>
     public interface ITimestampClient
     {

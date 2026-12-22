@@ -102,7 +102,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             // object 2 is the page tree and 4 the page content: the signature dictionary must not have taken either number
             Assert.Contains("/Type /Pages", PdfStructure.Parse(signed).ReadObject(new PdfRef(2, 0)).Dictionary.Text());
             Assert.Contains("/Length", PdfStructure.Parse(signed).ReadObject(new PdfRef(4, 0)).Dictionary.Text());
-            Assert.True(new MicrosoftPdfSignatureValidator().Validate(signed).Single().IsValid);
+            Assert.True(new MicrosoftPdfSignatureValidator().Validate(signed, TestPdf.IntegrityOnly).Single().IsValid);
         }
 
         // ---------------------------------------------------------------- dates
@@ -125,7 +125,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var signed = signer.Sign(TestPdf.Create(), Options());
 
-            Assert.True(validator.Validate(signed).Single().IsValid);
+            Assert.True(validator.Validate(signed, TestPdf.IntegrityOnly).Single().IsValid);
 
             var text = Encoding.Latin1.GetString(signed);
             var contentsEnd = text.IndexOf('>', text.IndexOf("/Contents <", StringComparison.Ordinal));
@@ -134,7 +134,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             tampered[contentsEnd - 2] = (byte)'4'; // the last padding byte becomes 0x41
             tampered[contentsEnd - 1] = (byte)'1';
 
-            var result = Assert.Single(validator.Validate(tampered));
+            var result = Assert.Single(validator.Validate(tampered, TestPdf.IntegrityOnly));
 
             Assert.False(result.IsValid);
             Assert.False(result.IntegrityValid);
@@ -348,11 +348,11 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var twice = signer.Sign(signer.Sign(TestPdf.Create(), Options()), Options(TestCertificates.Ecdsa));
 
-            Assert.All(validator.Validate(twice), r => Assert.True(r.IsValid));
+            Assert.All(validator.Validate(twice, TestPdf.IntegrityOnly), r => Assert.True(r.IsValid));
 
             var extended = TestPdf.WithUpdatedPage(twice, "/Rotate 90");
 
-            Assert.All(validator.Validate(extended), r =>
+            Assert.All(validator.Validate(extended, TestPdf.IntegrityOnly), r =>
             {
                 Assert.False(r.IsValid);
                 Assert.True(r.IntegrityValid);
@@ -365,7 +365,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var twice = signer.Sign(signer.Sign(TestPdf.Create(), Options()), Options(TestCertificates.Ecdsa));
 
-            var results = validator.Validate(twice, new PdfValidationOptions { RequireWholeDocumentCoverage = true });
+            var results = validator.Validate(twice, new PdfValidationOptions { ValidateCertificateChain = false, RequireWholeDocumentCoverage = true });
 
             Assert.False(results[0].IsValid);
             Assert.True(results[1].IsValid);
@@ -381,13 +381,13 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             foreach (var validator in BothValidators())
             {
-                var strict = Assert.Single(validator.Validate(forged));
+                var strict = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
 
                 Assert.True(strict.IntegrityValid);   // the signature itself is genuine...
                 Assert.False(strict.IsValid);         // ...but worth nothing
                 Assert.Contains(strict.Errors, e => e.Contains(expected));
 
-                Assert.True(Assert.Single(validator.Validate(forged, new PdfValidationOptions { AllowWeakAlgorithms = true })).IsValid);
+                Assert.True(Assert.Single(validator.Validate(forged, new PdfValidationOptions { ValidateCertificateChain = false, AllowWeakAlgorithms = true })).IsValid);
             }
         }
 
@@ -402,14 +402,14 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             foreach (var validator in BothValidators())
             {
-                var result = Assert.Single(validator.Validate(signed));
+                var result = Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly));
 
                 Assert.Equal(expectedError is null, result.IsValid);
 
                 if (expectedError is not null)
                 {
                     Assert.Contains(result.Errors, e => e.Contains(expectedError));
-                    Assert.True(Assert.Single(validator.Validate(signed, new PdfValidationOptions { AllowAnyCertificatePurpose = true })).IsValid);
+                    Assert.True(Assert.Single(validator.Validate(signed, new PdfValidationOptions { ValidateCertificateChain = false, AllowAnyCertificatePurpose = true })).IsValid);
                 }
             }
         }
@@ -425,9 +425,9 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             foreach (var validator in BothValidators())
             {
-                Assert.True(Assert.Single(validator.Validate(plain)).IsValid);
+                Assert.True(Assert.Single(validator.Validate(plain, TestPdf.IntegrityOnly)).IsValid);
 
-                var result = Assert.Single(validator.Validate(cades));
+                var result = Assert.Single(validator.Validate(cades, TestPdf.IntegrityOnly));
 
                 Assert.False(result.IsValid);
                 Assert.Contains(result.Errors, e => e.Contains("signingCertificate"));
@@ -444,6 +444,277 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Assert.False(options.AllowCertificateDownloads);
             Assert.False(options.RequireWholeDocumentCoverage);
             Assert.Equal(X509RevocationMode.NoCheck, options.RevocationMode);
+            Assert.True(options.ValidateCertificateChain);
+            Assert.Equal(256L * 1024 * 1024, options.MaxDocumentLength);
+        }
+
+        // ---------------------------------------------------------------- document size
+
+        [Theory]
+        [MemberData(nameof(Validators))]
+        public void Validate_Should_RejectADocumentLargerThanMaxDocumentLength_FromArrayStreamAndFile(IPdfSignatureValidator validator)
+        {
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+            var exact = new PdfValidationOptions { ValidateCertificateChain = false, MaxDocumentLength = signed.Length };
+            var oneByteLess = new PdfValidationOptions { ValidateCertificateChain = false, MaxDocumentLength = signed.Length - 1 };
+            var path = Path.Combine(Path.GetTempPath(), $"heimdall-size-{Guid.NewGuid():N}.pdf");
+
+            try
+            {
+                File.WriteAllBytes(path, signed);
+
+                // a document of exactly the limit is read
+                Assert.True(Assert.Single(validator.Validate(signed, exact)).IsValid);
+                Assert.True(Assert.Single(validator.Validate(new MemoryStream(signed), exact)).IsValid);
+                Assert.True(Assert.Single(validator.Validate(new ForwardOnlyStream(signed), exact)).IsValid);
+                Assert.True(Assert.Single(validator.Validate(path, exact)).IsValid);
+
+                // one byte more than the limit is not
+                Assert.Throws<FormatException>(() => validator.Validate(signed, oneByteLess));
+                Assert.Throws<FormatException>(() => validator.Validate(new MemoryStream(signed), oneByteLess));
+                Assert.Throws<FormatException>(() => validator.Validate(new ForwardOnlyStream(signed), oneByteLess));
+                Assert.Throws<FormatException>(() => validator.Validate(path, oneByteLess));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Validate_Should_StopReadingAStream_ThatGivesMoreThanMaxDocumentLength(bool claimsToBeShort)
+        {
+            const int limit = 1024 * 1024;
+
+            foreach (var validator in BothValidators())
+            {
+                // a stream that never ends; with claimsToBeShort it is seekable and says it holds 10 bytes
+                var stream = new EndlessStream(claimsToBeShort);
+
+                Assert.Throws<FormatException>(() => validator.Validate(stream, new PdfValidationOptions { MaxDocumentLength = limit }));
+
+                // the stream was not drained: at most the limit and one read buffer
+                Assert.InRange(stream.BytesGiven, limit, limit + 128 * 1024);
+            }
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-1)]
+        [InlineData(long.MinValue)]
+        public void Validate_Should_Throw_ArgumentOutOfRangeException_ForAMaxDocumentLengthBelowOne(long maxDocumentLength)
+        {
+            var pdf = TestPdf.Create();
+            var options = new PdfValidationOptions { MaxDocumentLength = maxDocumentLength };
+
+            foreach (var validator in BothValidators())
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() => validator.Validate(pdf, options));
+                Assert.Throws<ArgumentOutOfRangeException>(() => validator.Validate(new MemoryStream(pdf), options));
+
+                // the option is checked before the file is opened: this path does not exist
+                Assert.Throws<ArgumentOutOfRangeException>(() => validator.Validate(Path.Combine(Path.GetTempPath(), $"heimdall-absent-{Guid.NewGuid():N}.pdf"), options));
+            }
+        }
+
+        [Theory]
+        [InlineData(long.MaxValue)]
+        [InlineData(4L * 1024 * 1024 * 1024)]
+        public void Validate_Should_RejectAStreamOfThreeGigabytes_WithoutReadingIt_WhateverTheLimitSays(long maxDocumentLength)
+        {
+            // a document lives in one array, so no limit can admit 3 GiB: the answer must come before the first read
+            foreach (var validator in BothValidators())
+            {
+                var stream = new ClaimedLengthStream(3L * 1024 * 1024 * 1024);
+
+                Assert.Throws<FormatException>(() => validator.Validate(stream, new PdfValidationOptions { MaxDocumentLength = maxDocumentLength }));
+            }
+        }
+
+        [Fact]
+        public void Validate_Should_ReadASeekableStream_WhoseLengthCannotBeAsked()
+        {
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+
+            foreach (var validator in BothValidators())
+            {
+                Assert.True(Assert.Single(validator.Validate(new ForwardOnlyStream(signed, claimsToSeek: true), TestPdf.IntegrityOnly)).IsValid);
+            }
+        }
+
+        // ---------------------------------------------------------------- chain building over the document's certificates
+
+        [Fact]
+        public void Validate_Should_NotThrow_AndNotTrust_WhenTheSignatureEmbedsHundredsOfLookAlikeAuthorities()
+        {
+            // default options build the chain from certificates the document brings. 500 self-signed authorities with one
+            // name made the Windows chain engine answer CryptographicException("An unknown chain building error occurred").
+            var notBefore = DateTimeOffset.UtcNow.AddDays(-1);
+            var notAfter = DateTimeOffset.UtcNow.AddDays(30);
+            var authorities = new X509Certificate2Collection();
+            X509Certificate2 issuer = null;
+
+            for (var i = 0; i < 500; i++)
+            {
+                var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+                var request = new CertificateRequest("CN=Evil CA", key, HashAlgorithmName.SHA256);
+
+                request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+
+                var authority = request.CreateSelfSigned(notBefore, notAfter);
+
+                issuer ??= authority;
+                authorities.Add(X509CertificateLoader.LoadCertificate(authority.RawData));
+            }
+
+            using var leafKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var leafRequest = new CertificateRequest("CN=Signer", leafKey, HashAlgorithmName.SHA256);
+
+            leafRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, true));
+
+            using var issued = leafRequest.Create(issuer, notBefore, notAfter, [1, 2, 3, 4]);
+            using var withKey = issued.CopyWithPrivateKey(leafKey);
+            using var leaf = X509CertificateLoader.LoadPkcs12(withKey.Export(X509ContentType.Pfx), null, X509KeyStorageFlags.Exportable);
+
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), new PdfSigningOptions
+            {
+                Certificate = leaf,
+                AdditionalCertificates = authorities,
+                SignatureSize = PdfSigningOptions.MaxSignatureSize
+            });
+
+            foreach (var validator in BothValidators())
+            {
+                // the signature itself is genuine
+                Assert.True(Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly)).IsValid);
+
+                var result = Assert.Single(validator.Validate(signed));
+
+                Assert.True(result.IntegrityValid);
+                Assert.False(result.CertificateChainValid);
+                Assert.False(result.IsValid);
+                Assert.Contains(result.Errors, e => e.StartsWith("Certificate chain:", StringComparison.Ordinal));
+            }
+        }
+
+        [Fact]
+        public void Validate_Should_ReportAnUntrustedChain_NotThrow_ForAVerificationTimeTheChainEngineRefuses()
+        {
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+            var options = new PdfValidationOptions { VerificationTime = new DateTimeOffset(1500, 1, 1, 0, 0, 0, TimeSpan.Zero) };
+
+            foreach (var validator in BothValidators())
+            {
+                var result = Assert.Single(validator.Validate(signed, options));
+
+                Assert.False(result.CertificateChainValid);
+                Assert.False(result.IsValid);
+            }
+        }
+
+        /// <summary>Says it holds <paramref name="length"/> bytes and must never be read.</summary>
+        private sealed class ClaimedLengthStream(long length) : Stream
+        {
+            public override bool CanRead => true;
+
+            public override bool CanSeek => true;
+
+            public override bool CanWrite => false;
+
+            public override long Length => length;
+
+            public override long Position { get => 0; set => throw new NotSupportedException(); }
+
+            public override int Read(byte[] buffer, int offset, int count) =>
+                throw new InvalidOperationException("Test guard: the validator read a stream it had to refuse by its length.");
+
+            public override void Flush() { }
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        }
+
+        /// <summary>Gives its bytes once, front to back, and cannot tell its length (a network stream).</summary>
+        private sealed class ForwardOnlyStream(byte[] content, bool claimsToSeek = false) : Stream
+        {
+            private int _position;
+
+            public override bool CanRead => true;
+
+            // with claimsToSeek it says it can seek, and then cannot tell its length
+            public override bool CanSeek => claimsToSeek;
+
+            public override bool CanWrite => false;
+
+            public override long Length => throw new NotSupportedException();
+
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                // short reads, as a socket gives them
+                var take = Math.Min(Math.Min(count, 1000), content.Length - _position);
+
+                Array.Copy(content, _position, buffer, offset, take);
+                _position += take;
+
+                return take;
+            }
+
+            public override void Flush() { }
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        }
+
+        /// <summary>
+        /// Never reaches its end. To keep a broken validator from eating the test machine's memory it throws (an
+        /// exception type the validator does not document) once far more was read than any limit used in these tests.
+        /// </summary>
+        private sealed class EndlessStream(bool claimsToBeShort) : Stream
+        {
+            private const long Guard = 64L * 1024 * 1024;
+
+            public long BytesGiven { get; private set; }
+
+            public override bool CanRead => true;
+
+            public override bool CanSeek => claimsToBeShort;
+
+            public override bool CanWrite => false;
+
+            public override long Length => claimsToBeShort ? 10 : throw new NotSupportedException();
+
+            public override long Position { get => claimsToBeShort ? 0 : throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                if (BytesGiven > Guard)
+                {
+                    throw new InvalidOperationException("Test guard: the validator read far past its limit.");
+                }
+
+                Array.Fill(buffer, (byte)'%', offset, count);
+                BytesGiven += count;
+
+                return count;
+            }
+
+            public override void Flush() { }
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         }
 
         /// <summary>
@@ -500,8 +771,8 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var extended = TestPdf.WithUpdatedPage(signer.Sign(TestPdf.Create(), Options()), "/Rotate 90");
 
-            Assert.False(Assert.Single(validator.Validate(extended)).IsValid);
-            Assert.True(Assert.Single(validator.Validate(extended, new PdfValidationOptions { AllowDataAfterLastSignature = true })).IsValid);
+            Assert.False(Assert.Single(validator.Validate(extended, TestPdf.IntegrityOnly)).IsValid);
+            Assert.True(Assert.Single(validator.Validate(extended, new PdfValidationOptions { ValidateCertificateChain = false, AllowDataAfterLastSignature = true })).IsValid);
         }
 
         [Fact]
@@ -520,7 +791,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             foreach (var validator in BothValidators())
             {
-                AssertWellBehaved(() => Assert.False(Assert.Single(validator.Validate(signed)).IsValid), validator.GetType().Name);
+                AssertWellBehaved(() => Assert.False(Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly)).IsValid), validator.GetType().Name);
             }
         }
 

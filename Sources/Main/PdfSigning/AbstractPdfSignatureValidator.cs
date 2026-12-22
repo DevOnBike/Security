@@ -37,6 +37,8 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             options ??= new PdfValidationOptions();
 
+            CheckLength(pdf.LongLength, MaxLength(options));
+
             try
             {
                 return ValidateDocument(pdf, options);
@@ -117,11 +119,9 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             ArgumentNullException.ThrowIfNull(input);
 
-            using var buffer = new MemoryStream();
+            options ??= new PdfValidationOptions();
 
-            input.CopyTo(buffer);
-
-            return Validate(buffer.ToArray(), options);
+            return Validate(ReadBounded(input, MaxLength(options)), options);
         }
 
         /// <inheritdoc />
@@ -129,7 +129,82 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             ArgumentException.ThrowIfNullOrEmpty(path);
 
-            return Validate(File.ReadAllBytes(path), options);
+            options ??= new PdfValidationOptions();
+
+            var maxLength = MaxLength(options);
+
+            // read through the bounded copy and not File.ReadAllBytes: the file may grow between a length check and the read
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.SequentialScan);
+
+            return Validate(ReadBounded(file, maxLength), options);
+        }
+
+        private static long MaxLength(PdfValidationOptions options)
+        {
+            if (options.MaxDocumentLength < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(options), options.MaxDocumentLength,
+                    $"{nameof(PdfValidationOptions.MaxDocumentLength)} must be at least 1.");
+            }
+
+            // a document is held in one array, so a larger limit cannot be honoured: treat it as "as much as an array holds"
+            return Math.Min(options.MaxDocumentLength, Array.MaxLength);
+        }
+
+        private static void CheckLength(long length, long maxLength)
+        {
+            if (length > maxLength)
+            {
+                throw new FormatException(
+                    $"The PDF is larger than {nameof(PdfValidationOptions)}.{nameof(PdfValidationOptions.MaxDocumentLength)} ({maxLength} bytes).");
+            }
+        }
+
+        /// <summary>
+        /// Reads <paramref name="input"/> to its end, but never more than <paramref name="maxLength"/> bytes plus one buffer.
+        /// The stream is the untrusted party: the length it claims is only a hint for the first allocation (itself capped by
+        /// the limit), and the loop is what enforces the limit. A stream that tells its length honestly costs one array of
+        /// that size; one that does not costs the usual growth of a <see cref="MemoryStream"/> on top.
+        /// </summary>
+        private static byte[] ReadBounded(Stream input, long maxLength)
+        {
+            var claimed = ClaimedLength(input);
+
+            // cheap early answer for the honest case
+            CheckLength(claimed, maxLength);
+
+            using var buffer = new MemoryStream((int)claimed);
+
+            var chunk = new byte[81920];
+            int read;
+
+            while ((read = input.Read(chunk, 0, chunk.Length)) > 0)
+            {
+                CheckLength(buffer.Length + read, maxLength);
+
+                buffer.Write(chunk, 0, read);
+            }
+
+            // the stream gave exactly what it claimed: the buffer is the document, no second copy
+            return buffer.Length == buffer.Capacity && buffer.Length > 0 ? buffer.GetBuffer() : buffer.ToArray();
+        }
+
+        private static long ClaimedLength(Stream input)
+        {
+            if (!input.CanSeek)
+            {
+                return 0;
+            }
+
+            try
+            {
+                return Math.Max(0, input.Length - input.Position);
+            }
+            catch (NotSupportedException)
+            {
+                // says it can seek and cannot: read it like a stream that does not tell its length
+                return 0;
+            }
         }
 
         private PdfSignatureInfo ValidateOne(byte[] pdf, string fieldName, PdfDictionary signature, PdfValidationOptions options)
@@ -487,30 +562,50 @@ namespace DevOnBike.Heimdall.PdfSigning
         private static (bool? Valid, List<string> Errors) BuildChain(X509Certificate2 certificate, X509Certificate2Collection extra,
             DateTimeOffset time, PdfValidationOptions options)
         {
-            using var chain = new X509Chain();
-
-            chain.ChainPolicy.RevocationMode = options.RevocationMode;
-            chain.ChainPolicy.VerificationTime = time.LocalDateTime;
-            chain.ChainPolicy.DisableCertificateDownloads = !options.AllowCertificateDownloads;
-            chain.ChainPolicy.UrlRetrievalTimeout = options.UrlRetrievalTimeout;
-
-            if (extra is not null)
+            // the certificates come out of the document: a crowd of them is an attack on the chain engine, not a signature
+            if (extra is { Count: > PdfLimits.MaxChainCertificates })
             {
-                chain.ChainPolicy.ExtraStore.AddRange(extra);
+                return (false, [$"More than {PdfLimits.MaxChainCertificates} certificates are embedded; the chain is not built."]);
             }
 
-            if (options.TrustedCertificates is { Count: > 0 })
+            try
             {
-                chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
-                chain.ChainPolicy.CustomTrustStore.AddRange(options.TrustedCertificates);
+                using var chain = new X509Chain();
+
+                chain.ChainPolicy.RevocationMode = options.RevocationMode;
+                chain.ChainPolicy.VerificationTime = time.LocalDateTime;
+                chain.ChainPolicy.DisableCertificateDownloads = !options.AllowCertificateDownloads;
+                chain.ChainPolicy.UrlRetrievalTimeout = options.UrlRetrievalTimeout;
+
+                if (extra is not null)
+                {
+                    chain.ChainPolicy.ExtraStore.AddRange(extra);
+                }
+
+                if (options.TrustedCertificates is { Count: > 0 })
+                {
+                    chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+                    chain.ChainPolicy.CustomTrustStore.AddRange(options.TrustedCertificates);
+                }
+
+                var valid = chain.Build(certificate);
+                var errors = chain.ChainStatus
+                    .Select(status => $"{status.Status}: {status.StatusInformation.Trim()}")
+                    .ToList();
+
+                if (!valid && errors.Count == 0)
+                {
+                    errors.Add("The chain could not be built.");
+                }
+
+                return (valid, errors);
             }
-
-            var valid = chain.Build(certificate);
-            var errors = chain.ChainStatus
-                .Select(status => $"{status.Status}: {status.StatusInformation.Trim()}")
-                .ToList();
-
-            return (valid, errors);
+            catch (Exception exception) when (exception is CryptographicException or ArgumentException)
+            {
+                // the chain engine gave up on these certificates (or on the time to check at): not trusted, and no exception
+                // of an undocumented type for the caller
+                return (false, [$"The chain could not be built: {exception.Message}"]);
+            }
         }
 
         private static string ReadString(PdfDictionary dictionary, string key) =>

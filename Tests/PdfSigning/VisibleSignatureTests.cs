@@ -46,7 +46,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Assert.Equal(original, signed[..original.Length]);
 
-            var result = Assert.Single(validator.Validate(signed));
+            var result = Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly));
 
             Assert.True(result.IsValid, string.Join("; ", result.Errors));
 
@@ -120,7 +120,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var signed = signer.Sign(TestPdf.CreateWithXrefStream(), Options(new PdfSignatureAppearance()));
 
-            Assert.True(Assert.Single(validator.Validate(signed)).IsValid);
+            Assert.True(Assert.Single(validator.Validate(signed, TestPdf.IntegrityOnly)).IsValid);
 
             var structure = PdfStructure.Parse(signed);
 
@@ -135,7 +135,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var first = signer.Sign(TestPdf.Create(), Options(new PdfSignatureAppearance { Y = 36 }));
             var second = signer.Sign(first, Options(new PdfSignatureAppearance { Y = 110 }));
 
-            var results = new MicrosoftPdfSignatureValidator().Validate(second);
+            var results = new MicrosoftPdfSignatureValidator().Validate(second, TestPdf.IntegrityOnly);
 
             Assert.Equal(2, results.Count);
             Assert.All(results, r => Assert.True(r.IsValid));
@@ -183,7 +183,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Assert.InRange(size, 4, 9);
             Assert.True(lines * size * 1.2 <= 40 - 6 + 0.001 || size == 4, $"{lines} lines of {size} pt do not fit");
-            Assert.True(new MicrosoftPdfSignatureValidator().Validate(signed).Single().IsValid);
+            Assert.True(new MicrosoftPdfSignatureValidator().Validate(signed, TestPdf.IntegrityOnly).Single().IsValid);
         }
 
         [Fact]

@@ -13,6 +13,11 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
     /// stream, object streams or a hybrid-reference file (the update uses the same form). Documents that already have form fields or
     /// signatures can be signed again; encrypted and DocMDP-level-1 certified documents raise <see cref="NotSupportedException"/>.
     /// </para>
+    /// <para>
+    /// The signer signs the bytes it is given and shows nothing. An application that lets a person sign must show that
+    /// person the document first; what the document displays, and whether it can display something else later
+    /// (scripts, external content), is not examined here.
+    /// </para>
     /// </summary>
     public interface IPdfSigner
     {
