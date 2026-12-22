@@ -19,6 +19,8 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
         /// <summary>
         /// Signs the PDF in <paramref name="input"/> and writes the signed document to <paramref name="output"/>.
         /// The input is read to the end; <paramref name="input"/> and <paramref name="output"/> must be different streams.
+        /// If signing fails half-way (for example the certificate cannot sign), <paramref name="output"/> may already
+        /// hold a partial document: discard it. The path overload does not have this problem.
         /// </summary>
         void Sign(Stream input, Stream output, PdfSigningOptions options);
 

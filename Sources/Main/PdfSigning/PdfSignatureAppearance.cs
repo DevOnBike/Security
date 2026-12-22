@@ -41,6 +41,9 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>Draw a thin border around the rectangle.</summary>
         public bool Border { get; init; } = true;
 
+        /// <summary>Largest coordinate or size accepted, in points; viewers do not cope with numbers beyond this range.</summary>
+        private const double MaxCoordinate = 100_000;
+
         internal void Validate()
         {
             if (PageNumber < 1)
@@ -48,9 +51,10 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new ArgumentOutOfRangeException(nameof(PageNumber), PageNumber, "PageNumber is 1-based.");
             }
 
-            if (!double.IsFinite(X) || !double.IsFinite(Y) || !double.IsFinite(Width) || !double.IsFinite(Height) || Width < 20 || Height < 10)
+            if (!double.IsFinite(X) || !double.IsFinite(Y) || !double.IsFinite(Width) || !double.IsFinite(Height) || Width < 20 || Height < 10
+                || Math.Abs(X) > MaxCoordinate || Math.Abs(Y) > MaxCoordinate || Width > MaxCoordinate || Height > MaxCoordinate)
             {
-                throw new ArgumentException("The signature rectangle must be finite, at least 20 x 10 points.", nameof(Width));
+                throw new ArgumentException("The signature rectangle must be finite, at least 20 x 10 points and within +/-100000 points.", nameof(Width));
             }
 
             if (!double.IsFinite(FontSize) || FontSize < 4 || FontSize > 72)

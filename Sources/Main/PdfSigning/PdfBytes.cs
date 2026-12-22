@@ -58,12 +58,12 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 if (_array is not null)
                 {
-                    return _array[index];
+                    return (uint)index < (uint)_array.Length ? _array[index] : throw OutOfRange();
                 }
 
                 if ((uint)index >= (uint)Length)
                 {
-                    throw new IndexOutOfRangeException();
+                    throw OutOfRange();
                 }
 
                 return GetPage(index / PageSize)[index % PageSize];
@@ -74,7 +74,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             if (start < 0 || length < 0 || start + (long)length > Length)
             {
-                throw new ArgumentOutOfRangeException(nameof(length));
+                throw OutOfRange();
             }
 
             if (_array is not null)
@@ -94,6 +94,11 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>Offset of the first occurrence of <paramref name="needle"/> at or after <paramref name="start"/>, or -1.</summary>
         public int IndexOf(ReadOnlySpan<byte> needle, int start)
         {
+            if (start < 0 || start > Length)
+            {
+                throw OutOfRange();
+            }
+
             if (_array is not null)
             {
                 var found = _array.AsSpan(start).IndexOf(needle);
@@ -167,6 +172,9 @@ namespace DevOnBike.Heimdall.PdfSigning
                 position += read;
             }
         }
+
+        /// <summary>Offsets come from the (possibly hostile) file, so an offset outside it means a malformed file.</summary>
+        private static FormatException OutOfRange() => new("Malformed PDF: an offset points outside the file.");
 
         private void CopyChunk(int position, Span<byte> destination)
         {

@@ -335,8 +335,8 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
             else
             {
-                var rectangle = FormattableString.Invariant(
-                    $"[{Math.Round(appearance.X, 2)} {Math.Round(appearance.Y, 2)} {Math.Round(appearance.X + appearance.Width, 2)} {Math.Round(appearance.Y + appearance.Height, 2)}]");
+                var rectangle = "[" + PdfAppearanceWriter.Number(appearance.X) + " " + PdfAppearanceWriter.Number(appearance.Y) + " "
+                    + PdfAppearanceWriter.Number(appearance.X + appearance.Width) + " " + PdfAppearanceWriter.Number(appearance.Y + appearance.Height) + "]";
 
                 WriteObject(update, new PdfRef(widgetNumber, 0),
                     $"<< /Type /Annot /Subtype /Widget /FT /Sig /Rect {rectangle} /F 132 /T {PdfString(fieldName)} " +
@@ -406,11 +406,12 @@ namespace DevOnBike.Heimdall.PdfSigning
             try
             {
                 using (var input = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.RandomAccess))
-                using (var output = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan))
+                using (var output = CreateOutputTemporary(temporaryPath, asynchronous: false))
                 {
                     WriteSigned(Prepare(new PdfBytes(input, 0, input.Length), options), output, options);
                 }
 
+                CopyUnixMode(inputPath, temporaryPath);
                 File.Move(temporaryPath, outputPath, overwrite: true);
             }
             catch
@@ -450,11 +451,12 @@ namespace DevOnBike.Heimdall.PdfSigning
             try
             {
                 await using (var input = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.RandomAccess | FileOptions.Asynchronous))
-                await using (var output = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan | FileOptions.Asynchronous))
+                await using (var output = CreateOutputTemporary(temporaryPath, asynchronous: true))
                 {
                     await WriteSignedAsync(Prepare(new PdfBytes(input, 0, input.Length), options), output, options, cancellationToken).ConfigureAwait(false);
                 }
 
+                CopyUnixMode(inputPath, temporaryPath);
                 File.Move(temporaryPath, outputPath, overwrite: true);
             }
             catch
@@ -534,9 +536,41 @@ namespace DevOnBike.Heimdall.PdfSigning
             return new SourceDocument(new PdfBytes(spool, 0, spool.Length), spool);
         }
 
+        /// <summary>The document in a temporary file: owner-only on Unix (the document may be confidential), removed on close.</summary>
         private static FileStream CreateSpool() =>
-            new(Path.Combine(Path.GetTempPath(), $"heimdall-pdf-{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.ReadWrite,
-                FileShare.None, 1, FileOptions.DeleteOnClose | FileOptions.RandomAccess);
+            CreateTemporaryFile(Path.Combine(Path.GetTempPath(), $"heimdall-pdf-{Guid.NewGuid():N}.tmp"), FileAccess.ReadWrite,
+                FileOptions.DeleteOnClose | FileOptions.RandomAccess);
+
+        private static FileStream CreateOutputTemporary(string path, bool asynchronous) =>
+            CreateTemporaryFile(path, FileAccess.Write, FileOptions.SequentialScan | (asynchronous ? FileOptions.Asynchronous : FileOptions.None));
+
+        private static FileStream CreateTemporaryFile(string path, FileAccess access, FileOptions fileOptions)
+        {
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = access,
+                Share = FileShare.None,
+                BufferSize = 1,
+                Options = fileOptions
+            };
+
+            if (!OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            return new FileStream(path, options);
+        }
+
+        /// <summary>The signed file takes the permissions of the file it was made from (the temporary file starts owner-only).</summary>
+        private static void CopyUnixMode(string fromPath, string toPath)
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(toPath, File.GetUnixFileMode(fromPath));
+            }
+        }
 
         /// <summary>
         /// Adds <paramref name="reference"/> to the array stored under <paramref name="key"/> of <paramref name="dictionary"/>:
@@ -613,18 +647,26 @@ namespace DevOnBike.Heimdall.PdfSigning
                 perms = scanner.ReadDictionary();
             }
 
-            if (!perms.TryGetRef("/DocMDP", out var certification))
+            if (structure.ReadDictionaryValue(perms, "/DocMDP") is not { } certification)
             {
                 return;
             }
 
-            var text = structure.ReadObject(certification).Dictionary.Text();
-            var match = System.Text.RegularExpressions.Regex.Match(text,
-                @"/TransformMethod\s*/DocMDP.*?/P\s+(\d)", System.Text.RegularExpressions.RegexOptions.Singleline);
-
-            if (match.Success && match.Groups[1].Value == "1")
+            // The certification signature lists its transform methods in /Reference; DocMDP level 1 (/P 1) allows no change at all.
+            // /P defaults to 2 when absent.
+            foreach (var reference in structure.ReadDictionaryArray(certification, "/Reference"))
             {
-                throw new NotSupportedException("The document is certified (DocMDP level 1) and allows no changes, so it cannot be signed again.");
+                if (reference.GetName("/TransformMethod") != "/DocMDP")
+                {
+                    continue;
+                }
+
+                var parameters = structure.ReadDictionaryValue(reference, "/TransformParams");
+
+                if (parameters is not null && parameters.TryGetInt("/P", out var level) && level == 1)
+                {
+                    throw new NotSupportedException("The document is certified (DocMDP level 1) and allows no changes, so it cannot be signed again.");
+                }
             }
         }
 

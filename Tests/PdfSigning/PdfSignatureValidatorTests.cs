@@ -132,8 +132,9 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var result = Assert.Single(validator.Validate(extended));
 
             Assert.True(result.IntegrityValid);   // what was signed is intact...
-            Assert.True(result.IsValid);
-            Assert.False(result.CoversWholeDocument); // ...but the document changed afterwards
+            Assert.False(result.IsValid);         // ...but nothing vouches for the revision appended after it
+            Assert.False(result.CoversWholeDocument);
+            Assert.Contains(result.Errors, e => e.Contains("after the last signature"));
             Assert.Equal(signed.Length, result.SignedLength);
         }
 

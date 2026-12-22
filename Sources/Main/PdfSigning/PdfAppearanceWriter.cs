@@ -220,7 +220,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             return builder.Append(')').ToString();
         }
 
-        private static string Number(double value) => Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+        internal static string Number(double value) => Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
 
         // letters that do not decompose into base letter + accent
         private static readonly Dictionary<int, string> SpecialFolds = new()
