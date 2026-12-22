@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Digests;
@@ -40,13 +41,24 @@ namespace DevOnBike.Heimdall.Cryptography
 
             var generator = new HkdfBytesGenerator(_digestFactory());
 
-            generator.Init(new HkdfParameters(ikm.ToArray(), label.ToArray(), context.ToArray()));
+            // Bouncy Castle takes arrays, so the key material is copied once here. This copy is wiped; the copies
+            // that Bouncy Castle makes of it inside its own objects are not reachable and stay until they are collected.
+            var keyMaterial = ikm.ToArray();
 
-            var output = new byte[outputLength];
+            try
+            {
+                generator.Init(new HkdfParameters(keyMaterial, label.ToArray(), context.ToArray()));
 
-            generator.GenerateBytes(output, 0, outputLength);
+                var output = new byte[outputLength];
 
-            return output;
+                generator.GenerateBytes(output, 0, outputLength);
+
+                return output;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(keyMaterial);
+            }
         }
     }
 }
