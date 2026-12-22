@@ -154,13 +154,12 @@ compliance/cra/
     - The default permission of the repository token is still `write`
       (`00-inventory.md`, section 2.3). The workflows now override it; changing
       the setting is the owner's action.
-  - Changes to the release procedure that the owner should confirm:
-    - TODO(owner): Publishing is now refused outside the default branch. Before,
-      the workflow could publish from any branch. Keep?
-    - TODO(owner): Each release now creates a git tag and a GitHub release named
-      `v<version>`. Is that the tag format you want?
+  - Changes to the release procedure, confirmed by the owner on 2026-12-22:
+    - Publishing is refused outside the default branch. Before, the workflow
+      could publish from any branch.
+    - Each release creates a git tag and a GitHub release named `v<version>`.
 
-- [ ] **T4 Vulnerability handling** (needs T1)
+- [x] **T4 Vulnerability handling** (needs T1)
   - `07-vulnerability-handling.md`: intake, triage, fix, release, advisory, and
     the coordinated disclosure policy.
   - Create or update root `SECURITY.md` to match.
@@ -173,6 +172,30 @@ compliance/cra/
   - Done when: a reporter can find the contact and the policy from the repo
     front page, and the reporting procedure names roles, steps and deadlines
     with article references.
+  - Result:
+    - `07-vulnerability-handling.md` (process and, in section 8, the
+      coordinated disclosure policy), root `SECURITY.md`,
+      `registers/vulnerabilities.md`, `08-reporting-procedure.md`,
+      `09-support-period.md`.
+    - Path for a reporter: `README.md`, section "Security" -> `SECURITY.md`
+      -> the GitHub private reporting form (enabled, checked 2026-12-22) and
+      the policy in `07-vulnerability-handling.md`, section 8.
+    - `08-reporting-procedure.md` names the roles (section 2), the steps
+      (section 4) and the deadlines with their paragraphs of Art. 14
+      (section 3), with templates for each notification (section 5).
+    - Article references were checked against the official text (Publications
+      Office of the EU, CELEX 32024R2847, read 2026-12-22).
+    - The register starts with two rows for the findings of the internal
+      review of 2026-12-20, which are fixed on this branch for 11.2.0.
+  - Open points:
+    - GitHub shows `SECURITY.md` under the "Security" tab only for the default
+      branch, so the front-page path works after the merge.
+    - The roles are named as roles, not as persons, and the only contact is
+      the GitHub form. See the TODO(owner) items in the four files: person and
+      deputy, e-mail contact, Member State and notification end-point, time
+      targets, disclosure deadline, safe-harbour statement, support period.
+    - Neither the handling process nor the reporting procedure has been
+      rehearsed.
 
 - [ ] **T5 Scope and role** -> `01-scope-and-role.md` (needs T1)
   - Is this a product with digital elements? Is the owner the manufacturer?

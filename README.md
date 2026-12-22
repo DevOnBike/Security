@@ -95,3 +95,8 @@ dotnet test Tests/Tests.csproj
 ```
 
 Package versions are managed centrally in `Directory.Packages.props`.
+
+## Security
+
+Found a vulnerability? Report it privately: see [SECURITY.md](SECURITY.md) for the contact and the disclosure
+policy. Please do not open a public issue for it.

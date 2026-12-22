@@ -30,6 +30,9 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
     action is pinned and every workflow declares its permissions;
     `.github/dependabot.yml` and `.config/dotnet-tools.json` were added. See
     `CRA-TASK.md`, T3, and `evidence/README.md`.
+  - Task T4 added `SECURITY.md`, the vulnerability handling process, the
+    reporting procedure, the support period file and the vulnerability
+    register, so section 6.1 no longer describes this branch.
   - `.claude/` was replaced by a smaller set of tooling files written for this
     repository (see `AGENTS.md`, section "Agent tooling"). The files of the
     other project are gone from the tree but remain in the history of `master`.
