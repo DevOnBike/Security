@@ -14,9 +14,9 @@ been used or rehearsed.
 
 | Question | Answer | Reference |
 | --- | --- | --- |
-| From when | Art. 14 applies from 11 September 2026, earlier than the rest of the regulation (11 December 2027). That date has passed, so this procedure is already needed | Art. 71(2) |
+| From when | Art. 14 applies from 11 September 2026, earlier than the rest of the regulation (11 December 2027). That date has passed, so this procedure is already needed if the owner is a manufacturer (see the row "To whom") | Art. 71(2) |
 | To which versions | Also to products placed on the market before 11 December 2027 | Art. 69(3) |
-| To whom | The manufacturer. Whether the owner of this repository is one is decided in `01-scope-and-role.md` (T5); this folder assumes so for now | Art. 3(13), Art. 14(1) and (3) |
+| To whom | The manufacturer. Whether the owner of this repository is one is reasoned in [01-scope-and-role.md](01-scope-and-role.md), section 4: the repository shows no commercial supply today, and the decision is the owner's and still open. This folder assumes the manufacturer role for now | Art. 3(13), Art. 14(1) and (3) |
 | Trigger A | An **actively exploited vulnerability** in the product: there is reliable evidence that a malicious actor exploited it in a system without the permission of the system's owner | Art. 3(42), Art. 14(1) |
 | Trigger B | A **severe incident having an impact on the security of the product**: it affects, or can affect, the product's ability to protect the availability, authenticity, integrity or confidentiality of sensitive or important data or functions, or it led, or can lead, to malicious code being introduced or run in the product or in a user's systems | Art. 3(44), Art. 14(3) and (5) |
 

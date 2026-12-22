@@ -197,11 +197,38 @@ compliance/cra/
     - Neither the handling process nor the reporting procedure has been
       rehearsed.
 
-- [ ] **T5 Scope and role** -> `01-scope-and-role.md` (needs T1)
+- [x] **T5 Scope and role** -> `01-scope-and-role.md` (needs T1)
   - Is this a product with digital elements? Is the owner the manufacturer?
     Which category applies (default, important, critical), and why?
   - Done when: the reasoning covers all three questions and the decision is
     left as `TODO(owner)`.
+  - Result:
+    - `01-scope-and-role.md` covers the three questions in sections 3, 4 and
+      5 and leaves each decision as `TODO(owner)` (section 7).
+    - Sources read on 2026-12-22 from the Publications Office of the EU: the
+      regulation (CELEX 32024R2847), Commission Implementing Regulation (EU)
+      2025/2392 on the categories of Annexes III and IV (CELEX 32025R2392),
+      and the Commission guidance C/2026/6013 (CELEX 52026XC06013, not
+      binding).
+    - Question 1: a software component with a data connection; no exclusion
+      of Art. 2 found. It is in scope only if made available on the market.
+    - Question 2: the owner develops the library and publishes it under the
+      owner's name, but the repository shows no monetisation, so on those
+      facts the library is not placed on the market. This differs from the
+      working assumption of this folder ("manufacturer", owner, 2026-12-22).
+      The guidance reads optional paid support as not sufficient on its own.
+    - Question 3: default category; the closest categories (Annex III,
+      class I, points 1, 3 and 9) do not describe the core functionality.
+  - Open points:
+    - The answer to question 2 needs facts outside the repository: natural or
+      legal person, and whether and how the library is or will be monetised.
+    - If the owner is not a manufacturer, the folder is a voluntary record:
+      T7 to T9 must say so, and T8 needs a decision on the declaration draft
+      first (`01-scope-and-role.md`, section 4.5).
+    - `08-reporting-procedure.md`, section 1, now states that the procedure
+      is needed only if the owner is a manufacturer.
+    - Not checked: national law, delegated acts under Art. 2(5), 7(3) and 8,
+      and the Commission's frequently asked questions of 3 December 2025.
 
 - [ ] **T6 Risk assessment** -> `02-risk-assessment.md` (needs T1)
   - Assets, trust boundaries, threats per boundary (STRIDE), a risk table
