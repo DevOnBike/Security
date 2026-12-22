@@ -384,20 +384,24 @@ section 11).
 Source: [02-risk-assessment.md](02-risk-assessment.md), row B8-1 and section
 8, row 12; [00-inventory.md](00-inventory.md), section 2.3.
 
-Why it matters: the default branch is the only branch that can release, and
-nothing protects it. Read on 2026-12-22 with `gh api`: the branch `master`
-is not protected, no ruleset exists, and the default workflow token
-permission is `write`.
+Why it matters: the default branch is the only branch that can release.
+Until 2026-12-22 nothing protected it and the default workflow token
+permission was `write`. Both were set that day on the owner's instruction
+and read for this file with `gh api` after the change. What is left is what
+the settings do not do.
 
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
-| a | No branch protection or ruleset on `master` | Require a pull request and the status checks of the two workflows | S | Owner |
-| b | The default workflow token permission is `write` | Set it to `read`; every workflow on this branch declares its own permissions | S | Owner |
+| a | Done on 2026-12-22: `master` is protected. A pull request is required (0 approving reviews), the status checks `linux` and `windows` are required, the rule applies to administrators, force pushes and deletion are off. No ruleset exists | None | None | None |
+| b | Done on 2026-12-22: the default workflow token permission is `read`, and workflows may not approve pull requests | None | None | None |
 | c | Two-factor authentication is the owner's statement and was not verified | None for this folder: it cannot read the setting | None | None |
 | d | No lock file or package source mapping for the build (B6-2) | Add `packages.lock.json` or package source mapping | M | Product work |
+| e | No second person reviews a change: 0 approving reviews, because there is one maintainer. An administrator can change or remove the protection, and the maintainer is the administrator | None proposed while there is one maintainer. Decide whether to accept it as the residual risk of B8-1 | S | Owner |
+| f | The `evidence` job is not a required check (its `pull_request` trigger has a `paths` filter, so a required check would block every pull request outside those paths); the CodeQL checks are not required; the `mac` job is off | Let the evidence workflow report on every pull request (a job that ends at once outside the paths), then require it; decide on the CodeQL checks | S | Pipeline, owner |
+| g | Tags and releases are not covered by branch protection | Add a tag ruleset for the release tags `v*`, or record that the release job creates the tag and runs only from the default branch | S | Owner |
 
-Priority: 1 for sub-points a and b (before the first release from that
-branch; B8-1 is rated Medium); 2 for d.
+Priority: 2 for sub-points d and e (B6-2 and B8-1 are rated Medium); 3 for
+f and g. Sub-points a and b had priority 1 and are done.
 
 ### G-VII: Annex VII, technical documentation
 
@@ -438,7 +442,7 @@ that the library cannot enforce.
 | b | Item 5: the changes behind points 2 and 6 and the new documentation comments are not released | Release 11.2.0 | S | Owner, pipeline |
 | c | Item 5: the conditions do not cover the seven deferred findings; the owner has not decided which of them becomes a condition of use | When a deferred finding is documented and not fixed (recommended for K-8 and K-9), add it as a condition | S | This folder, after the owner's decision |
 | d | Item 6: no declaration exists | Item G-AV | See G-AV | Owner |
-| e | Item 7: the version that users of 10.x are sent to has no release date | Release 11.2.0 | S | Owner |
+| e | Item 7: the version that users of 10.x are sent to has no release date; since commit `433026d` `SECURITY.md` and `CHANGELOG.md` name 11.2.0 without the note that it is not released, so between the merge and the release they name a version that is not on nuget.org | Release 11.2.0 soon after the merge | S | Owner |
 | f | The file is not inside the package; the links from the package readme and from the package release notes (to `CHANGELOG.md`) work after the merge | Merge to the default branch | S | Owner |
 | g | English only; no translation exists | None proposed today (owner's decision of 2026-12-22); translate on the request of an authority | None | None |
 
@@ -520,7 +524,6 @@ urgent. Effort is that of the largest sub-point with a proposed fix.
 | 1 | G-II-8 | Part II, (8) | partly met | S | Owner, pipeline |
 | 1 | G-K | Findings of the key and signature tests | not a row | L | Owner, product work |
 | 1 | G-A | 19 code scanning alerts | not a row | S | Owner |
-| 1 | G-S | Repository settings | not a row | M | Owner |
 | 1 | G-VII | Annex VII | not a row | L | Pipeline, owner |
 | 1 | G-AII | Annex II | not a row | S | Owner |
 | 2 | G-I-2e | Part I, (2)(e) | partly met | L | Product work |
@@ -528,17 +531,21 @@ urgent. Effort is that of the largest sub-point with a proposed fix.
 | 2 | G-I-2k | Part I, (2)(k) | partly met | L | Product work |
 | 2 | G-AV | Annex V | not a row | L | Owner |
 | 2 | G-14 | Art. 14 | not a row | S | Owner |
+| 2 | G-S | Repository settings | not a row | M | Product work, pipeline, owner |
 | 2 | G-R | Role of the publisher | not a row | L | Owner |
 | 3 | G-I-2i | Part I, (2)(i) | partly met | S | Product work, owner |
 | 3 | G-I-2j | Part I, (2)(j) | partly met | M | Product work |
 
 Count: 26 items. 18 are rows of Annex I (17 "partly met", 1 "not met") and 8
-are not. By priority: 18 with priority 1, 6 with priority 2, 2 with
-priority 3.
+are not. By priority: 17 with priority 1, 7 with priority 2, 2 with
+priority 3. Item G-S went from priority 1 to 2 on 2026-12-22, when its
+two settings were set.
 
 Most items of priority 1 close with the same three actions of the owner: the
 merge to the default branch, the release of 11.2.0 with its checks, and the
-decisions on the register entries. That does not change their status by
+decisions on the register entries. The go-ahead for the merge was given on
+2026-12-22 (owner's instruction, as the main session relayed it); publishing
+to nuget.org needs its own go-ahead. That does not change their status by
 itself: each row of [03-annex-I-mapping.md](03-annex-I-mapping.md) is then
 read again against its evidence.
 

@@ -400,7 +400,10 @@ section 2). No SBOM exists for the versions released so far.
   a condition of use.
 - Item 6: no declaration exists.
 - Item 7: the release of 11.2.0, which users of 10.x are sent to, has no
-  date.
+  date. Since commit `433026d` `SECURITY.md` and `CHANGELOG.md` name 11.2.0
+  without the note that it is not released, because users read them after
+  the release. Between the merge and the release they name a version that
+  is not on nuget.org.
 - The file is in the repository, not inside the package. The package readme
   links to it; the link works after the merge to the default branch.
 - Language: English only (owner's decision of 2026-12-22; the users are

@@ -21,7 +21,7 @@ Read this first:
 
 | File | Content | Task | State |
 | --- | --- | --- | --- |
-| [CRA-TASK.md](CRA-TASK.md) | The rules, the nine tasks and their results | | T1 to T8 done; T9 written and not checked off |
+| [CRA-TASK.md](CRA-TASK.md) | The rules, the nine tasks and their results | | T1 to T9 checked off |
 | [00-inventory.md](00-inventory.md) | What is released, the pipeline, dependencies, network and defaults, inputs from outside, existing security material | T1 | Done; parts describe `master` before this branch |
 | [01-scope-and-role.md](01-scope-and-role.md) | Product with digital elements, manufacturer, category; the owner's decisions | T5 | Done; the steward role does not fit (the publisher is not a legal person); legal advice is open |
 | [02-risk-assessment.md](02-risk-assessment.md) | Assets, trust boundaries, threats, ratings, treatment, residual risks | T6 | Done; ratings wait for the owner |
@@ -54,6 +54,12 @@ suite was run locally on Windows (1011 tests on `net10.0`, 1035 on
 on Windows with the same totals (run 51164738911), and for the commits
 between see the checks of pull request #9.
 Version 11.2.0 is not released and has no release date.
+
+How to find a commit that this folder names: the commit ids (for example
+`886797c`) are commits of the branch `cra-file` of pull request #9. The
+owner instructed a squash merge of that pull request. After a squash merge
+those commits are not ancestors of `master`; they stay reachable through
+the pull request (`gh pr view 9 --json commits`, or its "Commits" page).
 
 | Status | Requirements |
 | --- | --- |
@@ -116,15 +122,21 @@ What the decisions leave for the owner to do:
 
 - Read [02-risk-assessment.md](02-risk-assessment.md) and confirm or change
   the ratings.
-- Give the go-ahead for the merge and for the release of 11.2.0; no date is
-  set. At the release: mark the 10.x versions as deprecated on nuget.org and
-  publish the two advisories.
+- The go-ahead for the merge was given on 2026-12-22 ("merge the pull
+  request with squash into the default branch"; owner's instruction, as the
+  main session relayed it). Publishing 11.2.0 to nuget.org still needs its
+  own go-ahead; no date is set. At the release: mark the 10.x versions as
+  deprecated on nuget.org and publish the two advisories.
 - Approve or change the proposed severity in
   [registers/vulnerabilities.md](registers/vulnerabilities.md).
 - Apply the rest of the proposal for the 19 code scanning alerts
   ([00-inventory.md](00-inventory.md), section 6.3): the dismissals, and the
   check after the merge. The fix of `cleanup.ps1` is done (commit `03e6006`).
-- Set branch protection and the default workflow token permission.
+- Done on 2026-12-22 on the owner's instruction: branch protection on
+  `master` and the default workflow token permission `read`
+  ([00-inventory.md](00-inventory.md), section 2.3). Left to decide: what
+  the protection does not do ([GAPS.md](GAPS.md), item G-S, sub-points e to
+  g).
 - Set up the mirror on a second hosting provider
   ([04-technical-documentation.md](04-technical-documentation.md), section 3).
 - Give the full postal address.
@@ -143,9 +155,10 @@ Every gap, with a proposed fix, an effort and a priority, is an item in
 Made on 2026-12-22 with the command of the section "Open items for the
 owner", and made again the same day after the owner's decision on the
 findings of the key and signature tests and after the five closing items of
-the branch. The command finds 40 lines with the
-marker outside [CRA-TASK.md](CRA-TASK.md) and outside this file: 38 are items
-and 2 only name the marker. All 40 are listed below, grouped by file, with
+the branch, and after the repository settings were set. The command finds
+39 lines with the
+marker outside [CRA-TASK.md](CRA-TASK.md) and outside this file: 37 are items
+and 2 only name the marker. All 39 are listed below, grouped by file, with
 the line number of that day. `SECURITY.md` has none.
 
 Not listed: the 12 lines of [CRA-TASK.md](CRA-TASK.md), which hold the rules
@@ -159,9 +172,9 @@ five files, and the alert proposal in three places.
 
 **[00-inventory.md](00-inventory.md)** (3)
 
-- Line 457: Apply the proposal for the 19 open code scanning alerts (section 6.3): dismiss 15 DevSkim alerts; after the merge check the 3 CodeQL alerts and dismiss the alert of `cleanup.ps1` as fixed (the fix is done, commit `03e6006`).
-- Line 487: Give the full postal address (section 8, item 1).
-- Line 491: Apply the rest of the alert proposal (section 8, item 4; the same action as line 457).
+- Line 476: Apply the proposal for the 19 open code scanning alerts (section 6.3): dismiss 15 DevSkim alerts; after the merge check the 3 CodeQL alerts and dismiss the alert of `cleanup.ps1` as fixed (the fix is done, commit `03e6006`).
+- Line 506: Give the full postal address (section 8, item 1).
+- Line 510: Apply the rest of the alert proposal (section 8, item 4; the same action as line 476).
 
 **[01-scope-and-role.md](01-scope-and-role.md)** (7)
 
@@ -173,12 +186,11 @@ five files, and the alert proposal in three places.
 - Line 480: Confirm that an unsigned declaration template is wanted (item 3). Written before task T8; the template exists now.
 - Line 485: Tell this folder when the paid offer starts and what it includes (item 4).
 
-**[02-risk-assessment.md](02-risk-assessment.md)** (4)
+**[02-risk-assessment.md](02-risk-assessment.md)** (3)
 
 - Line 18: Confirm or change the ratings; decide on each open risk of section 8.
-- Line 585: Approve or change the proposed severity of HEIM-2026-001 and HEIM-2026-002 (section 8, row 1).
-- Line 586: Apply the rest of the result of the review of the 19 alerts (section 8, row 2; the same action).
-- Line 596: Set branch protection and the default workflow token permission (section 8, row 12).
+- Line 590: Approve or change the proposed severity of HEIM-2026-001 and HEIM-2026-002 (section 8, row 1).
+- Line 591: Apply the rest of the result of the review of the 19 alerts (section 8, row 2; the same action).
 
 **[04-technical-documentation.md](04-technical-documentation.md)** (5)
 

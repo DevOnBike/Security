@@ -158,6 +158,8 @@ compliance/cra/
     - The default permission of the repository token is still `write`
       (`00-inventory.md`, section 2.3). The workflows now override it; changing
       the setting is the owner's action.
+      Note of 2026-12-22: set to `read` that day on the owner's instruction,
+      with branch protection on `master`; read back with `gh api`.
   - Changes to the release procedure, confirmed by the owner on 2026-12-22:
     - Publishing is refused outside the default branch. Before, the workflow
       could publish from any branch.
@@ -410,7 +412,7 @@ compliance/cra/
     findings and three points of that review are deferred and listed in
     `docs/hardening-plan.md`, with six points from the comment audit.
     `GAPS.md` still has 26 items; the list at the end of `README.md` now
-    has 40 lines.
+    has 40 lines (39 since the repository settings were set the same day).
 
 ## Finished when
 

@@ -168,15 +168,34 @@ Other code fetched at build time without a pinned version:
 
 | Setting | Value | Source |
 | --- | --- | --- |
-| Default `GITHUB_TOKEN` permission | `write`; workflows may approve pull requests | `gh api repos/DevOnBike/Security/actions/permissions/workflow` |
-| Branch protection on `master` | None | `gh api repos/DevOnBike/Security/branches/master/protection` returns 404 "Branch not protected" |
-| Rulesets | None | `gh api repos/DevOnBike/Security/rulesets` returns an empty list |
+| Default `GITHUB_TOKEN` permission | `read`; workflows may not approve pull requests (`can_approve_pull_request_reviews` false). Until 2026-12-22: `write`, and workflows could approve | `gh api repos/DevOnBike/Security/actions/permissions/workflow`, read on 2026-12-22 after the change |
+| Branch protection on `master` | On since 2026-12-22: a pull request is required, with 0 approving reviews; the status checks `linux` and `windows` are required (the jobs of `.github/workflows/build.yml`; `strict` is false); the rule applies to administrators (`enforce_admins` true); force pushes and deletion of the branch are off. Not required: linear history, signed commits, resolved conversations, review by code owners. Until 2026-12-22: none | `gh api repos/DevOnBike/Security/branches/master/protection`, read on 2026-12-22 after the change |
+| Rulesets | None | `gh api repos/DevOnBike/Security/rulesets` returns an empty list (read again on 2026-12-22) |
 | Secret scanning and push protection | Enabled | `gh api repos/DevOnBike/Security` (`security_and_analysis`) |
 | Dependabot alerts | Enabled | `gh api repos/DevOnBike/Security/vulnerability-alerts` returns 204 |
 | Dependabot security updates | Disabled | `gh api repos/DevOnBike/Security` (`security_and_analysis`) |
 
-Because `.github/workflows/build.yml` declares no `permissions`, its jobs run
-with the default `write` token.
+On `master`, `.github/workflows/build.yml` declares no `permissions`, so its
+jobs ran with the default `write` token until 2026-12-22 and run with the
+default `read` token since. On this branch every workflow declares its own
+permissions.
+
+The two settings were changed on 2026-12-22 by the main session with
+`gh api`, on the owner's instruction of that day ("Set the branch protection
+and the read-only workflow token. Set it.", as the main session relayed it;
+not verified). The values in the table were read for this file after the
+change. What the protection does not do:
+
+- No second person reviews a change: 0 approving reviews are required,
+  because the one maintainer cannot approve their own pull request.
+- An administrator can change or remove the protection. The maintainer is
+  the administrator.
+- Not required for a merge: the `evidence` job (the `pull_request` trigger of
+  `.github/workflows/cra-evidence.yml` has a `paths` filter, so the check
+  does not report for a pull request outside those paths, and a required
+  check that never reports blocks the merge), the CodeQL checks, and the
+  `mac` job, which is switched off.
+- Tags and releases are not covered by branch protection.
 
 ### 2.4 State of the workflows on 2026-12-22
 
@@ -382,7 +401,7 @@ are in the tests (`Tests/PdfSigning/QuestPdfSigningTests.cs`).
 | Private vulnerability reporting on GitHub | Enabled | `gh api repos/DevOnBike/Security/private-vulnerability-reporting` returns `{"enabled":true}` |
 | Published security advisories | None | `gh api repos/DevOnBike/Security/security-advisories` returns an empty list |
 | Vulnerability register, disclosure policy, support period statement | Do not exist | `git ls-files` |
-| Changelog or release notes | Do not exist on `master`. On this branch since commit `7b4204e`: `CHANGELOG.md` (first entry 11.2.0, not released) and `PackageReleaseNotes` in `Sources/Main/Main.csproj` | `git ls-files`; no GitHub releases |
+| Changelog or release notes | Do not exist on `master`. On this branch since commit `7b4204e`: `CHANGELOG.md` (its first entry is 11.2.0; that version is not released) and `PackageReleaseNotes` in `Sources/Main/Main.csproj` | `git ls-files`; no GitHub releases |
 | Contributor and agent guide with security invariants | Exists | `AGENTS.md` (section "Conventions and invariants") |
 | Design note for PDF signing, with scope and limits | Exists | `docs/pdf-signing-plan.md` |
 | User documentation | Exists | `README.md`, `Sources/Main/README.md` (packed into the package), `Sources/Main/Hashing/README.md` |
