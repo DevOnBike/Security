@@ -1,4 +1,4 @@
-# Hardening plan: 11.1.1 and what follows
+# Hardening plan: 11.2.0 and what follows
 
 Origin: an external, read-only review of master after the 11.1.0 release (PDF signing, symmetric crypto, hashing, PQC, CI). Work happens on branch `hardening_11_1_1`, one commit per stage, pushed to that branch only. Nothing is merged or published without an explicit go-ahead.
 
@@ -10,7 +10,7 @@ Origin: an external, read-only review of master after the 11.1.0 release (PDF si
 - Behaviour changes that can flip a verdict are listed in the release notes.
 - A fresh read-only review of the diff runs before anything is called done.
 
-## Stage 1: PDF hardening (version 11.1.1)
+## Stage 1: PDF hardening (version 11.2.0)
 
 - Recursion depth limit (64) in `PdfScanner` for arrays and dictionaries.
 - `/Size` becomes max(trailer /Size, highest known object number + 1), so a lying trailer cannot make the signer overwrite objects.
@@ -48,5 +48,5 @@ Origin: an external, read-only review of master after the 11.1.0 release (PDF si
 
 ## Open points to confirm
 
-- Are the stricter `IsValid` and the weak-algorithm default acceptable in a patch release, or do they belong in 11.2.0?
+- Decided on 2026-12-22: the stricter `IsValid` and the weak-algorithm default ship as 11.2.0, not as a patch release.
 - Should the EmailFpe host-case normalisation stay opt-in (compatible with stored data)?

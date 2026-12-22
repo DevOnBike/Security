@@ -10,7 +10,7 @@
     <SourceRevisionId>N/A</SourceRevisionId>
     <InformationalVersion>$(Version)+$(SourceRevisionId)</InformationalVersion>
     <PackageId>DevOnBike.Heimdall</PackageId>
-    <Version>11.1.1</Version>
+    <Version>11.2.0</Version>
     <Authors>DevOnBike</Authors>
     <Description>Security building blocks powered by Heimdall: AEAD encryption, key derivation, password hashing, format-preserving encryption, post-quantum cryptography and PDF signing (PAdES, RFC 3161 timestamps, validation).</Description>
     <RepositoryUrl>https://github.com/DevOnBike/Security</RepositoryUrl>
