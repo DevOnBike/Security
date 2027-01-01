@@ -24,7 +24,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
     /// must know that it was not changed, and do not tell a sender why a decryption failed.
     /// </para>
     /// <para>
-    /// <see cref="Decrypt"/> uses the ML-KEM private key of the certificate it is given, and no other key: since 11.2.1 it
+    /// <see cref="Decrypt"/> uses the ML-KEM private key of the certificate it is given, and no other key: since 11.3.0 it
     /// selects the ML-KEM recipient of the envelope that names this certificate and decrypts that one. An envelope for
     /// another certificate, or with another kind of recipient (RSA key transport, key agreement), is refused with
     /// <see cref="CryptographicException"/>. The certificate stores of the user and of the machine are not searched.

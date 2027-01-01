@@ -51,7 +51,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// inside, as <see cref="HttpClient"/> does for its own <see cref="HttpClient.Timeout"/>.
         /// <para>
         /// The timeout of the <see cref="HttpClient"/> still applies, but it ends when the headers have arrived, so alone it
-        /// does not bound an answer whose body never ends: before 11.2.1 such an authority blocked the signing call for good.
+        /// does not bound an answer whose body never ends: before 11.3.0 such an authority blocked the signing call for good.
         /// </para>
         /// <para>
         /// The synchronous method cannot cancel a read of the body; it closes the answer under the read. A handler can

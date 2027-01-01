@@ -16,9 +16,9 @@ Rules:
 | HEIM-2026-001 | 2026-12-20 | Internal review of `master` after the 11.1.0 release (`docs/hardening-plan.md`, stage 1) | 11.1.0 (PDF signing and validation) | Proposal, not approved by the owner: CVSS 4.0 base score 8.7 (High). See "Proposed severity" | Fix. State on 2027-01-01 (corrected that day; until then the row said "not released yet"): fixed in 11.2.0, with tests (pull request #9), and released on 2026-12-22. Open: the advisory and the owner's approval of the proposed score | 11.2.0, released on 2026-12-22 | None. Owner's decision of 2026-12-22: a public GitHub security advisory after 11.2.0 is on nuget.org. Not published on 2027-01-01 |
 | HEIM-2026-002 | 2026-12-20 | The same review (`docs/hardening-plan.md`, stage 2) | Not determined: password hashers and `EmailFpe` in 11.1.0 and earlier. The first affected version was not looked for | Proposal, not approved by the owner: CVSS 4.0 base score 6.9 (Medium). See "Proposed severity" | Fix in 11.2.0. No fix for the 10.x and 0.0.x lines, which are not supported (owner's decision of 2026-12-22). State on 2027-01-01 (corrected that day; until then the row said "not released yet"): fixed in 11.2.0, with tests (pull request #9), and released on 2026-12-22. Open: the advisory and the owner's approval of the proposed score | 11.2.0, released on 2026-12-22 | None. Owner's decision of 2026-12-22: a public GitHub security advisory after 11.2.0 is on nuget.org. Not published on 2027-01-01 |
 | HEIM-2026-003 | 2026-12-22 | Tests added on this branch (`Tests/Pqc/HostileKeyAndSignatureTests.cs`, commits `fc8e800` and `0153e95`) | K-1 and K-4: the versions that contain `HybridEncryptor`, `HybridDecryptor` or `PqcEnvelopedCryptoService`, up to 11.1.0; the first such version is not determined. The seven deferred findings: not determined | Proposal of the main session, not approved by the owner: CVSS 4.0 base score 6.3 (Medium) for K-1 and K-4; "Low", without a score, for the seven deferred findings. See "Proposed severity". Owner's grading of 2026-12-22, as relayed: two findings "from medium upward", seven "minor" | Owner's decision of 2026-12-22: fix the two (K-1, K-4) in this pull request; defer the seven (`docs/hardening-plan.md`). State on 2027-01-01 (corrected that day; until then the row said "not released yet"): K-1 and K-4 are fixed in 11.2.0, with tests (pull request #9), and released on 2026-12-22. Open: the owner's approval of the proposed score, and the seven deferred findings, whose behaviour is in the released 11.2.0. Not decided: whether the fixed findings get an advisory | 11.2.0, released on 2026-12-22, for K-1 and K-4 (commits `886797c` and `d00ce82`; tested; independent review done on 2026-12-22). None for the seven deferred findings | None |
-| HEIM-2027-001 | 2027-01-01 | Internal review of the released 11.2.0 (`master`) by three read-only reviewer agents of this project, run on Windows only (`docs/hardening-plan.md`, section "Findings of the review of the released 11.2.0 (2027-01-01)", finding H1) | 11.2.0 and the earlier versions that contain `MlKemEnvelopedCms`, in the `net11.0` build only (experimental API). The first affected version was not determined | Reviewers' grade: high. Proposal, not approved by the owner: CVSS 4.0 base score 8.3 (High). See "Proposed severity" | Owner's instruction of 2027-01-01 (as the main session relayed it; not verified): fix in the open pull request #14. State on 2027-01-01: the fix and its tests are in the working tree of branch `cra-file`; not committed when this row was written, not merged, not released. Open: the result of the independent review of the fix, CI for the commit, the merge and the publication (each needs the owner's go-ahead), the owner's approval of the proposed score. Not decided: whether the entry gets an advisory | 11.2.1, not released | None |
-| HEIM-2027-002 | 2027-01-01 | The same review (findings M3, M4, M5, M6) | 11.2.0 and the earlier versions that contain PDF signature validation or the RFC 3161 time-stamp clients. The first affected version of each finding was not determined | Reviewers' grade: medium, for each of the four. Proposal, not approved by the owner: CVSS 4.0 base score 8.2 (High) for M4. See "Proposed severity" | The same instruction and the same state as HEIM-2027-001 | 11.2.1, not released | None |
-| HEIM-2027-003 | 2027-01-01 | The same review (findings M1, M2, M7) | 11.2.0 and the earlier versions that contain the streaming AES-GCM classes, the FF1 classes or `RecommendedSecureRandom`. The first affected version of each finding was not determined | Reviewers' grade: medium, for each of the three. Proposal, not approved by the owner: CVSS 4.0 base score 6.9 (Medium) for M2; 6.0 to 8.2 for M7, by assumption. See "Proposed severity" | The same instruction and the same state as HEIM-2027-001 | 11.2.1, not released | None |
+| HEIM-2027-001 | 2027-01-01 | Internal review of the released 11.2.0 (`master`) by three read-only reviewer agents of this project, run on Windows only (`docs/hardening-plan.md`, section "Findings of the review of the released 11.2.0 (2027-01-01)", finding H1) | 11.2.0 and the earlier versions that contain `MlKemEnvelopedCms`, in the `net11.0` build only (experimental API). The first affected version was not determined | Reviewers' grade: high. Proposal, not approved by the owner: CVSS 4.0 base score 8.3 (High). See "Proposed severity" | Owner's instruction of 2027-01-01 (as the main session relayed it; not verified): fix in the open pull request #14. State on 2027-01-01: the fix and its tests are in the working tree of branch `cra-file`; not committed when this row was written, not merged, not released. Open: the result of the independent review of the fix, CI for the commit, the merge and the publication (each needs the owner's go-ahead), the owner's approval of the proposed score. Not decided: whether the entry gets an advisory | 11.3.0, not released | None |
+| HEIM-2027-002 | 2027-01-01 | The same review (findings M3, M4, M5, M6) | 11.2.0 and the earlier versions that contain PDF signature validation or the RFC 3161 time-stamp clients. The first affected version of each finding was not determined | Reviewers' grade: medium, for each of the four. Proposal, not approved by the owner: CVSS 4.0 base score 8.2 (High) for M4. See "Proposed severity" | The same instruction and the same state as HEIM-2027-001 | 11.3.0, not released | None |
+| HEIM-2027-003 | 2027-01-01 | The same review (findings M1, M2, M7) | 11.2.0 and the earlier versions that contain the streaming AES-GCM classes, the FF1 classes or `RecommendedSecureRandom`. The first affected version of each finding was not determined | Reviewers' grade: medium, for each of the three. Proposal, not approved by the owner: CVSS 4.0 base score 6.9 (Medium) for M2; 6.0 to 8.2 for M7, by assumption. See "Proposed severity" | The same instruction and the same state as HEIM-2027-001 | 11.3.0, not released | None |
 
 ## Notes
 
@@ -153,7 +153,7 @@ Rules:
   HEIM-2027-003 is M1, M2 and M7. The grouping was given by the main
   session.
 - **HEIM-2027-001** (H1): `MlKemEnvelopedCms.Decrypt` did not use the key of
-  the given certificate only (`CHANGELOG.md`, section 11.2.1). Code:
+  the given certificate only (`CHANGELOG.md`, section 11.3.0). Code:
   `Sources/Main/PostQuantumCryptography/MlKemEnvelopedCms.cs`. Tests:
   `Tests/Pqc/MlKemEnvelopedCmsTests.cs`
   (`Decrypt_Should_RefuseAnEnvelopeThatHasNoMlKemRecipient`,
@@ -190,7 +190,7 @@ Rules:
   (`Instance_Should_NotRepeatItsOutput_InACopyOfTheProcessState`).
 - **What a caller sees.** Each fix can turn a call that worked into an
   exception, or a result "valid" into "not valid". The list is in
-  `CHANGELOG.md`, section 11.2.1, "Read before you update". No data format
+  `CHANGELOG.md`, section 11.3.0, "Read before you update". No data format
   changed, as that section states.
 - **Affected versions.** All eight findings are in the released 11.2.0
   (the reviewers read `master` at that version). For earlier versions the
@@ -202,9 +202,10 @@ Rules:
   and test files named above as changed and not committed, with two new
   test files (`Tests/PdfSigning/CmsForge.cs`,
   `Tests/Randomization/RecommendedSecureRandomTests.cs`). The version in
-  `Sources/Main/Main.csproj` is 11.2.1 since commit `96e4129`. Pull request
+  `Sources/Main/Main.csproj` was 11.2.1 since commit `96e4129` and is 11.3.0 since
+  2027-01-02. Pull request
   #14 is open; its head is commit `29e4887`, which does not hold the fixes.
-  nuget.org lists no 11.2.1. The names of the tests above were read in the
+  nuget.org listed no version after 11.2.0 on 2027-01-01. The names of the tests above were read in the
   working tree; they can change before the commit.
 - **Verification, as the main session recorded it on 2027-01-01 before the
   commit.** The whole suite passed locally on Windows after a complete
@@ -243,7 +244,7 @@ Rules:
   `MlKemEnvelopedCms` cannot run on the CI runners if their OpenSSL is
   older than 3.5 (not verified), so CI may not show the fix of H1 at work.
   Nothing ran on macOS. The merge of pull
-  request #14 and the publication of 11.2.1 each need the owner's go-ahead;
+  request #14 and the publication of 11.3.0 each need the owner's go-ahead;
   no go-ahead for either was relayed to this file. Not decided: whether the
   three entries get an advisory, and whether a CVE identifier is requested.
   No private advisory exists for them (query of 2027-01-01).
@@ -257,18 +258,18 @@ Rules:
 - **The low findings have no row.** `docs/hardening-plan.md` lists them in
   the same section (13 entries; the main session gave their number as about
   15). Each is not started and needs the owner's go-ahead. They stay in
-  11.2.1. It is not established whether one of them is a vulnerability.
+  11.3.0. It is not established whether one of them is a vulnerability.
 - **The rule of this file was not kept, again.** The rule above says that a
   row holds only the identifier, the dates and the state until the fix is
   released, and
   [07-vulnerability-handling.md](../07-vulnerability-handling.md),
   section 4, says that a fix is made in the private fork of an advisory,
   with commit messages and test names that do not describe the weakness.
-  The eight findings are described in `CHANGELOG.md` (section 11.2.1), in
+  The eight findings are described in `CHANGELOG.md` (section 11.3.0), in
   `docs/hardening-plan.md`, in `PackageReleaseNotes` of
   `Sources/Main/Main.csproj`, in the comments of the changed classes and in
   the names of the tests. These files are in the working tree of a public
-  branch and become public with the push, before 11.2.1 is released. The
+  branch and become public with the push, before 11.3.0 is released. The
   low findings are described there too, and they have no fix. This file
   repeats what `CHANGELOG.md` says and adds no detail. It is recorded here
   as it happened.
@@ -287,7 +288,7 @@ and they were computed once more for this file with the same package: 8.7,
 
 The proposals for HEIM-2027-001, HEIM-2027-002 and HEIM-2027-003 were made
 for this file on 2027-01-01, at the request of the main session. Their
-reasoning uses only what `CHANGELOG.md`, section 11.2.1, says in public; no
+reasoning uses only what `CHANGELOG.md`, section 11.3.0, says in public; no
 exploit was written or run for them. The scores were computed on 2027-01-01
 with the same package, `cvss` 3.6, installed in a virtual environment outside
 the repository; the same installation gave 8.7, 6.9 and 6.3 again for the
@@ -400,7 +401,7 @@ that the owner treats K-1 and K-4 as one.
 | Finding scored | H1: `MlKemEnvelopedCms.Decrypt` did not use the key of the given certificate only |
 | Assumed deployment | A server application built for `net11.0` that takes CMS envelopes from untrusted parties and decrypts them with `MlKemEnvelopedCms` of 11.2.0, under an account whose certificate store holds another certificate with a private key |
 
-Reasoning. `CHANGELOG.md`, section 11.2.1, says that before the fix the
+Reasoning. `CHANGELOG.md`, section 11.3.0, says that before the fix the
 platform also searched the certificate stores of the user and of the machine
 and decrypted for any recipient whose key it found, so a sender could have a
 private key of the host used, other than the key the caller gave, by naming
@@ -437,7 +438,7 @@ That limits who is affected; the base score does not show it.
 | Finding scored | M4: a time stamp with an earlier time, made with the key of an expired authority, made an expired signer certificate valid |
 | Assumed deployment | A server application that takes PDF documents from untrusted parties, validates them with 11.2.0 with default options (certificate chain checked) and acts on `IsValid` alone |
 
-Reasoning. `CHANGELOG.md`, section 11.2.1, says that the validator checked
+Reasoning. `CHANGELOG.md`, section 11.3.0, says that the validator checked
 the certificate of the time-stamp authority at the time that the authority's
 own token states, so a token with an earlier time, made with the key of an
 expired authority, made an expired signer certificate valid. A document
@@ -481,7 +482,7 @@ The other findings of the group, under assumptions of the same kind:
 | Finding scored | M2: FF1 had no useful upper length |
 | Assumed deployment | A server application that passes text from untrusted parties to `CreditCardFpe` of 11.2.0 without a length limit of its own |
 
-Reasoning. `CHANGELOG.md`, section 11.2.1, says that FF1 had no useful upper
+Reasoning. `CHANGELOG.md`, section 11.3.0, says that FF1 had no useful upper
 length and that 4000 digits took several seconds of one processor. A party
 that can send text to the application makes one call cost that much (AV:N,
 AC:L, PR:N, UI:N, VA:L).

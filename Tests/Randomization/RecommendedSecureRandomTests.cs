@@ -34,7 +34,7 @@ namespace DevOnBike.Security.Tests.Randomization
         }
 
         // Control: the copy does carry everything a deterministic generator needs. This is the construction the library
-        // had before 11.2.1, where the "entropy source" was a SHA-256 generator seeded from the operating system once.
+        // had before 11.3.0, where the "entropy source" was a SHA-256 generator seeded from the operating system once.
         [Fact]
         public void ACopy_Should_RepeatTheOutput_OfAGeneratorThatReadsTheOperatingSystemOnlyOnce()
         {

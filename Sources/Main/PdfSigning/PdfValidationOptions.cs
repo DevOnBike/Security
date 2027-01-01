@@ -39,7 +39,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <para>
         /// Give the authorities you use when <see cref="TrustedCertificates"/> holds certification authorities of your own or
         /// self-signed signer certificates. A time stamp moves the time at which the signer's certificate must be valid, so
-        /// whoever can issue a time-stamp certificate under a signer's anchor can vouch for any time. Since 11.2.1 the
+        /// whoever can issue a time-stamp certificate under a signer's anchor can vouch for any time. Since 11.3.0 the
         /// authority's certificate must be valid at the time of verification, not at the time its token states.
         /// </para>
         /// </summary>
@@ -61,14 +61,14 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>
         /// Time at which the chains must be valid. When not set, the signer's chain is checked at the time proven by a
         /// valid signature timestamp, otherwise now; the chain of the time-stamp authority is always checked now
-        /// (since 11.2.1; before, at the time its own token stated), so a signature whose authority certificate has
+        /// (since 11.3.0; before, at the time its own token stated), so a signature whose authority certificate has
         /// expired is reported invalid unless this property names a time at which it was valid.
         /// </summary>
         public DateTimeOffset? VerificationTime { get; init; }
 
         /// <summary>
         /// Accept signatures made with a weak algorithm: a digest other than SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384
-        /// or SHA3-512 (since 11.2.1 this is a list of accepted digests; before, only SHA-1, MD5, MD4 and MD2 under their
+        /// or SHA3-512 (since 11.3.0 this is a list of accepted digests; before, only SHA-1, MD5, MD4 and MD2 under their
         /// usual names were refused), an RSA key below 2048 bits or an EC key below 224 bits. Off by default: SHA-1
         /// collisions are practical, so such a signature proves little. Turn it on only to read old documents.
         /// </summary>

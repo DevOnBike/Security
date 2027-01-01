@@ -86,7 +86,7 @@ namespace DevOnBike.Security.Tests.Pqc
             Assert.NotEqual(plaintext, decrypted);
         }
 
-        // The class must use the key of the certificate it is given, and no other key. Before 11.2.1 it gave the certificate
+        // The class must use the key of the certificate it is given, and no other key. Before 11.3.0 it gave the certificate
         // to EnvelopedCms as an "extra store"; EnvelopedCms then decrypts for whatever recipient it finds a key for, in that
         // collection and in the certificate stores of the user and of the machine. So the "ML-KEM" class decrypted an RSA
         // key-transport envelope, and a sender could have any private key of the host used by naming its certificate.

@@ -22,7 +22,7 @@ namespace DevOnBike.Heimdall.Cryptography
     /// The key given to <see cref="Encrypt"/> and <see cref="Decrypt"/> is input to HKDF, not the AES key; a fresh salt
     /// gives every stream its own AES key. The key must hold at least <see cref="MinKeySizeInBytes"/> (32) bytes of
     /// key material: HKDF does not add strength, so a shorter key would make an "AES-256" stream that is only as strong
-    /// as that key, and an empty key one that everybody can read. Since 11.2.1 a shorter key is refused with
+    /// as that key, and an empty key one that everybody can read. Since 11.3.0 a shorter key is refused with
     /// <see cref="ArgumentException"/> before anything is read or written. Salt and nonce prefix come from the operating
     /// system's random number generator.
     /// </para>

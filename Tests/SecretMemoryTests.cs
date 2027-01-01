@@ -617,7 +617,7 @@ namespace DevOnBike.Security.Tests
         }
 
         /// <summary>
-        /// HKDF-SHA256 as an implementation of the interface looked before 11.2.1: the array overload only. With
+        /// HKDF-SHA256 as an implementation of the interface looked before 11.3.0: the array overload only. With
         /// <paramref name="returned"/> it returns a key of that length whatever the request is, which is a defect.
         /// </summary>
         private sealed class ArrayOnlyKdf(int? returned = null) : IKeyDerivationFunction

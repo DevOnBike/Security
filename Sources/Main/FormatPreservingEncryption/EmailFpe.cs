@@ -31,7 +31,7 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
         /// <summary>
         /// Generous bounds (RFC 5321 says 64 and 255): they only keep the work per call bounded, they do not validate addresses.
         /// The local part is what FF1 processes, and that work grows faster than the square of the length, so its bound is
-        /// <see cref="AbstractFormatPreservingEncryption.MaxLength"/> of the base class (256 since 11.2.1; it was 1024,
+        /// <see cref="AbstractFormatPreservingEncryption.MaxLength"/> of the base class (256 since 11.3.0; it was 1024,
         /// which cost a third of a second per call). The host is only the tweak, whose cost is linear.
         /// </summary>
         private const int MaxHostLength = 1024;

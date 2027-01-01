@@ -15,10 +15,10 @@ Status of this file:
 - It describes version 11.2.0, which was released on 2026-12-22 (corrected
   on 2027-01-01; the file said "not released"). Statements about behaviour
   are true for that version; older versions differ (item 5, point 15).
-- It does not describe 11.2.1. The fixes of the register entries
+- It does not describe 11.3.0. The fixes of the register entries
   HEIM-2027-001 to HEIM-2027-003 are in the working tree of branch
   `cra-file` and are not released. They change limits and defaults that
-  items 5 and 8 describe (`CHANGELOG.md`, section 11.2.1, "Read before you
+  items 5 and 8 describe (`CHANGELOG.md`, section 11.3.0, "Read before you
   update"). This file is to be updated after the merge.
 - Each item names its source. Where a value is not known, the item says so.
 
@@ -409,7 +409,7 @@ section 2). For 11.2.0 they are at
   release notes for 11.2.0 (`CHANGELOG.md`, `PackageReleaseNotes`; commit
   `7b4204e`) are published with the release. Not in this file: the limits
   and defaults that the fixes of HEIM-2027-001 to HEIM-2027-003 change in
-  11.2.1, which is not released (see "Status of this file"). The
+  11.3.0, which is not released (see "Status of this file"). The
   conditions do not cover the seven
   deferred findings of the key and signature tests
   ([02-risk-assessment.md](02-risk-assessment.md), section 6.24;

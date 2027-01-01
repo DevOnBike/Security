@@ -9,7 +9,7 @@ namespace DevOnBike.Heimdall.Randomization
     /// The random source of the Bouncy Castle based classes of this library: an SP 800-90A CTR-DRBG (AES-256) with
     /// prediction resistance, so it takes fresh entropy before every output.
     /// <para>
-    /// The entropy comes from the random number generator of the operating system at every reseed (since 11.2.1).
+    /// The entropy comes from the random number generator of the operating system at every reseed (since 11.3.0).
     /// Before that it came from a Bouncy Castle <c>SecureRandom</c> made with its default constructor, which is a
     /// SHA-256 generator that reads the operating system one time, when it is made: two copies of one process state
     /// (a virtual machine or container started from a snapshot, a forked process) then produced the same keys.

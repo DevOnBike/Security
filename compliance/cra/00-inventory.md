@@ -39,7 +39,7 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
     `Microsoft.CodeAnalysis.CSharp` 5.0.0 and
     `Microsoft.CodeAnalysis.Analyzers` 4.14.0 to `Directory.Packages.props`
     (build-time only), told Dependabot to leave those two alone
-    (`.github/dependabot.yml`), and set the version to 11.2.1. Sections 2.5
+    (`.github/dependabot.yml`), and set the version to 11.2.1 (11.3.0 since 2027-01-02). Sections 2.5
     and 6.3 have the detail. Sections 3.4 and 3.5 do not show these
     packages.
   - Added on the same branch on 2027-01-01, in the commit that first
@@ -179,8 +179,8 @@ The table above is the snapshot of `85ce898`. Read on 2027-01-01:
 | Item | Value | Source |
 | --- | --- | --- |
 | Version on `master` | 11.2.0, at commit `7a10fc7` (the squash merge of pull request #9, 2026-12-22, 21:27 UTC) | `git show origin/master:Sources/Main/Main.csproj`; `gh pr view 9` |
-| Version on branch `cra-file` | 11.2.1 since commit `96e4129`; not merged, not released | `Sources/Main/Main.csproj` (`Version`); pull request #14 is open |
-| Registry | nuget.org, the versions of the snapshot and 11.2.0 (published on 2026-12-22, 21:32 UTC). No 11.2.1. No version is marked as deprecated | `https://api.nuget.org/v3-flatcontainer/devonbike.heimdall/index.json`; `https://api.nuget.org/v3/registration5-gz-semver2/devonbike.heimdall/index.json` (`published`, `deprecation`) |
+| Version on branch `cra-file` | 11.3.0 since 2027-01-02 (owner's decision: the branch also holds a new public class, `ProtectedSecret`); 11.2.1 from commit `96e4129` until then; not merged, not released | `Sources/Main/Main.csproj` (`Version`); pull request #14 is open |
+| Registry | nuget.org, the versions of the snapshot and 11.2.0 (published on 2026-12-22, 21:32 UTC). No version after 11.2.0 (read on 2027-01-01). No version is marked as deprecated | `https://api.nuget.org/v3-flatcontainer/devonbike.heimdall/index.json`; `https://api.nuget.org/v3/registration5-gz-semver2/devonbike.heimdall/index.json` (`published`, `deprecation`) |
 | Last release run | Run 51174842972 on `master`, 2026-12-22, success in all five jobs (published 11.2.0) | `gh run view 51174842972` |
 | GitHub releases and tags | One: release and tag `v11.2.0`, at commit `7a10fc7`, published on 2026-12-22, 21:33 UTC | `gh release list`; `git ls-remote --tags origin` |
 | SBOM, provenance, checksum, scan report, test report | Produced for 11.2.0 and attached to the release; checked on 2027-01-01 | [evidence/README.md](evidence/README.md), section 3 |
@@ -462,7 +462,7 @@ are in the tests (`Tests/PdfSigning/QuestPdfSigningTests.cs`).
 | Private vulnerability reporting on GitHub | Enabled | `gh api repos/DevOnBike/Security/private-vulnerability-reporting` returns `{"enabled":true}` |
 | Published security advisories | None. Read again on 2027-01-01, after the release of 11.2.0: none | `gh api repos/DevOnBike/Security/security-advisories` returns an empty list |
 | Vulnerability register, disclosure policy, support period statement | Do not exist | `git ls-files` |
-| Changelog or release notes | Did not exist on `master` at the snapshot. Corrected on 2027-01-01: `CHANGELOG.md` (first entry 11.2.0) and `PackageReleaseNotes` in `Sources/Main/Main.csproj` are on `master` since commit `7a10fc7`, and 11.2.0 is released with them. On branch `cra-file` the changelog has a section 11.2.1, which is not released | `git ls-tree origin/master`; release `v11.2.0` |
+| Changelog or release notes | Did not exist on `master` at the snapshot. Corrected on 2027-01-01: `CHANGELOG.md` (first entry 11.2.0) and `PackageReleaseNotes` in `Sources/Main/Main.csproj` are on `master` since commit `7a10fc7`, and 11.2.0 is released with them. On branch `cra-file` the changelog has a section 11.3.0, which is not released | `git ls-tree origin/master`; release `v11.2.0` |
 | Contributor and agent guide with security invariants | Exists | `AGENTS.md` (section "Conventions and invariants") |
 | Design note for PDF signing, with scope and limits | Exists | `docs/pdf-signing-plan.md` |
 | User documentation | Exists | `README.md`, `Sources/Main/README.md` (packed into the package), `Sources/Main/Hashing/README.md` |

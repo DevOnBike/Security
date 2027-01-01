@@ -67,7 +67,7 @@ version; read on 2027-01-01, detail in
 [evidence/README.md](evidence/README.md), section 3). Second, a review of
 the released 11.2.0 on 2027-01-01 gave one finding graded high and seven
 graded medium, register entries HEIM-2027-001 to HEIM-2027-003; their fixes
-are in the working tree of branch `cra-file` for 11.2.1 and are not
+are in the working tree of branch `cra-file` for 11.3.0 and are not
 committed, not merged and not released. Updated: rows C-1, C-2, P15-2,
 P16-1, B5-1, B6-1, B7-2, B8-3 and B9-1, rows K-1 and K-4 of section 6.24,
 the new section 6.25, and sections 7, 8 and 12. No rating was changed: a
@@ -418,7 +418,7 @@ Code: `Sources/Main/PostQuantumCryptography/PqcEnvelopedCryptoService.cs`,
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | B8-1 | A compromised maintainer account, or a mistake, changes `master` or starts a release without a second check. | S, T, E | Low | High | Medium | Reduce, partly: secret scanning with push protection is on; no credential is stored in the repository. Two-factor authentication is on for the GitHub account and for the nuget.org account (owner's statement of 2026-12-22, not verified). Since 2026-12-22 (owner's instruction; set by the main session, read for this file with `gh api` after the change): `master` is protected (a pull request is required, with 0 approving reviews; the status checks `linux` and `windows` are required (the jobs of `.github/workflows/build.yml`; `strict` is false); the rule applies to administrators (`enforce_admins` true); force pushes and deletion of the branch are off), and the default token permission of the repository is `read`, without the right to approve pull requests ([00-inventory.md](00-inventory.md), section 2.3). | Medium; the rating is not changed. The protection stops a direct push, a force push and a merge with a failing `linux` or `windows` job, so it reduces mistakes. It does not add a second check: 0 approving reviews are required, because there is one maintainer. A compromised maintainer account is an administrator and can change or remove the protection. Tags and releases are not covered; the `evidence` job and the CodeQL checks are not required for a merge. No ruleset exists. |
 | B8-2 | The one maintainer is not available, and a vulnerability stays unfixed. | D | Medium | Medium | Medium | Accept: the owner decided on 2026-12-22 that there is no deputy ([07-vulnerability-handling.md](07-vulnerability-handling.md)), and accepted the residual risk in the second round of answers of that day. | Medium. Accepted by the owner. |
-| B8-3 | Details of an unfixed vulnerability become public early. | I | Medium | Medium | Medium | Reduce: private vulnerability reporting and the rule that the register holds no details before a fix (`SECURITY.md`, [registers/vulnerabilities.md](registers/vulnerabilities.md)). | Medium. The findings of HEIM-2026-001 and HEIM-2026-002 were described on public branches before the rule existed (C-1). The nine behaviours of section 6.24 are described in a public test file and in this file without a triage; if one of them is a vulnerability, the rule was not kept for it either. Nor was it kept for the findings of 2027-01-01: they are described in `CHANGELOG.md`, `docs/hardening-plan.md` and the tests on a public branch before 11.2.1 is released, and the fix was not made in a private fork ([registers/vulnerabilities.md](registers/vulnerabilities.md)). |
+| B8-3 | Details of an unfixed vulnerability become public early. | I | Medium | Medium | Medium | Reduce: private vulnerability reporting and the rule that the register holds no details before a fix (`SECURITY.md`, [registers/vulnerabilities.md](registers/vulnerabilities.md)). | Medium. The findings of HEIM-2026-001 and HEIM-2026-002 were described on public branches before the rule existed (C-1). The nine behaviours of section 6.24 are described in a public test file and in this file without a triage; if one of them is a vulnerability, the rule was not kept for it either. Nor was it kept for the findings of 2027-01-01: they are described in `CHANGELOG.md`, `docs/hardening-plan.md` and the tests on a public branch before 11.3.0 is released, and the fix was not made in a private fork ([registers/vulnerabilities.md](registers/vulnerabilities.md)). |
 
 ### 6.23 B9 Distribution of fixes to users
 
@@ -587,7 +587,7 @@ Three read-only reviewer agents of this project reviewed the released 11.2.0
 on 2027-01-01, on Windows only. They graded one finding high (H1), seven
 medium (M1 to M7) and the rest low. The findings, their state and a proposed
 severity are in [registers/vulnerabilities.md](registers/vulnerabilities.md);
-what a caller sees is in `CHANGELOG.md`, section 11.2.1. The table says which
+what a caller sees is in `CHANGELOG.md`, section 11.3.0. The table says which
 rows of this file each finding touches. It adds no description.
 
 | Register entry | Findings | Rows of this file | Code |
@@ -608,7 +608,7 @@ What this means for the rows named:
   incomplete in the released 11.2.0. For that version the "Low" ratings are
   not supported. They are not changed in this update. The rows still
   describe the code of 11.2.0.
-- The fixes are in the working tree of branch `cra-file` for 11.2.1 (owner's
+- The fixes are in the working tree of branch `cra-file` for 11.3.0 (owner's
   instruction of 2027-01-01, as the main session relayed it): not committed
   when this section was written, not merged, not released. An independent
   review of the fixes was done on 2027-01-01; it found four defects in the
@@ -676,7 +676,7 @@ is treated.
 | 13 | Accept the residual risks B4-1 and B8-2 | B4-1, B8-2 | Accepted by the owner on 2026-12-22 |
 | 14 | The nine findings of the key and signature tests (section 6.24) | P10-1, P12-1, P12-3, P13-1, P13-2, P15-1, P15-2, B4-1 | Decided by the owner on 2026-12-22 (third message): fix everything from medium upward now, in this pull request; the minor findings wait and are written down as work to do. K-1 and K-4: fixed in commits `886797c` and `d00ce82`, tested, independent review done. K-2, K-3, K-5, K-6, K-7, K-8, K-9: deferred. The review of the fix left three more deferred points (recipient's public keys, R-4, R-5). The list of work is in `docs/hardening-plan.md`, section "Deferred findings of the key and signature tests (2026-12-22)", and each entry needs the owner's go-ahead. A severity is proposed for the fixed findings (CVSS 4.0 base score 6.3, Medium) and "Low" for the seven deferred ones; the proposal is the main session's and the owner has not approved it. Not decided: whether the fixed findings get an advisory ([registers/vulnerabilities.md](registers/vulnerabilities.md), HEIM-2026-003) |
 | 15 | A repository test that validation with default options sends no request; a review of chain building on Linux and macOS and on `net11.0`; hostile time-stamp tokens | B2-1, P2-5, P5-1, P5-2 | The test: done in commit `97dc89d` (`Tests/PdfSigning/NoNetworkAccessTests.cs`; owner's instruction of 2026-12-22). Open: the same observation for the chain of a time-stamp token; a review of chain building on Linux and macOS; hostile time-stamp tokens. Test work in the product repository; needs the owner's go-ahead |
-| 16 | The findings of the review of the released 11.2.0 (section 6.25): HEIM-2027-001, HEIM-2027-002, HEIM-2027-003 | P3-1, P4-1, P4-2, P5-1, P7-2, P16-1, B5-1; no row for M1 | Owner's instruction of 2027-01-01 (as the main session relayed it; not verified): fix the high and the medium findings in pull request #14. State on 2027-01-01: fixed in the working tree for 11.2.1, with tests; not committed, not merged, not released; an independent review of the fixes is in progress. The merge and the publication each need the owner's go-ahead. A severity is proposed for each entry and not approved. Not decided: advisories. The low findings are not started and each needs the owner's go-ahead (`docs/hardening-plan.md`). After the merge: assess the rows again |
+| 16 | The findings of the review of the released 11.2.0 (section 6.25): HEIM-2027-001, HEIM-2027-002, HEIM-2027-003 | P3-1, P4-1, P4-2, P5-1, P7-2, P16-1, B5-1; no row for M1 | Owner's instruction of 2027-01-01 (as the main session relayed it; not verified): fix the high and the medium findings in pull request #14. State on 2027-01-01: fixed in the working tree for 11.3.0, with tests; not committed, not merged, not released; an independent review of the fixes is in progress. The merge and the publication each need the owner's go-ahead. A severity is proposed for each entry and not approved. Not decided: advisories. The low findings are not started and each needs the owner's go-ahead (`docs/hardening-plan.md`). After the merge: assess the rows again |
 
 ## 9. Applicability of Annex I, Part I, point (2)
 
@@ -796,7 +796,7 @@ Update this file:
   `docs/hardening-plan.md` state them; the reports of the three reviewers
   were not read. Read for this file: the changed files in the working tree
   (`git status`, `git diff`), the names of the new tests, `CHANGELOG.md`,
-  section 11.2.1, and the facts of the release of 11.2.0. The reviewers ran
+  section 11.3.0, and the facts of the release of 11.2.0. The reviewers ran
   on Windows only. The fixes have no CI run, and the ML-KEM path of
   `MlKemEnvelopedCms` is stated not to run on the CI runners (row P16-1).
 - That a review of a released version found eight findings from medium

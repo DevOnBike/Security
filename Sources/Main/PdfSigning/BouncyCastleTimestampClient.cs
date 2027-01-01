@@ -8,7 +8,7 @@ namespace DevOnBike.Heimdall.PdfSigning
     /// <summary>
     /// RFC 3161 client that encodes and checks the exchange with Bouncy Castle.
     /// Sends the same request as <see cref="MicrosoftTimestampClient"/>, and like it accepts a token only when the
-    /// signature of the token verifies with the authority's certificate inside the token (since 11.2.1; before, a token
+    /// signature of the token verifies with the authority's certificate inside the token (since 11.3.0; before, a token
     /// with a damaged or foreign signature was accepted and written into the document).
     /// </summary>
     public sealed class BouncyCastleTimestampClient : AbstractTimestampClient

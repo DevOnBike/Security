@@ -180,7 +180,7 @@ process on Linux and macOS only.
 | Sealed class, no bytes in `ToString`, state argument for the delegates | Yes | |
 | Secret at the right edge of the page (libsodium) | Yes | |
 | `LibraryImport` | Yes | Owner's decision of 2027-01-01 |
-| The holder replaces `ISecret` | No: it implements `ISecret` | All primitives take it today; `ISecret` does not force an ordinary array, and since 11.2.1 the library fills arrays that never move |
+| The holder replaces `ISecret` | No: it implements `ISecret` | All primitives take it today; `ISecret` does not force an ordinary array, and since 11.3.0 the library fills arrays that never move |
 | `requireMemoryLock: true` by default | No: `Required` is empty by default | The usual limits refuse the lock after 13 secrets (Linux container, 64 KB) or 44 (Windows); the result is in `Protection` for the caller to test |
 | macOS | Yes (not in the note) | The library runs there |
 | Canary before the secret | No | A span checks its bounds; a write before the start needs memory-unsafe code, and the two files that have some do not write there |
@@ -190,9 +190,9 @@ process on Linux and macOS only.
 
 ## Formats and compatibility
 
-No wire format and no stored format. New public types only; nothing that exists changes its behaviour. The class is
-listed under 11.2.1 in `CHANGELOG.md`, because that is the version in `Main.csproj` on 2027-01-01 and it is not
-released. By the version rules a new public type is a minor version; the owner has not changed the number.
+No wire format and no stored format. New public types only; nothing that exists changes its behaviour. A new
+public type is a minor version: on 2027-01-02 the owner changed the version of the branch from 11.2.1 to 11.3.0 for
+this class. It is not released.
 
 ## Secrets
 

@@ -18,7 +18,7 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
     /// </para>
     /// <para>
     /// Text longer than <see cref="MaxLength"/> characters (256 unless a subclass says otherwise) is rejected with
-    /// <see cref="ArgumentException"/> since 11.2.1. The work of FF1 grows faster than the square of the length
+    /// <see cref="ArgumentException"/> since 11.3.0. The work of FF1 grows faster than the square of the length
     /// (256 digits take about 10 milliseconds, 4000 digits took several seconds), so text of unbounded length from
     /// outside is a way to keep a processor busy.
     /// </para>

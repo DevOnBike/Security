@@ -460,7 +460,7 @@ compliance/cra/
       (27 items). Their fixes are product work made outside the tasks of
       this file, on the owner's instruction as the main session relayed it;
       on 2027-01-01 they are in the working tree of branch `cra-file` for
-      11.2.1 (pull request #14) and are not committed, not merged and not
+      11.3.0 (pull request #14) and are not committed, not merged and not
       released.
     - The documents were corrected on 2027-01-01. Each correction is dated
       in its file.

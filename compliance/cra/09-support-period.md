@@ -144,9 +144,9 @@ Open points on the value:
 - Not done on 2027-01-01, owner's action at the release of 11.2.0: mark the
   10.x versions as deprecated on nuget.org (section 1.1). The release itself
   is done: 11.2.0 is on nuget.org since 2026-12-22 (corrected on
-  2027-01-01). The next version of the supported line, 11.2.1, holds
-  security fixes (register entries HEIM-2027-001 to HEIM-2027-003) and is
-  not released.
+  2027-01-01). The next version of the supported line, 11.3.0, holds
+  security fixes (register entries HEIM-2027-001 to HEIM-2027-003) and a new
+  public class, and is not released.
 - Keep released versions and their release assets available for the time
   Art. 13(9) requires; do not delete releases or unlist fixed versions.
 - When a version line leaves support, say so in `SECURITY.md` and mark the

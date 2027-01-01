@@ -131,7 +131,7 @@ Commit `b0ad808` added documentation comments. The comment audit reported the po
 - [x] **`BouncyCastleHkdfKeyDerivationFunction` copied the key material and did not zero the copy.**
   - What and where: `Sources/Main/Cryptography/BouncyCastleHkdfKeyDerivationFunction.cs` passed `ikm.ToArray()` to `HkdfParameters` and never zeroed that array. Confirmed before the fix.
   - Done in commit `b6443eb` (11.2.0, not released): `DeriveKey` keeps the copy in a variable and zeroes it in a `finally` block (`CryptographicOperations.ZeroMemory`).
-  - Limit that stays: the copies that Bouncy Castle makes of the key material inside its own objects cannot be reached; they stay in memory until they are collected. Since 11.2.1 `Tests/SecretWipeTests.cs` observes the wipe of the copy that the library makes.
+  - Limit that stays: the copies that Bouncy Castle makes of the key material inside its own objects cannot be reached; they stay in memory until they are collected. Since 11.3.0 `Tests/SecretWipeTests.cs` observes the wipe of the copy that the library makes.
 - [ ] **`PasswordHasherOptions.Default` and `Argon2PasswordHasherOptions.Default` are shared mutable instances.**
   - What and where: both are `public static readonly` fields named `Default`, made with `new()`, on classes whose properties have public setters (`Sources/Main/Hashing/PasswordHasherOptions.cs`, `Argon2PasswordHasherOptions.cs`), so a change through `Default` reaches every user of it. Confirmed.
   - Proposed fix: return a new instance from `Default`, or make the properties init-only (a change of the public API, so a major version). Effort: S to M.
@@ -159,7 +159,7 @@ Commit `b0ad808` added documentation comments. The comment audit reported the po
 
 Source: three read-only reviews of `master` at 11.2.0 (symmetric code, post-quantum code, PDF code), run on Windows. One finding was graded high, seven medium, the rest low. Register entries: HEIM-2027-001 to HEIM-2027-003.
 
-Done in 11.2.1 (owner's instruction of 2027-01-01: fix the high and the medium findings in the open pull request). Each has a test that fails on the code of 11.2.0, shown by a mutation run.
+Done in 11.3.0 (owner's instruction of 2027-01-01: fix the high and the medium findings in the open pull request). Each has a test that fails on the code of 11.2.0, shown by a mutation run.
 
 - [x] H1, `MlKemEnvelopedCms.Decrypt` let the platform search the certificate stores for a key. It now decrypts the ML-KEM recipient of the given certificate with that key only. Checked in a Linux container with OpenSSL 3.5.10; the CI runners cannot run the ML-KEM path.
 - [x] M1, the streaming AEAD accepted an empty or short key. Floor of 32 bytes.
@@ -171,7 +171,7 @@ Done in 11.2.1 (owner's instruction of 2027-01-01: fix the high and the medium f
 - [x] M7, the random source of the Bouncy Castle based classes read the operating system once. It reads it before each output.
 - [x] Found by the independent review of these fixes, and corrected with them: the weak-algorithm policy did not look at the time-stamp token (digest, imprint, authority key, a second extended key usage), and the two validators disagreed there; a token of the future made a certificate valid before its time; the size rule was asked of RSA and EC keys only (DSA with 1024 bits passed the Bouncy Castle validator); on a real connection the synchronous time-stamp call returned an answer that was complete after the limit.
 
-Done in 11.2.1 after a study of how to hold secrets in process memory (2027-01-01; `SecureString` is not recommended for new code, and on Linux and macOS it does not encrypt):
+Done in 11.3.0 after a study of how to hold secrets in process memory (2027-01-01; `SecureString` is not recommended for new code, and on Linux and macOS it does not encrypt):
 
 - [x] Key material, level 1: a `Span` overload of `IKeyDerivationFunction`, and buffers that never move for the sub-key of the streaming AEAD, the keys and the combined secret of `PqcEnvelopedCryptoService`, generated private keys and `ISecret.GetBytes()`. An independent review of the change added two rules: the fallback overload refuses a key of another length than the request, and `PqcEnvelopedCryptoService.Decrypt` refuses a wrapped key that is not a key length of AES before it allocates. The limits are stated on `SafeByteArray`. Tests: `Tests/SecretMemoryTests.cs`.
 - [x] Key material: the secrets that one class gives to the next as `byte[]` (shared secrets of the KEM classes and of the key agreement, the unwrapped key of the key wrap, the updated private key of HSS/LMS, the password bytes of Argon2id) are in buffers that never move, through the internal `SecretBytes`; the two classes that left a copy without a wipe are corrected. `SafeByteArray` stays out of public signatures and out of fields: a disposed-checking type for that is a subject of level 2.

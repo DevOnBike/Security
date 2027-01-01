@@ -30,7 +30,7 @@ How to read this file:
   high and seven graded medium; item G-H is new for them. Efforts and
   priorities were not estimated again, except where a sub-point says so.
   "On this branch" in an item now means "on `master` since commit
-  `7a10fc7`" unless the item names 11.2.1 or pull request #14.
+  `7a10fc7`" unless the item names 11.3.0 or pull request #14.
 - This file fixes nothing. Each proposed fix is a proposal. Effort and
   priority are estimates made for this file; the owner has not confirmed
   them.
@@ -251,8 +251,8 @@ cannot install.
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
 | a | Done for HEIM-2026-001 and HEIM-2026-002: released in 11.2.0 on 2026-12-22. Open: the fixes of HEIM-2027-001 to HEIM-2027-003 are not released; the targets give 2027-01-31 for severity high and 2027-04-01 for medium | Item G-H, sub-points a and b | S | Main session, owner, pipeline |
-| b | The time targets of [07-vulnerability-handling.md](07-vulnerability-handling.md), section 3, have never been measured. Done on 2027-01-01 for the two entries of 2026: two days from the finding to the fixed version on nuget.org ([registers/vulnerabilities.md](registers/vulnerabilities.md), notes). The date of a triage decision is not recorded for them | For the entries of 2027-01-01, record the date of the release of 11.2.1 against the targets | S | This folder, after the release |
-| c | 11.2.0 mixes security fixes with other changes | For later fixes, release a patch version that holds the fix only. 11.2.1, as it is in the working tree, is such a version, with one change of the build beside the fixes (`CHANGELOG.md`, section 11.2.1); not released | S for each release | Owner |
+| b | The time targets of [07-vulnerability-handling.md](07-vulnerability-handling.md), section 3, have never been measured. Done on 2027-01-01 for the two entries of 2026: two days from the finding to the fixed version on nuget.org ([registers/vulnerabilities.md](registers/vulnerabilities.md), notes). The date of a triage decision is not recorded for them | For the entries of 2027-01-01, record the date of the release of 11.3.0 against the targets | S | This folder, after the release |
+| c | 11.2.0 mixes security fixes with other changes | For later fixes, release a patch version that holds the fix only. 11.3.0, as it is on branch `cra-file` since 2027-01-02, is not such a version: it holds the fixes of 2027-01-01 together with a new public class and other changes for key material in memory (`CHANGELOG.md`, section 11.3.0); not released | S for each release | Owner |
 | d | No fix for the 10.x line | None proposed: the line is not supported (owner's decision of 2026-12-22); see G-I-2a, sub-point b | None | None |
 
 Priority: 1 (a known weakness in a released version).
@@ -264,7 +264,7 @@ that one was made.
 
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
-| a | No record of a security review before a release, and the place of the records is not decided. 11.2.0 was released on 2026-12-22 without a record. A review of the released version was made on 2027-01-01 (item G-H); it is not that record | Decide where the records live; decide whether the review of 2027-01-01 is written up as the record for 11.2.0; write a record before the next major or minor release ([07-vulnerability-handling.md](07-vulnerability-handling.md), section 11) | S | Owner |
+| a | No record of a security review before a release, and the place of the records is not decided. 11.2.0 was released on 2026-12-22 without a record. A review of the released version was made on 2027-01-01 (item G-H); it is not that record | Decide where the records live; decide whether the review of 2027-01-01 is written up as the record for 11.2.0; write a record before the next major or minor release, which is 11.3.0 since 2027-01-02 ([07-vulnerability-handling.md](07-vulnerability-handling.md), section 11) | S | Owner |
 | b | The macOS job is switched off | Switch it on again when the hosted runners pick the job up, or state macOS as not tested in the user information | S | Owner |
 | c | No fuzz harness and no vectors from NIST ACVP | Items G-I-2j, sub-point a, and G-I-2e, sub-point e | M | Product work |
 | d | The coverage figures are from a run before the last product commits | Read them again from a run on the release commit | S | This folder |
@@ -386,24 +386,24 @@ of sub-points e to k (graded minor by the owner, or low by the reviewer).
 Source: [registers/vulnerabilities.md](registers/vulnerabilities.md), entries
 HEIM-2027-001 to HEIM-2027-003; [02-risk-assessment.md](02-risk-assessment.md),
 section 6.25; `docs/hardening-plan.md`, section "Findings of the review of
-the released 11.2.0 (2027-01-01)"; `CHANGELOG.md`, section 11.2.1.
+the released 11.2.0 (2027-01-01)"; `CHANGELOG.md`, section 11.3.0.
 
 Why it matters: the newest released version has one finding graded high and
 seven graded medium, and they are described on a public branch. Owner's
 instruction of 2027-01-01 (as the main session relayed it; not verified): fix
 them in pull request #14. The fixes and their tests are in the working tree
-of branch `cra-file` for 11.2.1; on 2027-01-01 they are not committed, not
+of branch `cra-file` for 11.3.0; on 2027-01-01 they are not committed, not
 merged and not released.
 
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
 | a | The fixes are not committed and have no CI run. The result of the independent review of the fixes (two reviewer agents of this project) is not known. The last local run of the suite is planned, not done | Finish the review, run the suite, commit and push; then record the commit, the CI runs and the result of the review in the register | S | Main session, then this folder |
-| b | The fixes are not merged and not released | Give or refuse the go-ahead for the merge of pull request #14 and for the publication of 11.2.1; the release run then produces the evidence, and the release is checked as 11.2.0 was ([evidence/README.md](evidence/README.md), section 3). Targets of [07-vulnerability-handling.md](07-vulnerability-handling.md), section 3: 2027-01-31 for severity high, 2027-04-01 for medium | S | Owner, pipeline, this folder |
+| b | The fixes are not merged and not released | Give or refuse the go-ahead for the merge of pull request #14 and for the publication of 11.3.0; the release run then produces the evidence, and the release is checked as 11.2.0 was ([evidence/README.md](evidence/README.md), section 3). Targets of [07-vulnerability-handling.md](07-vulnerability-handling.md), section 3: 2027-01-31 for severity high, 2027-04-01 for medium | S | Owner, pipeline, this folder |
 | c | The severity of the three entries is a proposal (CVSS 4.0 base scores 8.3, 8.2 and 6.9); for HEIM-2027-002 it differs from the reviewers' grade. No decision on advisories or on a CVE identifier | Approve or change the proposals; decide on the advisories | S | Owner |
 | d | The first affected version of each finding was not determined | Compare the classes concerned in the earlier versions with the fixes; needed for an advisory | M | This folder, on the owner's request |
 | e | The low findings of the review (17 entries in `docs/hardening-plan.md`, by subject only) are not started, have no register row and are not rated; it is not established whether one of them is a vulnerability | Go-ahead for each; decide whether they get a register row, as the deferred findings of HEIM-2026-003 did | S to M each | Owner, then product work |
 | f | The reviewers and the local suite ran on Windows. The ML-KEM path of `MlKemEnvelopedCms` cannot run on the CI runners (main session's statement: their OpenSSL is older than 3.5), so CI does not show the fix of H1 at work; it was run by hand in a Linux container. Nothing ran on macOS | A CI job in a container with OpenSSL 3.5 or later for the ML-KEM tests | M | Pipeline, with the owner's go-ahead |
-| g | After the merge the records describe 11.2.0 where 11.2.1 differs: the risk rows of [02-risk-assessment.md](02-risk-assessment.md), section 6.25, the rows of [00-inventory.md](00-inventory.md) named at its top, and the conditions of use and the update instructions of [05-user-information.md](05-user-information.md) (new limits: key length of the streaming AEAD, length of FF1 text, accepted digests, time-stamp authorities, time-out) | Assess the rows again and update the three files against the committed code | M | This folder, after the merge |
+| g | After the merge the records describe 11.2.0 where 11.3.0 differs: the risk rows of [02-risk-assessment.md](02-risk-assessment.md), section 6.25, the rows of [00-inventory.md](00-inventory.md) named at its top, and the conditions of use and the update instructions of [05-user-information.md](05-user-information.md) (new limits: key length of the streaming AEAD, length of FF1 text, accepted digests, time-stamp authorities, time-out) | Assess the rows again and update the three files against the committed code | M | This folder, after the merge |
 | h | The findings were described on a public branch before a fixed version exists, and the fix was not made in the private fork of an advisory ([07-vulnerability-handling.md](07-vulnerability-handling.md), section 4, step 1). It is the second time | Decide whether the rule stays as written, with fixes made in a private fork from now on, or whether it is changed to what is done | S | Owner |
 | i | `docs/hardening-plan.md` records two changes of outside guidance read on 2027-01-01 (a NIST page on the transition to post-quantum algorithms; CVE entries for Bouncy Castle versions before the pinned 2.7.0). They are not assessed in this folder and were not verified for it | Decide what follows for the library; then update [02-risk-assessment.md](02-risk-assessment.md), rows B6-1 and P15-2, and the user information | M | Owner, then this folder |
 

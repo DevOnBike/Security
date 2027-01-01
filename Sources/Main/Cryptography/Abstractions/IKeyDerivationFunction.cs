@@ -42,7 +42,7 @@
         /// with a buffer that is wiped after use and that cannot move, for example <see cref="SafeByteArray.Create(int)"/>:
         /// the key then exists in that one place only. The result is equal to that of the other overload.
         /// <para>
-        /// The implementation given here is for an implementation of this interface that was written before 11.2.1: it
+        /// The implementation given here is for an implementation of this interface that was written before 11.3.0: it
         /// calls the other overload, copies the key and wipes the array. It throws
         /// <see cref="System.Security.Cryptography.CryptographicException"/> when that overload returns a key of another
         /// length than it was asked for: a shorter key must not be used as if it were the longer one. The

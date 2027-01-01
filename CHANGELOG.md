@@ -3,11 +3,12 @@
 Changes of the NuGet package `DevOnBike.Heimdall` that a caller can see. The newest version is first.
 Only the 11.x line is supported ([SECURITY.md](SECURITY.md)).
 
-## 11.2.1
+## 11.3.0
 
 Security fixes for eight findings of a review of the released 11.2.0 (register entries HEIM-2027-001 to
-HEIM-2027-003 in `compliance/cra/registers/vulnerabilities.md`). No data format changed: 11.2.1 reads what 11.2.0
-wrote, and 11.2.0 reads what 11.2.1 writes.
+HEIM-2027-003 in `compliance/cra/registers/vulnerabilities.md`). No data format changed: 11.3.0 reads what 11.2.0
+wrote, and 11.2.0 reads what 11.3.0 writes. The version is a minor one because it also adds a public class,
+`ProtectedSecret` (under "Added"). No version 11.2.1 exists.
 
 ### Read before you update
 
@@ -15,7 +16,7 @@ These changes can turn a call that worked into an exception, or a result that wa
 
 - **Streaming AES-GCM refuses a key shorter than 32 bytes.** `MicrosoftStreamingAesGcm` and
   `BouncyCastleStreamingAesGcm` raise `ArgumentException` for it, before they read or write anything. Before, a key
-  of any length was accepted, also an empty one. 11.2.1 cannot read a stream that was written under a shorter key:
+  of any length was accepted, also an empty one. 11.3.0 cannot read a stream that was written under a shorter key:
   decrypt it with 11.2.0 and encrypt it again under a key of 32 bytes or more.
 - **FF1 refuses text longer than 256 characters.** `CreditCardFpe` raises `ArgumentException` above 256 digits
   (before: no limit). `EmailFpe` raises it above 256 characters before the `@` (before: 1024). To read a longer value
