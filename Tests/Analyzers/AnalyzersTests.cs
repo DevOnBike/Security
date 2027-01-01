@@ -1,0 +1,388 @@
+using DevOnBike.Heimdall.Analyzers;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+namespace DevOnBike.Security.Tests.Analyzers
+{
+    /// <summary>
+    /// The rules of <c>Sources/Analyzers</c> (HMD001 - HMD005) against small snippets: each rule must report the
+    /// wrong shape, and must stay silent on the correct shape that looks like it.
+    /// </summary>
+    public sealed class AnalyzersTests
+    {
+        private const string Prelude = @"
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+
+public class Outcome { public int Result { get; set; } }
+";
+
+        [Theory]
+        [InlineData("public class C { public async void Run() { await Task.Yield(); } }")]
+        [InlineData("public class C { public void Run() { Action a = async () => await Task.Yield(); a(); } }")]
+        [InlineData("public class C { public void Run() { Action<int> a = async x => await Task.Yield(); a(1); } }")]
+        [InlineData("public class C { public void Run() { Action a = async delegate { await Task.Yield(); }; a(); } }")]
+        [InlineData("public class C { public void Run() { async void Local() { await Task.Yield(); } Local(); } }")]
+        public async Task AsyncVoid_Should_Report_WhenNoTaskHoldsTheException(string type)
+        {
+            // Act
+            var ids = await RunAsync(new AsyncVoidAnalyzer(), Prelude + type);
+
+            // Assert
+            Assert.Equal(["HMD001"], ids);
+        }
+
+        [Theory]
+        [InlineData("public class C { public async Task RunAsync() { await Task.Yield(); } }")]
+        [InlineData("public class C { public void Run() { } }")]
+        [InlineData("public class C { public Task RunAsync() { return Task.Run(async () => await Task.Yield()); } }")]
+        [InlineData("public class C { public async Task RunAsync() { async Task Local() { await Task.Yield(); } await Local(); } }")]
+        public async Task AsyncVoid_Should_ReportNothing_WhenATaskIsReturned(string type)
+        {
+            // Act
+            var ids = await RunAsync(new AsyncVoidAnalyzer(), Prelude + type);
+
+            // Assert
+            Assert.Empty(ids);
+        }
+
+        [Theory]
+        [InlineData("Work().GetAwaiter().GetResult();")]
+        [InlineData("var n = Number().Result;")]
+        [InlineData("Work().Wait();")]
+        [InlineData("Work().Wait(100);")]
+        [InlineData("Valued().GetAwaiter().GetResult();")]
+        [InlineData("var n = ValuedNumber().Result;")]
+        // the shapes that a check of the text of the call does not see
+        [InlineData("Work().ConfigureAwait(false).GetAwaiter().GetResult();")]
+        [InlineData("var n = Number().ConfigureAwait(false).GetAwaiter().GetResult();")]
+        [InlineData("Valued().ConfigureAwait(false).GetAwaiter().GetResult();")]
+        [InlineData("var awaiter = Work().GetAwaiter(); awaiter.GetResult();")]
+        [InlineData("var pending = Work(); pending?.Wait();")]
+        [InlineData("var pending = Number(); var n = pending?.Result;")]
+        [InlineData("Task.WaitAll(Work(), Work());")]
+        [InlineData("Task.WaitAny(Work(), Work());")]
+        [InlineData("Derived().Wait();")]
+        public async Task SyncOverAsync_Should_Report_WhenCodeBlocksOnATask(string statement)
+        {
+            // Arrange
+            var source = Blocking(statement);
+
+            // Act
+            var ids = await RunAsync(new SyncOverAsyncAnalyzer(), source);
+
+            // Assert
+            Assert.Equal(["HMD002"], ids);
+        }
+
+        [Theory]
+        [InlineData("gate.Wait();")]
+        [InlineData("var v = outcome.Result;")]
+        [InlineData("var v = other.GetResult();")]
+        [InlineData("var name = nameof(Task<int>.Result);")]
+        [InlineData("var pending = Number(); var name = nameof(pending.Result);")]
+        [InlineData("var pending = Work(); var done = pending.IsCompleted;")]
+        public async Task SyncOverAsync_Should_ReportNothing_WhenNothingBlocksOnATask(string statement)
+        {
+            // Arrange
+            var source = Blocking(statement);
+
+            // Act
+            var ids = await RunAsync(new SyncOverAsyncAnalyzer(), source);
+
+            // Assert
+            Assert.Empty(ids);
+        }
+
+        [Fact]
+        public async Task SyncOverAsync_Should_ReportNothing_WhenTheTaskIsAwaited()
+        {
+            // Arrange
+            var source = Prelude + "public class C { public async Task<int> RunAsync(Task<int> pending) { await Task.Yield(); return await pending.ConfigureAwait(false); } }";
+
+            // Act
+            var ids = await RunAsync(new SyncOverAsyncAnalyzer(), source);
+
+            // Assert
+            Assert.Empty(ids);
+        }
+
+        [Theory]
+        [InlineData("var s = $\"{amount}\";")]
+        [InlineData("var s = $\"{amount:F2}\";")]
+        [InlineData("var s = $\"{ratio:P0}\";")]
+        [InlineData("var s = $\"{single}\";")]
+        [InlineData("var s = $\"{maybe}\";")]
+        [InlineData("var s = $\"{when}\";")]
+        [InlineData("var s = $\"{when:d}\";")]
+        [InlineData("var s = $\"{offset:G}\";")]
+        [InlineData("var s = $\"{day}\";")]
+        [InlineData("var s = $\"{hour:t}\";")]
+        [InlineData("var s = $\"{span:g}\";")]
+        [InlineData("var s = $\"{count:N0}\";")]
+        [InlineData("var s = $\"{count:#,##0}\";")]
+        [InlineData("var s = $\"{count,8:N0}\";")]
+        [InlineData("builder.Append($\"{amount}\");")]
+        [InlineData("builder.AppendLine($\"{amount,10:F2}\");")]
+        [InlineData("var s = string.Format(CultureInfo.InvariantCulture, $\"{amount:F2}\");")]
+        [InlineData("throw new InvalidOperationException($\"{amount}\");")]
+        // the shape of a PDF rectangle
+        [InlineData("var s = $\"/Rect [{ratio} {ratio} {ratio} {ratio}]\";")]
+        public async Task CultureSensitiveInterpolation_Should_Report_WhenAHoleUsesTheAmbientCulture(string statement)
+        {
+            // Arrange
+            var source = Interpolation(statement);
+
+            // Act
+            var ids = await RunAsync(new CultureSensitiveInterpolationAnalyzer(), source);
+
+            // Assert
+            Assert.Equal(["HMD003"], ids);
+        }
+
+        [Theory]
+        [InlineData("var s = $\"{amount}\" + $\"{ratio}\";", "2 value(s)", "first: decimal")]
+        [InlineData("var s = $\"{name}: {ratio:F1} / {amount}\" + \" - \" + $\"{when}\";", "3 value(s)", "first: double")]
+        [InlineData("builder.Append($\"{maybe}\" + $\"{when}\");", "2 value(s)", "first: decimal?")]
+        public async Task CultureSensitiveInterpolation_Should_ReportOnce_WhenTheExpressionHasSeveralHoles(
+            string statement, string count, string first)
+        {
+            // Arrange
+            var source = Interpolation(statement);
+
+            // Act
+            var messages = await AnalyzerHarness.RunMessagesAsync(new CultureSensitiveInterpolationAnalyzer(), source);
+
+            // Assert: one report per expression, because one edit corrects it
+            var message = Assert.Single(messages);
+            Assert.Contains(count, message);
+            Assert.Contains(first, message);
+        }
+
+        [Theory]
+        // types and formats that give the same text in every culture
+        [InlineData("var s = $\"{name} {count} {flag} {id}\";")]
+        [InlineData("var s = $\"{count:D5} {count:X8} {kind}\";")]
+        // the formats of an enum give the name or the number
+        [InlineData("var s = $\"{kind:G} {kind:F} {kind:D}\";")]
+        [InlineData("var s = $\"{when:o} {when:s} {when:u} {when:R} {offset:O}\";")]
+        [InlineData("var s = $\"{day:o} {hour:R}\";")]
+        [InlineData("var s = $\"{span} {span:c}\";")]
+        // the value is rendered before the hole: the hole is a string
+        [InlineData("var s = $\"{amount.ToString(\"F2\", CultureInfo.InvariantCulture)}\";")]
+        public async Task CultureSensitiveInterpolation_Should_ReportNothing_WhenNoHoleDependsOnTheCulture(string statement)
+        {
+            // Arrange
+            var source = Interpolation(statement);
+
+            // Act
+            var ids = await RunAsync(new CultureSensitiveInterpolationAnalyzer(), source);
+
+            // Assert
+            Assert.Empty(ids);
+        }
+
+        [Theory]
+        [InlineData("var s = string.Create(CultureInfo.InvariantCulture, $\"{amount:F2} {when}\");")]
+        [InlineData("var s = string.Create(CultureInfo.CurrentCulture, $\"{amount:F2}\");")]
+        [InlineData("builder.Append(CultureInfo.InvariantCulture, $\"{amount}\");")]
+        [InlineData("builder.AppendLine(CultureInfo.InvariantCulture, $\"{amount}\" + $\"{ratio}\");")]
+        [InlineData("FormattableString f = $\"{amount}\"; var s = f.ToString(CultureInfo.InvariantCulture);")]
+        [InlineData("IFormattable f = $\"{amount}\"; var s = f.ToString(null, CultureInfo.InvariantCulture);")]
+        [InlineData("var s = FormattableString.Invariant($\"{amount} {when}\");")]
+        public async Task CultureSensitiveInterpolation_Should_ReportNothing_WhenTheCallerChoosesTheProvider(string statement)
+        {
+            // Arrange
+            var source = Interpolation(statement);
+
+            // Act
+            var ids = await RunAsync(new CultureSensitiveInterpolationAnalyzer(), source);
+
+            // Assert
+            Assert.Empty(ids);
+        }
+
+        [Theory]
+        [InlineData("catch (Exception) { throw new InvalidOperationException(\"failed\"); }")]
+        [InlineData("catch { throw new InvalidOperationException(\"failed\"); }")]
+        [InlineData("catch (FormatException) { throw new System.Security.Cryptography.CryptographicException(\"failed\"); }")]
+        // one member of the exception is not the exception
+        [InlineData("catch (Exception e) { throw new InvalidOperationException(e.Message); }")]
+        [InlineData("catch (Exception e) { throw new InvalidOperationException(e?.Message); }")]
+        [InlineData("catch (Exception e) { throw new InvalidOperationException(e.GetType().Name); }")]
+        // the `throw;` helps the other branch only
+        [InlineData("catch (Exception e) { if (e is TimeoutException) { throw new InvalidOperationException(\"failed\"); } throw; }")]
+        public async Task LostCause_Should_Report_WhenTheNewExceptionHasNoCause(string handler)
+        {
+            // Arrange
+            var source = Handling(handler);
+
+            // Act
+            var ids = await RunAsync(new LostCauseAnalyzer(), source);
+
+            // Assert
+            Assert.Equal(["HMD004"], ids);
+        }
+
+        [Theory]
+        [InlineData("catch (Exception e) { throw new InvalidOperationException(\"failed\", e); }")]
+        [InlineData("catch (Exception e) when (e is not OutOfMemoryException) { throw new System.Security.Cryptography.CryptographicException(\"failed\", e); }")]
+        [InlineData("catch (Exception e) { Console.WriteLine(e); throw new InvalidOperationException(\"failed\"); }")]
+        [InlineData("catch (Exception e) { throw new InvalidOperationException(e.ToString()); }")]
+        [InlineData("catch (Exception e) { throw new InvalidOperationException(e?.ToString()); }")]
+        [InlineData("catch (Exception) { throw; }")]
+        [InlineData("catch (Exception) { }")]
+        // the new type cannot hold a cause
+        [InlineData("catch (Exception) { throw new NoCauseException(); }")]
+        public async Task LostCause_Should_ReportNothing_WhenTheCauseIsKept(string handler)
+        {
+            // Arrange
+            var source = Handling(handler);
+
+            // Act
+            var ids = await RunAsync(new LostCauseAnalyzer(), source);
+
+            // Assert
+            Assert.Empty(ids);
+        }
+
+        [Theory]
+        [InlineData("public Guid? Get(bool isOk, Guid value) { return isOk ? value : default; }")]
+        [InlineData("public int? Get(bool isOk, int value) { return isOk ? default : value; }")]
+        [InlineData("public DateTimeOffset? Get(bool isOk, DateTimeOffset value) { return isOk ? value : default; }")]
+        [InlineData("public int? Get(int kind) { int? result = kind switch { 1 => 5, _ => default }; return result; }")]
+        public async Task NullableDefault_Should_Report_WhenDefaultIsNotNull(string method)
+        {
+            // Act
+            var ids = await RunAsync(new NullableDefaultAnalyzer(), Prelude + "public class C { " + method + " }");
+
+            // Assert
+            Assert.Equal(["HMD005"], ids);
+        }
+
+        [Theory]
+        [InlineData("public Guid? Get(bool isOk, Guid value) { return isOk ? value : null; }")]
+        [InlineData("public Guid? Get(bool isOk, Guid? value) { return isOk ? value : default; }")]
+        [InlineData("public Guid? Get(bool isOk, Guid value) { return isOk ? value : default(Guid); }")]
+        [InlineData("public Guid Get(bool isOk, Guid value) { return isOk ? value : default; }")]
+        [InlineData("public string Get(bool isOk, string value) { return isOk ? value : default; }")]
+        [InlineData("public Guid? Get() { return default; }")]
+        public async Task NullableDefault_Should_ReportNothing_WhenDefaultIsWhatItLooksLike(string method)
+        {
+            // Act
+            var ids = await RunAsync(new NullableDefaultAnalyzer(), Prelude + "public class C { " + method + " }");
+
+            // Assert
+            Assert.Empty(ids);
+        }
+
+        [Fact]
+        public void EveryRule_Should_HaveItsOwnId_AndBeAnErrorInTheLibrary()
+        {
+            // Arrange
+            DiagnosticAnalyzer[] analyzers =
+            [
+                new AsyncVoidAnalyzer(),
+                new SyncOverAsyncAnalyzer(),
+                new CultureSensitiveInterpolationAnalyzer(),
+                new LostCauseAnalyzer(),
+                new NullableDefaultAnalyzer()
+            ];
+
+            // Act
+            var ids = analyzers.SelectMany(x => x.SupportedDiagnostics).Select(x => x.Id).ToArray();
+            var exported = typeof(AsyncVoidAnalyzer).Assembly.GetTypes()
+                .Count(x => !x.IsAbstract && typeof(DiagnosticAnalyzer).IsAssignableFrom(x));
+
+            // Assert: no rule of the assembly is missing here, and no id is used twice
+            Assert.Equal(exported, analyzers.Length);
+            Assert.Equal(ids.Length, ids.Distinct().Count());
+
+            // Assert: the project file of the library turns each of them into an error
+            var project = File.ReadAllText(LibraryProjectPath());
+
+            Assert.All(ids, id => Assert.Contains(id + ";", WarningsAsErrors(project) + ";"));
+        }
+
+        private static string WarningsAsErrors(string project)
+        {
+            const string open = "<WarningsAsErrors>";
+            var start = project.IndexOf(open, StringComparison.Ordinal);
+
+            Assert.True(start >= 0, "Main.csproj has no WarningsAsErrors element");
+
+            var end = project.IndexOf("</WarningsAsErrors>", start, StringComparison.Ordinal);
+
+            return project.Substring(start + open.Length, end - start - open.Length);
+        }
+
+        private static string LibraryProjectPath()
+        {
+            for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
+            {
+                var candidate = Path.Combine(directory.FullName, "Sources", "Main", "Main.csproj");
+
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            throw new FileNotFoundException("Sources/Main/Main.csproj was not found above " + AppContext.BaseDirectory);
+        }
+
+        private static string Blocking(string statement)
+        {
+            return Prelude + @"
+public class Other { public int GetResult() { return 1; } }
+public class DerivedTask : Task { public DerivedTask() : base(() => { }) { } }
+
+public class C
+{
+    private readonly SemaphoreSlim gate = new SemaphoreSlim(1);
+    private readonly Outcome outcome = new Outcome();
+    private readonly Other other = new Other();
+    private Task Work() { return Task.CompletedTask; }
+    private Task<int> Number() { return Task.FromResult(1); }
+    private ValueTask Valued() { return default; }
+    private ValueTask<int> ValuedNumber() { return default; }
+    private DerivedTask Derived() { return new DerivedTask(); }
+    public void Run()
+    {
+        " + statement + @"
+    }
+}";
+        }
+
+        private static string Interpolation(string statement)
+        {
+            return @"
+using System;
+using System.Globalization;
+using System.Text;
+
+public enum Kind { One, Two }
+
+public class C
+{
+    public void Run(
+        string name, int count, bool flag, Guid id, Kind kind, decimal amount, double ratio, float single, decimal? maybe,
+        DateTime when, DateTimeOffset offset, DateOnly day, TimeOnly hour, TimeSpan span, StringBuilder builder)
+    {
+        " + statement + @"
+    }
+}";
+        }
+
+        private static string Handling(string handler)
+        {
+            return Prelude + "public class NoCauseException : Exception { } "
+                + "public class C { public void Run() { try { Console.WriteLine(); } " + handler + " } }";
+        }
+
+        private static Task<IReadOnlyList<string>> RunAsync(DiagnosticAnalyzer analyzer, string source)
+        {
+            return AnalyzerHarness.RunAsync(analyzer, source);
+        }
+    }
+}

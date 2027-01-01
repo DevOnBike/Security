@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Roslyn analyzers target netstandard2.0: they run inside the compiler and the IDE host. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DevOnBike.Heimdall.Analyzers</RootNamespace>
+    <AssemblyName>DevOnBike.Heimdall.Analyzers</AssemblyName>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <!-- Build-time tooling of this repository only: it is not published and is no dependency of the package. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The version is in Directory.Packages.props. It must not be newer than the compiler of the oldest SDK
+         that builds this repository: the compiler then refuses the analyzer (CS9057) and every rule is silent. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- AnalyzerReleases.Shipped.md and AnalyzerReleases.Unshipped.md are not listed here on purpose:
+       Microsoft.CodeAnalysis.Analyzers adds them as AdditionalFiles itself. -->
+
+</Project>

@@ -27,4 +27,13 @@
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
   </ItemGroup>
+  <!--
+    The compiler platform that Sources/Analyzers is built against, and that the analyzer tests run. It is the
+    version of the compiler in the .NET 10.0.100 SDK. Do not raise it above the compiler of the oldest SDK that
+    builds this repository: the compiler then refuses the analyzer (CS9057) and every rule is silent.
+  -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="4.14.0" />
+  </ItemGroup>
 </Project>

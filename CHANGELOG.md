@@ -3,6 +3,18 @@
 Changes of the NuGet package `DevOnBike.Heimdall` that a caller can see. The newest version is first.
 Only the 11.x line is supported ([SECURITY.md](SECURITY.md)).
 
+## 11.2.1
+
+No change that a caller can see: no default, format, exception type or public member changed.
+
+### Packaging
+
+- The build of the library now runs five compiler rules of this repository (`Sources/Analyzers`): `async void`, a
+  thread that blocks on a task, an interpolated string that depends on the culture of the machine, a new exception
+  without the caught one, and `default` that is not `null` in a nullable value type. Each is a build error. They
+  reported nothing in the code of 11.2.0. The rules are build-time tooling: the package has the same files and the
+  same dependencies as 11.2.0.
+
 ## 11.2.0
 
 ### Read before you update

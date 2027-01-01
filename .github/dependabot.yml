@@ -18,6 +18,10 @@ updates:
         update-types: [ "version-update:semver-major" ]
       - dependency-name: "System.Security.Cryptography.Pkcs"
         update-types: [ "version-update:semver-major" ]
+      # The compiler platform of Sources/Analyzers must not be newer than the compiler of the oldest SDK
+      # that builds this repository (CS9057), so it is raised by hand together with the SDK.
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp"
+      - dependency-name: "Microsoft.CodeAnalysis.Analyzers"
 
   # Actions are pinned to commit SHAs; Dependabot moves the SHA and the version comment together.
   - package-ecosystem: "github-actions"
