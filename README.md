@@ -93,6 +93,10 @@ foreach (var signature in validator.Validate("report.signed.pdf", new PdfValidat
 ### Randomization
 - `IRandom` abstraction with a recommended default (`DefaultRandom`, wrapping `RandomNumberGenerator`) and a Bouncy Castle SP 800-90A CTR-DRBG alternative.
 
+### Key material in memory
+- **`ProtectedSecret`** — an `ISecret` for a key that an application keeps between two operations: pages of the operating system outside the managed heap, a page without access on each side, no access between two uses by default. `Protection` says what the system gave, and `ProtectedSecretOptions.Required` refuses less. It does not stop code that runs in the process, a debugger or an administrator; limits and measurements are in `CHANGELOG.md` and `docs/protected-secret-plan.md`.
+- `SafeByteArray` / `SafeByteSpan` — buffers for a key inside one operation, zeroed on dispose.
+
 ## Build & test
 
 ```bash

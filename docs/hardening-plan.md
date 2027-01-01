@@ -192,7 +192,7 @@ To do. Every item below is not started and needs the owner's go-ahead. They were
 - [ ] `CompositeMlKemEncapsulation`: check of the algorithm parameter. Effort: S.
 - [ ] Password hashers: the ranges that `Verify` accepts, and `NeedsRehash`. Effort: M.
 - [ ] Key derivation functions: one exception type for an output length above the maximum. Effort: S.
-- [ ] Key material, level 2: an optional buffer that is locked in memory and kept out of dumps, behind an interface, with the pinned buffer as the fallback. It needs a decision on the rule "no `unsafe`". Effort: M.
+- [ ] Key material, level 2: a holder that is locked in memory and kept out of dumps, behind `ISecret`, with the pinned buffer as the fallback. Stage 1 (`ProtectedSecret`) is in work on branch `cra-file` since 2027-01-01; its system calls brought the first `unsafe` code into the library, in two files (`AGENTS.md`). Plan, measurements and the stages that are not started: `docs/protected-secret-plan.md`. Effort: M.
 - [ ] Key material, level 3: signers and decryptors that hold a key handle (key store of the operating system, hardware module) and no key bytes. Effort: L.
 - [ ] `MicrosoftHpke.Open` and `BouncyCastleRandom.Fill`: exception type and size limit. Effort: S.
 - [ ] Build: nullable reference types, SourceLink, deterministic build, lock file. Effort: M.

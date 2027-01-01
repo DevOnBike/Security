@@ -81,6 +81,33 @@ These changes can turn a call that worked into an exception, or a result that wa
 - `IKeyDerivationFunction.DeriveKey(ikm, destination, label, context)`: derives into a buffer of the caller. The
   interface supplies it for an implementation that has only the earlier overload, so such an implementation still
   compiles and gives the same key.
+- `ProtectedSecret` (with `SecretProtection`, `ProtectedSecretOptions`, `SecretReader`): a holder for a key that an
+  application keeps between two operations. It is an `ISecret`, so every primitive takes it as a key. The secret is
+  in pages that the object gets from the operating system (Windows, Linux and macOS on 64 bits): outside the managed
+  heap, between two pages without access, and by default without access for any code between two uses. `Protection`
+  says what the system gave, and `ProtectedSecretOptions.Required` refuses less. Read these limits before you rely on
+  it (measurements: `docs/protected-secret-plan.md`):
+  - It protects a key between two uses, not during one. A primitive that takes the key copies it, as before.
+  - Code in the process, a debugger and a process that may trace this one are not stopped. On Linux such a process
+    reads a page without access through `/proc/<pid>/mem`.
+  - Windows does not keep the memory lock of a page without access, and macOS was not measured. On both a secret is
+    either without access at rest (the default; on Windows a full dump of the process did not hold it in the tests)
+    or locked in physical memory (`NoAccessAtRest = false`; it does not go to the page file, and a dump holds it).
+  - Every system limits locked memory. In the measurements Windows with its default working set locked 44 secrets,
+    and a Linux container with the usual limit of 64 KB locked 13. The secrets after those have no lock, and
+    `Protection` shows it.
+  - `SecretProtection.ExcludedFromCoreDump` (Linux) is for a core dump of the kernel. `createdump` and `dotnet-dump`
+    do not obey it.
+  - One use costs about 0.7 microseconds on Linux and 1.5 on Windows with no access at rest (measured). Each secret
+    takes at least one page.
+  - On other platforms, in a 32-bit process, and where the system refuses the pages, the secret is in an array that
+    never moves, and `Protection` is `None`.
+  - macOS: the class uses `mmap` there as on Linux. No test asks macOS for the state of the pages, and the macOS job
+    of CI runs only when it is started by hand.
+- The library now has `unsafe` code, in two files: the declarations of the system calls that `ProtectedSecret` needs
+  (`LibraryImport`, in the form of Microsoft's own code) and the span over its pages. Before this version it compiled
+  without `AllowUnsafeBlocks`. Nothing changes for a caller; it is stated here because a reviewer of the package may
+  look for it.
 
 ### Key material in memory
 

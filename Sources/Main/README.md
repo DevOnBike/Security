@@ -2,6 +2,7 @@
 - xchacha20 poly 1305 algorithm (pure .net + BouncyCastle - can be used interchanbly)
 - format preserving encryption (FPE using BouncyCastle)
 - default (recommended) IRandom implementation
+- `ProtectedSecret`: an `ISecret` that keeps a key in pages of the operating system between two uses and reports what the system gave (read its limits in the changelog)
 - hashers abstractions and implementation (for calculating digest and password hashers)
 - PDF signing (PAdES-B-B style invisible signatures, pure .net `SignedCms` + BouncyCastle - can be used interchangeably)
 

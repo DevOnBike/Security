@@ -37,7 +37,7 @@ travel as DER (PKCS#8 and SubjectPublicKeyInfo) unless the standard defines anot
 - Copy key material into `SafeByteArray.Create(length)` or a `SafeByteSpan` and dispose it on every path.
 - Never store a key in a field, log it, or put it into an exception message.
 - Compare tags and hashes with `CryptographicOperations.FixedTimeEquals`.
-- No `unsafe`; the library compiles without `AllowUnsafeBlocks`.
+- No `unsafe` in a primitive: the library allows it in `UnsafeNativeMethods.cs` and `SecretPages.cs` only (`AGENTS.md`).
 
 ## 5. Tests that must exist before the change is done
 

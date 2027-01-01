@@ -1,0 +1,50 @@
+namespace DevOnBike.Heimdall
+{
+    /// <summary>
+    /// What the operating system gave to one <see cref="ProtectedSecret"/>. Each value is the result of a call that
+    /// succeeded, not a request: read <see cref="ProtectedSecret.Protection"/> after <c>Create</c>, or name what you
+    /// need in <see cref="ProtectedSecretOptions.Required"/>.
+    /// </summary>
+    [Flags]
+    public enum SecretProtection
+    {
+        /// <summary>
+        /// The secret is in an array of the runtime that the garbage collector never moves (as
+        /// <see cref="SafeByteArray.Create(int)"/>) and that is wiped by <c>Dispose</c>. Nothing else.
+        /// </summary>
+        None = 0,
+
+        /// <summary>The secret is in pages that this object got from the operating system, outside the managed heap.</summary>
+        SystemPages = 1,
+
+        /// <summary>
+        /// The page before the pages of the secret and the page after them have no access, and the secret ends at the
+        /// last byte before the page after it. By the rules of the operating system a read or a write there is a
+        /// fault; the tests ask the system for the state of these pages and do not cause the fault.
+        /// </summary>
+        GuardPages = 2,
+
+        /// <summary>
+        /// The pages of the secret have no access, for any code of the process, while no reader is inside <c>Expose</c>.
+        /// A dump of the process that reads its memory as a debugger does (<c>MiniDumpWriteDump</c>, <c>createdump</c>
+        /// of .NET) did not hold such a secret in the tests. On Linux a process that may trace this one still reads the
+        /// page through <c>/proc/&lt;pid&gt;/mem</c>.
+        /// </summary>
+        NoAccessAtRest = 4,
+
+        /// <summary>
+        /// The system keeps the pages in physical memory (<c>VirtualLock</c>, <c>mlock</c>): they do not go to the page
+        /// file or the swap space. A hibernation file was not measured. Linux keeps the lock of a page without access. Windows does not, and macOS was not
+        /// measured: on both a secret has this value or <see cref="NoAccessAtRest"/>, never both, and
+        /// <see cref="ProtectedSecretOptions.NoAccessAtRest"/> chooses.
+        /// </summary>
+        LockedInMemory = 8,
+
+        /// <summary>
+        /// Linux: the kernel accepted the mark that asks it to leave the pages out of a core dump that it writes
+        /// (<c>MADV_DONTDUMP</c>); such a dump was not tested. The dump tool of .NET (<c>createdump</c>,
+        /// <c>dotnet-dump</c>) does not obey the mark: it wrote a readable page that had it.
+        /// </summary>
+        ExcludedFromCoreDump = 16,
+    }
+}

@@ -383,6 +383,34 @@ namespace DevOnBike.Security.Tests
                 return Do(() => Assert.False(argon.Verify("another password", record)));
             });
 
+            // ---- a protected secret where the platform has no pages for it: the array is the secret
+            var withoutPages = new ProtectedSecretOptions { WithoutSystemPages = true };
+
+            yield return new("protected secret (array): create, read, dispose", false, () => Do(() =>
+            {
+                using var secret = ProtectedSecret.Create(Data, withoutPages);
+
+                Assert.True(secret.Expose(Data, static (bytes, data) => bytes.SequenceEqual(data)));
+            }));
+
+            yield return new("protected secret (array): the initializer fails after it wrote", true, () => Do(() =>
+                ProtectedSecret.Create(64, 0, static (bytes, _) =>
+                {
+                    bytes.Fill(7);
+
+                    throw new InvalidOperationException("the initializer failed");
+                }, withoutPages)));
+
+            yield return new("protected secret (array): a required protection is missing", true, () => Do(() =>
+                ProtectedSecret.Create(Data, new ProtectedSecretOptions { WithoutSystemPages = true, Required = SecretProtection.SystemPages })));
+
+            yield return new("protected secret: the key of an AEAD", false, () =>
+            {
+                var key = ProtectedSecret.CreateRandom(32);
+
+                return Do(() => aesGcmMicrosoft.Encrypt(key, Data));
+            });
+
             // ---- the secret of the caller as an array
             yield return new("ISecret.GetBytes", false, () =>
             {
