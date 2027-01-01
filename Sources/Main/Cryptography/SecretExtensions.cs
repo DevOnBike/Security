@@ -22,7 +22,7 @@ namespace Microsoft.AspNetCore.DataProtection
         /// </summary>
         public static byte[] GetBytes(this ISecret secret)
         {
-            var secretBytes = GC.AllocateArray<byte>(secret.Length, pinned: true);
+            var secretBytes = DevOnBike.Heimdall.SecretBytes.Allocate(secret.Length);
             
             secret.WriteSecretIntoBuffer(new ArraySegment<byte>(secretBytes));
 

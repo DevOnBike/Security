@@ -86,7 +86,8 @@ These changes can turn a call that worked into an exception, or a result that wa
 
 More key material is now in a buffer that the garbage collector never moves, so the wipe after use does not leave an
 earlier copy behind: the sub-key of the streaming AEAD; the key encryption key, the data encryption key and the
-combined secret of `PqcEnvelopedCryptoService`; the private key of a generated key pair; the array of
+combined secret of `PqcEnvelopedCryptoService`; the private key of a generated key pair (also the decapsulation key
+of `MicrosoftHpke.GenerateKeyPair`); the array of
 `ISecret.GetBytes()`. The streaming AEAD and `PqcEnvelopedCryptoService` derive their keys through the new overload
 of `IKeyDerivationFunction`. The array that the earlier overload returns is an ordinary array, as before.
 
@@ -96,7 +97,8 @@ The same holds for the secrets that one class gives to the next as `byte[]`: the
 still a `byte[]` that the caller wipes, and that wipe no longer leaves an earlier copy of the array behind.
 `BouncyCastleAesKeyWrap.Wrap` and `MlKemEncapsulation` wipe the copies that they make themselves; the copies that
 Bouncy Castle makes inside its own objects (of a key encryption key, of the number of a key agreement) stay until
-they are collected.
+they are collected. `CreateKeyBuffer()` of `AbstractChaCha20Poly1305` and `AbstractXChaCha20Poly1305`, a protected
+member that the classes of the library do not call, returns an array that never moves.
 
 Not covered: where Bouncy Castle or the platform returns a secret as a new array (an unwrapped key, a private key
 encoding, the random bytes of a new data key, the secret of Composite ML-KEM), that array exists for a short time
@@ -110,11 +112,15 @@ allocates for that key, and does not try the earlier key derivation for it. The 
 
 ### Packaging
 
-- The build of the library now runs five compiler rules of this repository (`Sources/Analyzers`): `async void`, a
+- The build of the library now runs six compiler rules of this repository (`Sources/Analyzers`): `async void`, a
   thread that blocks on a task, an interpolated string that depends on the culture of the machine, a new exception
-  without the caught one, and `default` that is not `null` in a nullable value type. Each is a build error. They
-  reported nothing in the code of 11.2.0. The rules are build-time tooling: the package has the same files and the
-  same dependencies as 11.2.0.
+  without the caught one, `default` that is not `null` in a nullable value type, and a new ordinary `byte[]` for a
+  value that is a secret by its name. Each is a build error. The first five reported nothing in the code of 11.2.0.
+  The rules are build-time tooling: the package has the same files and the same dependencies as 11.2.0.
+- The tests now read every secret buffer that the library allocates on the heap after each operation, also after an
+  operation that failed, and require zeros in each buffer that the caller does not get (`Tests/SecretWipeTests.cs`).
+  The library reports these buffers to the tests through one internal field, which is `null` in a product. A buffer
+  on the stack is not seen.
 
 ## 11.2.0
 

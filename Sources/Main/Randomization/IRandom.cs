@@ -17,7 +17,11 @@
         void Fill(byte[] toFill);
         /// <summary>Fills the whole span with random bytes.</summary>
         void Fill(Span<byte> toFill);
-        /// <summary>Returns a new array of <paramref name="numBytes"/> random bytes.</summary>
+        /// <summary>
+        /// Returns a new array of <paramref name="numBytes"/> random bytes. It is an ordinary array, which the garbage
+        /// collector can move. For a key, fill a buffer that never moves (<see cref="SafeByteArray.Create(int)"/>)
+        /// with <see cref="Fill(Span{byte})"/>.
+        /// </summary>
         byte[] GenerateSeed(int numBytes);
     }
 }

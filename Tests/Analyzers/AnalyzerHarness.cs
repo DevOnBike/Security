@@ -19,6 +19,8 @@ namespace DevOnBike.Security.Tests.Analyzers
             "System.Runtime.dll",
             "System.Threading.dll",
             "System.Console.dll",
+            "System.Security.Cryptography.dll",
+            "System.Collections.dll",
         };
 
         /// <summary>The ids of the diagnostics that the analyzer reports for <paramref name="source"/>, in source order.</summary>

@@ -15,8 +15,9 @@ and it does not appear in the SBOM of the package.
 | `HMD003` | an interpolated string that depends on the culture of the machine | a PDF object, a stored record or the input of a hash gets a decimal comma on a machine with another culture |
 | `HMD004` | a `catch` block that throws a new exception without the caught one | the library translates exceptions into documented types; without the inner exception the cause is gone |
 | `HMD005` | `condition ? value : default` that goes into a nullable value type | `default` is the zero value there and not `null`, so "not set" becomes a real value |
+| `HMD006` | a new ordinary `byte[]` (`new byte[n]`, or a call of the platform or of another library that returns one) for a local, field, property, parameter or return value that is a secret by its name (`key`, `secret`, `seed`, `password`, `ikm`, `dek`, `kek` and similar) | the garbage collector moves an ordinary array and leaves the earlier bytes behind, so a wipe clears one copy of two; `SecretBytes` and `SafeByteArray.Create` give a buffer that never moves |
 
-All five are errors in `Sources/Main` (`WarningsAsErrors` in `Sources/Main/Main.csproj`). The tests and the benchmark
+All six are errors in `Sources/Main` (`WarningsAsErrors` in `Sources/Main/Main.csproj`). The tests and the benchmark
 project are not analysed.
 
 ## When a rule reports your code
@@ -63,3 +64,12 @@ project are not analysed.
   the one for that shape, and it is not switched on in this repository.
 - `HMD004` counts the caught exception as kept when the block gives it to any call. It does not check that the call
   stores it.
+- `HMD006` works by name. A secret under a neutral name (`buffer`, `output`) passes, and so does an array that a
+  local with a neutral name receives before a method returns it. A call of a method of this repository and a call
+  through a delegate are not reported. Also not reported: a deconstruction, `yield return`, an element of an array
+  as the target (`_keys[0] = ...`), a property of another library (`aes.Key`), a span over a new array
+  (`new byte[32].AsSpan()`), a name that joins a secret with a word of the other list (`keyAndNonce`), and a name
+  without word boundaries (`MASTERKEY`). Reported without need: a method that passes an existing array through
+  (`Interlocked.Exchange`), and a new array for a parameter `key` of a collection (`ContainsKey(span.ToArray())`). For an array that the platform or another library made, the shape that the
+  rule accepts is `SecretBytes.Own(call())`. `Tests/SecretWipeTests.cs` covers the other half: it reads every buffer
+  that does come from `SecretBytes` or `SafeByteArray.Create` after each operation.

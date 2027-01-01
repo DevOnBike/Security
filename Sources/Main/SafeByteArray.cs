@@ -52,7 +52,7 @@ namespace DevOnBike.Heimdall
         {
             ArgumentOutOfRangeException.ThrowIfNegative(length);
 
-            return new SafeByteArray(GC.AllocateArray<byte>(length, pinned: true));
+            return new SafeByteArray(SecretBytes.Allocate(length));
         }
 
         /// <summary>Overwrites the buffer with zeros. Does not throw.</summary>

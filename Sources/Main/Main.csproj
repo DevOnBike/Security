@@ -22,7 +22,7 @@
     <PackageIcon>logo.png</PackageIcon>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- The rules of Sources/Analyzers stop the build of the library. -->
-    <WarningsAsErrors>$(WarningsAsErrors);HMD001;HMD002;HMD003;HMD004;HMD005</WarningsAsErrors>
+    <WarningsAsErrors>$(WarningsAsErrors);HMD001;HMD002;HMD003;HMD004;HMD005;HMD006</WarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

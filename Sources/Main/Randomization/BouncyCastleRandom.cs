@@ -28,7 +28,9 @@ namespace DevOnBike.Heimdall.Randomization
                 throw new ArgumentOutOfRangeException(nameof(numBytes), "Seed length should be > 0");
             }
 
+#pragma warning disable HMD006 // random bytes for any purpose, as the interface states; the library takes no key from this method
             return _generator.GenerateSeed(numBytes);
+#pragma warning restore HMD006
         }
     }
 }

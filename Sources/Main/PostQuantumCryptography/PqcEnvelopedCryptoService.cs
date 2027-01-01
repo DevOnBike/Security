@@ -258,7 +258,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         private byte[] CombineAndDerive(byte[] classicSecret, byte[] pqcSecret, byte[] context)
         {
             // never moved by the garbage collector, so the wipe below removes the only copy
-            var combinedKey = GC.AllocateArray<byte>(classicSecret.Length + pqcSecret.Length, pinned: true);
+            var combinedKey = SecretBytes.Allocate(classicSecret.Length + pqcSecret.Length);
 
             Buffer.BlockCopy(classicSecret, 0, combinedKey, 0, classicSecret.Length);
             Buffer.BlockCopy(pqcSecret, 0, combinedKey, classicSecret.Length, pqcSecret.Length);
@@ -306,7 +306,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         // so that the wipe of the caller removes the only copy. The data of the caller is not put there.
         private static byte[] Decrypt(byte[] key, byte[] encrypted, byte[] nonce, byte[] tag, byte[] aad, bool secret)
         {
-            var decryptedBytes = secret ? GC.AllocateArray<byte>(encrypted.Length, pinned: true) : new byte[encrypted.Length];
+            var decryptedBytes = secret ? SecretBytes.Allocate(encrypted.Length) : new byte[encrypted.Length];
 
             using var aesGcm = CreateAesGcm(key);
 
@@ -342,7 +342,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         /// <summary>The KEK, derived directly into an array that the garbage collector never moves.</summary>
         private byte[] DeriveInPlace(byte[] data, ReadOnlySpan<byte> context)
         {
-            var key = GC.AllocateArray<byte>(32, pinned: true);
+            var key = SecretBytes.Allocate(32);
 
             try
             {

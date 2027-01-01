@@ -72,9 +72,7 @@ namespace DevOnBike.Heimdall.Cryptography
             // Bouncy Castle takes arrays, so the key material is copied once here, into an array that the garbage
             // collector never moves. This copy is wiped; the copies that Bouncy Castle makes of it inside its own
             // objects are not reachable and stay until they are collected.
-            var keyMaterial = GC.AllocateUninitializedArray<byte>(ikm.Length, pinned: true);
-
-            ikm.CopyTo(keyMaterial);
+            var keyMaterial = SecretBytes.Copy(ikm);
 
             try
             {

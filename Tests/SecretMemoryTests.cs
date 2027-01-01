@@ -380,6 +380,45 @@ namespace DevOnBike.Security.Tests
             Assert.True(NeverMoves(HChaCha20.CreateSubKeyBuffer()));
         }
 
+#if NET11_0_OR_GREATER
+#pragma warning disable SYSLIB5009 // HPKE of the platform is experimental
+        [RequiresPlatformFact(PlatformFeature.Hpke)]
+        public void Hpke_Should_GiveTheDecapsulationKey_InAnArrayThatNeverMoves()
+        {
+            var hpke = new MicrosoftHpke(PlatformSupport.HpkeSuite());
+            var (encapsulationKey, decapsulationKey) = hpke.GenerateKeyPair();
+            var plaintext = "sealed"u8.ToArray();
+
+            Assert.True(NeverMoves(decapsulationKey), "the private key is in an ordinary array");
+
+            // the array is a working key
+            var (encapsulatedSecret, ciphertext) = hpke.Seal(encapsulationKey, plaintext);
+
+            Assert.Equal(plaintext, hpke.Open(decapsulationKey, encapsulatedSecret, ciphertext));
+        }
+#pragma warning restore SYSLIB5009
+#endif
+
+        // A protected member for classes of a caller; the classes of the library do not call it.
+        [Fact]
+        public void CreateKeyBuffer_Should_GiveAnArrayThatNeverMoves()
+        {
+            Assert.True(NeverMoves(new ChaChaProbe().KeyBuffer()));
+            Assert.True(NeverMoves(new XChaChaProbe().KeyBuffer()));
+            Assert.Equal(32, new ChaChaProbe().KeyBuffer().Length);
+            Assert.Equal(32, new XChaChaProbe().KeyBuffer().Length);
+        }
+
+        private sealed class ChaChaProbe() : MicrosoftChaCha20Poly1305(new DefaultRandom())
+        {
+            public byte[] KeyBuffer() => CreateKeyBuffer();
+        }
+
+        private sealed class XChaChaProbe() : MicrosoftXChaCha20Poly1305(new DefaultRandom())
+        {
+            public byte[] KeyBuffer() => CreateKeyBuffer();
+        }
+
         // The state that the caller must store after each signature: it is a private key.
         [Fact]
         public void HssSigner_Should_GiveTheUpdatedPrivateKey_InAnArrayThatNeverMoves()
@@ -437,6 +476,18 @@ namespace DevOnBike.Security.Tests
             Assert.Equal(before, owned);
             Assert.All(source, b => Assert.Equal(0, b));
             Assert.Empty(SecretBytes.Allocate(0));
+
+            // the source is wiped also when the copy cannot be made: here the allocation of this flow fails
+            var left = RandomNumberGenerator.GetBytes(16);
+
+            using (var ledger = SecretBufferLedger.Start())
+            {
+                ledger.FailTheNextAllocationWith = new InvalidOperationException("no copy");
+
+                Assert.Throws<InvalidOperationException>(() => SecretBytes.Own(left));
+            }
+
+            Assert.All(left, b => Assert.Equal(0, b));
         }
 
         // The documented contract of the factory for an encoding that the caller made: the array is kept, not copied.

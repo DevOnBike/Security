@@ -34,7 +34,9 @@ namespace DevOnBike.Heimdall.Cryptography
 
             using var kdf = new SP800108HmacCounterKdf(ikm, _hashAlgorithm);
 
+#pragma warning disable HMD006 // this overload returns the array of the platform, as in 11.2.0; the overload with a destination is the one for a key
             return kdf.DeriveKey(label, context, outputLength);
+#pragma warning restore HMD006
         }
 
         /// <inheritdoc />

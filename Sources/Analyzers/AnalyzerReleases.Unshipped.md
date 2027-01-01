@@ -10,3 +10,4 @@ HMD002 | Reliability | Warning | blocking on a task
 HMD003 | Reliability | Warning | culture-sensitive interpolation
 HMD004 | Reliability | Warning | new exception without its cause
 HMD005 | Reliability | Warning | default is not null here
+HMD006 | Security | Warning | secret bytes in an array that can move

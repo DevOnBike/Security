@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace DevOnBike.Security.Tests.Analyzers
 {
     /// <summary>
-    /// The rules of <c>Sources/Analyzers</c> (HMD001 - HMD005) against small snippets: each rule must report the
+    /// The rules of <c>Sources/Analyzers</c> (HMD001 - HMD006) against small snippets: each rule must report the
     /// wrong shape, and must stay silent on the correct shape that looks like it.
     /// </summary>
     public sealed class AnalyzersTests
@@ -276,6 +276,165 @@ public class Outcome { public int Result { get; set; } }
             Assert.Empty(ids);
         }
 
+        [Theory]
+        // each source of a new ordinary array
+        [InlineData("var key = new byte[32];")]
+        [InlineData("byte[] sharedSecret = new byte[n];")]
+        [InlineData("var seed = span.ToArray();")]
+        [InlineData("var keyCopy = (byte[])data.Clone();")]
+        [InlineData("var passwordBytes = Encoding.UTF8.GetBytes(text);")]
+        [InlineData("var ikm = GC.AllocateUninitializedArray<byte>(n);")]
+        [InlineData("var kek = GC.AllocateArray<byte>(n, pinned: false);")]
+        [InlineData("var dek = GC.AllocateArray<byte>(n, pinned: flag);")]
+        // every array that the platform returns is an ordinary one
+        [InlineData("var key = RandomNumberGenerator.GetBytes(32);")]
+        [InlineData("var seed = Convert.FromBase64String(text);")]
+        [InlineData("var secretBytes = BitConverter.GetBytes(n);")]
+        [InlineData("using var ec = ECDsa.Create(); var privateKey = ec.ExportPkcs8PrivateKey();")]
+        // the shapes that are not a plain call
+        [InlineData("byte[] key = [.. span];")]
+        [InlineData("byte[] seed = [1, 2, 3];")]
+        [InlineData("var key = data[..16];")]
+        [InlineData("var key = list?.ToArray();")]
+        // each place that can receive it
+        [InlineData("byte[] key; key = new byte[32];")]
+        [InlineData("(byte[] PublicKey, byte[] PrivateKey) pair = (data, span.ToArray());")]
+        [InlineData("_key = span.ToArray();")]
+        [InlineData("Secret = new byte[32];")]
+        [InlineData("byte[] key = null; key ??= new byte[32];")]
+        [InlineData("var holder = new Holder { Key = new byte[32] };")]
+        [InlineData("var engine = new Engine(span.ToArray());")]
+        // behind a conversion, in brackets, in one branch
+        [InlineData("ReadOnlySpan<byte> key = new byte[32];")]
+        [InlineData("var key = (new byte[32]);")]
+        [InlineData("var key = flag ? data : new byte[32];")]
+        [InlineData("var key = data ?? new byte[32];")]
+        [InlineData("var key = n switch { 1 => data, _ => new byte[32] };")]
+        // the words of a name
+        [InlineData("var IKM = new byte[32];")]
+        [InlineData("var IKMBytes = new byte[32];")]
+        [InlineData("var key2 = new byte[32];")]
+        [InlineData("var session_key = new byte[32];")]
+        [InlineData("var subkey = new byte[32];")]
+        [InlineData("var keyToWrap = span.ToArray();")]
+        [InlineData("var privateKeyInfo = span.ToArray();")]
+        [InlineData("var keyInfo = span.ToArray();")]
+        [InlineData("var privateBytes = new byte[32];")]
+        public async Task SecretInOrdinaryArray_Should_Report_WhenASecretByItsNameGetsANewOrdinaryArray(string statement)
+        {
+            // Act
+            var ids = await RunAsync(new SecretInOrdinaryArrayAnalyzer(), Secrets(statement));
+
+            // Assert
+            Assert.Equal(["HMD006"], ids);
+        }
+
+        [Theory]
+        [InlineData("private readonly byte[] _masterKey = new byte[32];")]
+        [InlineData("public byte[] PrivateKey { get; } = new byte[32];")]
+        [InlineData("public byte[] CreateKeyBuffer() { return new byte[32]; }")]
+        [InlineData("public byte[] DeriveSecret(ReadOnlySpan<byte> span) => span.ToArray();")]
+        [InlineData("public byte[] Key { get { return new byte[32]; } }")]
+        [InlineData("public byte[] Key => new byte[32];")]
+        [InlineData("public void Run() { byte[] NewKey() { return new byte[32]; } NewKey(); }")]
+        [InlineData("public (byte[] EncapsulationKey, byte[] DecapsulationKey) Pair(byte[] data) { return (data, (byte[])data.Clone()); }")]
+        [InlineData("public async Task<byte[]> ReadKeyAsync() { var key = await File.ReadAllBytesAsync(\"k\"); return key; }")]
+        [InlineData("public async Task<byte[]> ReadKeyAsync() { var key = await File.ReadAllBytesAsync(\"k\").ConfigureAwait(false); return key; }")]
+        public async Task SecretInOrdinaryArray_Should_Report_WhenAMemberThatIsASecretByItsNameMakesTheArray(string member)
+        {
+            // Act
+            var ids = await RunAsync(new SecretInOrdinaryArrayAnalyzer(), SecretMembers(member));
+
+            // Assert
+            Assert.Equal(["HMD006"], ids);
+        }
+
+        [Theory]
+        // the array never moves
+        [InlineData("var key = SecretBytes.Allocate(32);")]
+        [InlineData("var key = GC.AllocateArray<byte>(32, pinned: true);")]
+        [InlineData("var key = GC.AllocateUninitializedArray<byte>(32, true);")]
+        // a method of this compilation: the rule reads its body, where it makes its array
+        [InlineData("var key = SecretBytes.Own(RandomNumberGenerator.GetBytes(32));")]
+        // the name says that the value is public, protected already, or about the secret
+        [InlineData("var publicKey = new byte[32];")]
+        [InlineData("var publicKeyOfThePrivateKey = new byte[32];")]
+        [InlineData("var wrappedKey = span.ToArray();")]
+        [InlineData("var encryptedDek = new byte[n];")]
+        [InlineData("var keyId = span.ToArray();")]
+        [InlineData("var keyLabel = Encoding.UTF8.GetBytes(text);")]
+        [InlineData("var passwordSalt = new byte[16];")]
+        [InlineData("var passwordHash = new byte[32];")]
+        [InlineData("var privateKeyHash = new byte[32];")]
+        [InlineData("var encryptedPrivateKey = span.ToArray();")]
+        [InlineData("var pubKey = span.ToArray();")]
+        // not on the heap, or the name of the element is not a secret
+        [InlineData("Span<byte> key = [1, 2, 3];")]
+        [InlineData("(byte[] PublicKey, byte[] Label) pair = (span.ToArray(), span.ToArray());")]
+        [InlineData("var keys = new byte[3][]; var key = keys[0];")]
+        // no word of the name is a secret: a word is not a part of a word
+        [InlineData("var buffer = new byte[32];")]
+        [InlineData("var output = span.ToArray();")]
+        [InlineData("var monkey = new byte[4];")]
+        [InlineData("var keyboard = new byte[4];")]
+        [InlineData("var turnkeys = new byte[4];")]
+        // not a new array of bytes
+        [InlineData("var keySizes = new int[3];")]
+        [InlineData("var keys = new byte[3][];")]
+        [InlineData("var key = data;")]
+        [InlineData("var key = Other();")]
+        [InlineData("var keyBits = span.ToArray().Length * 8;")]
+        [InlineData("var keyText = text.ToCharArray();")]
+        // the place that receives the array is not a secret by its name
+        [InlineData("var holder = new Holder { Label = new byte[32] };")]
+        [InlineData("var engine = new Engine(data); engine.Use(span.ToArray());")]
+        [InlineData("Func<byte[]> make = () => new byte[32]; var key = make();")]
+        public async Task SecretInOrdinaryArray_Should_ReportNothing_WhenTheArrayNeverMovesOrTheNameIsNotASecret(string statement)
+        {
+            // Act
+            var ids = await RunAsync(new SecretInOrdinaryArrayAnalyzer(), Secrets(statement));
+
+            // Assert
+            Assert.Empty(ids);
+        }
+
+        [Theory]
+        [InlineData("public byte[] CreateBuffer() { return new byte[32]; }")]
+        [InlineData("private readonly byte[] _label = new byte[32];")]
+        [InlineData("public byte[] GetPublicKey() { return new byte[32]; }")]
+        // the verb of a member says that the result is the protected form
+        [InlineData("public byte[] WrapKey(ReadOnlySpan<byte> span) => span.ToArray();")]
+        [InlineData("public byte[] HashPassword(string text) { return Encoding.UTF8.GetBytes(text); }")]
+        // a lambda has no name, and the name of the method around it is not the name of its result
+        [InlineData("public byte[] DeriveKey(byte[] data) { Func<byte[]> label = () => new byte[4]; label(); return data; }")]
+        [InlineData("public (byte[] EncapsulationKey, byte[] Ciphertext) Pair(byte[] data) { return ((byte[])data.Clone(), (byte[])data.Clone()); }")]
+        [InlineData("private Task<byte[]> OwnAsync() { return Task.FromResult(new byte[0]); } public async Task RunAsync() { var key = await OwnAsync().ConfigureAwait(false); }")]
+        // a limit of the rule, stated in its summary: it does not follow a local with a neutral name
+        [InlineData("public byte[] DeriveKey() { var output = new byte[32]; return output; }")]
+        public async Task SecretInOrdinaryArray_Should_ReportNothing_ForAMemberThatIsNotASecretByItsName(string member)
+        {
+            // Act
+            var ids = await RunAsync(new SecretInOrdinaryArrayAnalyzer(), SecretMembers(member));
+
+            // Assert
+            Assert.Empty(ids);
+        }
+
+        [Fact]
+        public async Task SecretInOrdinaryArray_Should_NameThePlaceAndTheSourceOfTheArray()
+        {
+            // Act
+            var messages = await AnalyzerHarness.RunMessagesAsync(
+                new SecretInOrdinaryArrayAnalyzer(),
+                Secrets("var passwordBytes = Encoding.UTF8.GetBytes(text); var kek = GC.AllocateArray<byte>(n); _key = (byte[])data.Clone();"));
+
+            // Assert
+            Assert.Equal(3, messages.Count);
+            Assert.StartsWith("'passwordBytes' is a secret by its name, and 'Encoding.GetBytes()' puts it", messages[0]);
+            Assert.StartsWith("'kek' is a secret by its name, and 'GC.AllocateArray() without pinned: true' puts it", messages[1]);
+            Assert.StartsWith("'_key' is a secret by its name, and 'Array.Clone()' puts it", messages[2]);
+        }
+
         [Fact]
         public void EveryRule_Should_HaveItsOwnId_AndBeAnErrorInTheLibrary()
         {
@@ -286,7 +445,8 @@ public class Outcome { public int Result { get; set; } }
                 new SyncOverAsyncAnalyzer(),
                 new CultureSensitiveInterpolationAnalyzer(),
                 new LostCauseAnalyzer(),
-                new NullableDefaultAnalyzer()
+                new NullableDefaultAnalyzer(),
+                new SecretInOrdinaryArrayAnalyzer()
             ];
 
             // Act
@@ -372,6 +532,43 @@ public class C
         " + statement + @"
     }
 }";
+        }
+
+        private const string SecretsPrelude = @"
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+
+public static class SecretBytes
+{
+    public static byte[] Allocate(int length) { return GC.AllocateArray<byte>(length, pinned: true); }
+    public static byte[] Own(byte[] fresh) { return fresh; }
+}
+public class Holder { public byte[] Key { get; set; } public byte[] Label { get; set; } }
+public class Engine { public Engine(byte[] key) { } public void Use(byte[] label) { } }
+";
+
+        private static string Secrets(string statement)
+        {
+            return SecretsPrelude + @"
+public class C
+{
+    private byte[] _key;
+    public byte[] Secret { get; set; }
+    private byte[] Other() { return _key; }
+    public void Run(byte[] data, ReadOnlySpan<byte> span, string text, int n, bool flag, List<byte> list)
+    {
+        " + statement + @"
+    }
+}";
+        }
+
+        private static string SecretMembers(string member)
+        {
+            return SecretsPrelude + "public class C { " + member + " }";
         }
 
         private static string Handling(string handler)

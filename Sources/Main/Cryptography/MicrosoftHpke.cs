@@ -41,7 +41,8 @@ namespace DevOnBike.Heimdall.Cryptography
         {
             using var hpke = Hpke.GenerateKey(_suite);
 
-            return (hpke.ExportEncapsulationKey(), hpke.ExportDecapsulationKey());
+            // the private key: moved into an array that never moves, and the array of the platform is wiped
+            return (hpke.ExportEncapsulationKey(), SecretBytes.Own(hpke.ExportDecapsulationKey()));
         }
 
         /// <summary>

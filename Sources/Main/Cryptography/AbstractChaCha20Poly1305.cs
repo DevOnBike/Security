@@ -36,13 +36,14 @@ namespace DevOnBike.Heimdall.Cryptography
         }
 
         /// <summary>
-        /// Returns a new 32-byte buffer for a key. It is an ordinary array: not pinned, and nothing wipes it. The
-        /// classes of this library hold the key in <see cref="SafeByteArray.Create(int)"/> instead.
+        /// Returns a new 32-byte buffer for a key, in an array that the garbage collector never moves. Nothing wipes
+        /// it: the code that takes it does. The classes of this library hold the key in
+        /// <see cref="SafeByteArray.Create(int)"/> instead, which a <c>using</c> wipes.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         protected virtual byte[] CreateKeyBuffer()
         {
-            return new byte[KeySizeInBytes];
+            return SecretBytes.Allocate(KeySizeInBytes);
         }
 
         /// <summary>Copies the nonce, the first 12 bytes of a payload, into <paramref name="nonce"/>.</summary>
