@@ -102,8 +102,8 @@ These changes can turn a call that worked into an exception, or a result that wa
     takes at least one page.
   - On other platforms, in a 32-bit process, and where the system refuses the pages, the secret is in an array that
     never moves, and `Protection` is `None`.
-  - macOS: the class uses `mmap` there as on Linux. No test asks macOS for the state of the pages, and the macOS job
-    of CI runs only when it is started by hand.
+  - macOS: the class uses `mmap` there as on Linux, and its tests of behaviour passed in a CI job on macOS. No test
+    asks macOS for the state of the pages or writes a dump there, and that job runs only when it is started by hand.
 - The library now has `unsafe` code, in two files: the declarations of the system calls that `ProtectedSecret` needs
   (`LibraryImport`, in the form of Microsoft's own code) and the span over its pages. Before this version it compiled
   without `AllowUnsafeBlocks`. Nothing changes for a caller; it is stated here because a reviewer of the package may

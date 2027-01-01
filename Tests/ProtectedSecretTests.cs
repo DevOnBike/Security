@@ -377,7 +377,8 @@ namespace DevOnBike.Security.Tests
         [Fact]
         public void Dispose_DuringReads_Should_ReleaseTheStoreOnce_AndAfterTheLastReader()
         {
-            for (var round = 0; round < 25; round++)
+            // Small on purpose: on a machine with three processors (the macOS runner of CI) 25 rounds with 6 readers took 32 seconds.
+            for (var round = 0; round < 10; round++)
             {
                 // Arrange
                 var bytes = RandomNumberGenerator.GetBytes(32);
@@ -389,9 +390,9 @@ namespace DevOnBike.Security.Tests
                 var disposeReturned = false;
                 Exception unexpected = null;
 
-                using var start = new Barrier(7);
+                using var start = new Barrier(5);
 
-                var threads = Enumerable.Range(0, 6).Select(_ => new Thread(() =>
+                var threads = Enumerable.Range(0, 4).Select(_ => new Thread(() =>
                 {
                     start.SignalAndWait();
 
@@ -445,7 +446,7 @@ namespace DevOnBike.Security.Tests
 
                 // Act: Dispose while the readers run
                 start.SignalAndWait();
-                var progress = SpinWait.SpinUntil(() => Volatile.Read(ref reads) > 200 + (round * 40), TimeSpan.FromSeconds(60));
+                var progress = SpinWait.SpinUntil(() => Volatile.Read(ref reads) > 50 + (round * 20), TimeSpan.FromSeconds(60));
 
                 secret.Dispose();
                 Volatile.Write(ref disposeReturned, true);

@@ -1,6 +1,7 @@
 # Protected secret: architecture and plan
 
-Status on 2027-01-01: stage 1 is in work on branch `cra-file`. Stages 2 to 6 are not started. The origin is the owner's
+Status on 2027-01-01: stage 1 is on branch `cra-file` (commit `05d9712` and the corrections after it); it is not merged
+and not released. Stages 2 to 6 are not started. The origin is the owner's
 architecture note of 2027-01-01 on key material in process memory, and the study of the same day whose level 1 is in
 the library already (`SafeByteArray.Create`, `SecretBytes`, the compiler rule `HMD006`).
 
@@ -145,7 +146,7 @@ the rest of the library sees (`ISecret`) exists already.
 |---|---|---|---|---|
 | Windows x64, Arm64 | `VirtualAlloc` | `VirtualLock`, only for a secret that stays readable at rest, and only within the working set of the process (44 secrets in the measurement) | `VirtualProtect` | measured: not in a full dump at rest |
 | Linux, 64-bit | `mmap` | `mlock`, as far as `RLIMIT_MEMLOCK` allows | `mprotect` | measured for `createdump`; `MADV_DONTDUMP` for a core dump of the kernel (not measured) |
-| macOS, 64-bit | `mmap` | `mlock`, reported only for a secret that stays readable at rest | `mprotect` | nothing: macOS has no such mark. Not measured on macOS at all; the tests of the `mac` job are the only evidence. |
+| macOS, 64-bit | `mmap` | `mlock`, reported only for a secret that stays readable at rest | `mprotect` | nothing: macOS has no such mark. No probe ran on macOS; the tests of the `mac` job are the only evidence, and they do not ask macOS for the state of a page. |
 | All others, every 32-bit process, and every system that refuses the pages | none: an array that never moves | no | no | no |
 
 On the last row `Protection` is `None`, and `Required` is how a caller refuses that.
@@ -232,7 +233,10 @@ The tests of the reader count use `Tests/CountingSecretStore.cs`. With real page
 closed or freed memory, which stops the test process; with the counting store it is a failed assertion.
 
 macOS has no test that asks the system for the state of a page: the functional tests and `Protection` are all that
-runs there. The dump test and the page-state tests are skipped on macOS with a reason, not passed.
+runs there. The dump test and the page-state tests are skipped on macOS with a reason, not passed. Manual run
+53210606333 of `build.yml` on commit `05d9712` (macOS runner of GitHub, both frameworks): the tests of behaviour, of the
+threads and of the wipe passed with pages from `mmap`, and `Protection` was `SystemPages`, `GuardPages` and
+`NoAccessAtRest` for a secret at rest; six tests were skipped (page state, lock and dump mark, dump, the Linux lock).
 
 Not tested, because the tests cannot make the system refuse: a refused change of protection (`Seal`, `Open` and
 `Close` of `PageSecretStore`), a mapping that fails half-way (`SecretPages.Map`), and a secret without a lock on
