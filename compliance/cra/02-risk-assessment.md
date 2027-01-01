@@ -619,7 +619,7 @@ What this means for the rows named:
   then.
 - The low findings of the same review are listed in `docs/hardening-plan.md`,
   section "Findings of the review of the released 11.2.0 (2027-01-01)"
-  (15 entries, by subject only). They are not started, are not rated here, and touch further
+  (19 entries, by subject only). They are not started, are not rated here, and touch further
   rows (among them P2-1, P4, P5, P6-1, P14-1, B4-1). The same section
   records two changes of outside guidance that were read on 2027-01-01 and
   not acted on; they were not verified for this file and are not assessed

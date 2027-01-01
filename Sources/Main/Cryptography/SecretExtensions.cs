@@ -12,13 +12,17 @@ namespace Microsoft.AspNetCore.DataProtection
         }
 
         /// <summary>
-        /// Unsafe secret as bytes conversion
+        /// Copies the secret into a new array. The array is the caller's to wipe
+        /// (<see cref="System.Security.Cryptography.CryptographicOperations.ZeroMemory"/>, or wrap it in
+        /// <see cref="DevOnBike.Heimdall.SafeByteArray"/>); it is allocated where the garbage collector never moves it, so
+        /// that wipe removes the only copy. Prefer <see cref="Fill"/> into a buffer of
+        /// <see cref="DevOnBike.Heimdall.SafeByteArray.Create(int)"/>, which is wiped by a <c>using</c>. Such an
+        /// allocation costs more than an ordinary one and counts toward a full collection; code that reads a secret at a
+        /// high rate keeps one buffer and fills it again.
         /// </summary>
-        /// <param name="secret"></param>
-        /// <returns></returns>
         public static byte[] GetBytes(this ISecret secret)
         {
-            var secretBytes = new byte[secret.Length];
+            var secretBytes = GC.AllocateArray<byte>(secret.Length, pinned: true);
             
             secret.WriteSecretIntoBuffer(new ArraySegment<byte>(secretBytes));
 

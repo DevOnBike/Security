@@ -44,7 +44,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
             return AsymmetricKeyPair.Create(
                 AsymmetricPublicKey.Create("HSS/LMS", publicKey.GetEncoded()),
-                AsymmetricPrivateKey.Create("HSS/LMS", privateKey.GetEncoded()));
+                AsymmetricPrivateKey.CreateOwned("HSS/LMS", privateKey.GetEncoded()));
         }
     }
 }

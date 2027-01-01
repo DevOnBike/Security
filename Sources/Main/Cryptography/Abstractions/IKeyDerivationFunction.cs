@@ -26,11 +26,55 @@
         /// A public value containing information related to the key agreement.
         /// The HKDF implementations use it as the info.
         /// </param>
-        /// <returns>The derived key as a new byte array. It is secret material: wipe it after use.</returns>
+        /// <returns>
+        /// The derived key as a new byte array. It is secret material: wipe it after use. The garbage collector can move
+        /// an ordinary array before that wipe and leave the earlier bytes behind; for a key, prefer the overload with a
+        /// destination.
+        /// </returns>
         byte[] DeriveKey(
             ReadOnlySpan<byte> ikm,
             int outputLength,
             ReadOnlySpan<byte> label,
             ReadOnlySpan<byte> context);
+
+        /// <summary>
+        /// Derives a key into <paramref name="destination"/>, whose length is the length of the key. Use this overload
+        /// with a buffer that is wiped after use and that cannot move, for example <see cref="SafeByteArray.Create(int)"/>:
+        /// the key then exists in that one place only. The result is equal to that of the other overload.
+        /// <para>
+        /// The implementation given here is for an implementation of this interface that was written before 11.2.1: it
+        /// calls the other overload, copies the key and wipes the array. It throws
+        /// <see cref="System.Security.Cryptography.CryptographicException"/> when that overload returns a key of another
+        /// length than it was asked for: a shorter key must not be used as if it were the longer one. The
+        /// implementations of this library derive into <paramref name="destination"/> directly.
+        /// </para>
+        /// </summary>
+        /// <param name="ikm">Input Keying Material: The initial secret to derive the key from.</param>
+        /// <param name="destination">Receives the key. It must not be empty.</param>
+        /// <param name="label">A public value; the HKDF implementations use it as the salt.</param>
+        /// <param name="context">A public value; the HKDF implementations use it as the info.</param>
+        void DeriveKey(
+            ReadOnlySpan<byte> ikm,
+            Span<byte> destination,
+            ReadOnlySpan<byte> label,
+            ReadOnlySpan<byte> context)
+        {
+            var derived = DeriveKey(ikm, destination.Length, label, context);
+
+            try
+            {
+                if (derived.Length != destination.Length)
+                {
+                    throw new System.Security.Cryptography.CryptographicException(
+                        "The key derivation function returned a key of another length than it was asked for.");
+                }
+
+                derived.CopyTo(destination);
+            }
+            finally
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(derived);
+            }
+        }
     }
 }

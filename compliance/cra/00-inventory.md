@@ -78,10 +78,11 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
     of the released library (`evidence/README.md`, section 6); time targets,
     the disclosure limit and the support period are set
     (`07-vulnerability-handling.md`, `09-support-period.md`).
-  - The macOS job of `.github/workflows/build.yml` is switched off
-    (`if: false`, owner's decision of 2026-12-22: the hosted macOS runners did
-    not pick the job up). On this branch the tests run on Linux and Windows
-    only, so sections 2.1 and 6.2 no longer describe it.
+  - The macOS job of `.github/workflows/build.yml` does not run for a push or
+    a pull request (owner's decision of 2026-12-22: the hosted macOS runners
+    did not pick the job up). Since 2027-01-01 it runs when the workflow is
+    started by hand (`workflow_dispatch`). For a pull request the tests run
+    on Linux and Windows only, so sections 2.1 and 6.2 no longer describe it.
   - `.claude/` was replaced by a smaller set of tooling files written for this
     repository (see `AGENTS.md`, section "Agent tooling"). The files of the
     other project are gone from the tree but remain in the history of `master`.

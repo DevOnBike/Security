@@ -188,9 +188,21 @@ namespace DevOnBike.Heimdall.Cryptography
 
             key.Fill(ikm);
 
-            var derived = _kdf.DeriveKey(ikm, KeySizeInBytes, salt, KdfInfo);
+            // derived into a buffer that cannot move, so the wipe of the caller's using removes the only copy
+            var subKey = SafeByteArray.Create(KeySizeInBytes);
 
-            return new SafeByteArray(derived); // zeroed on dispose by the caller's using
+            try
+            {
+                _kdf.DeriveKey(ikm, subKey.Span, salt, KdfInfo);
+            }
+            catch
+            {
+                subKey.Dispose();
+
+                throw;
+            }
+
+            return subKey;
         }
 
         private static void FillNonce(Span<byte> nonce, uint counter, bool lastChunk)

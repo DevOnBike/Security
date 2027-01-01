@@ -50,6 +50,11 @@ These changes can turn a call that worked into an exception, or a result that wa
 - **`MlKemEnvelopedCms.Decrypt` uses the key of the given certificate only** (`net11.0`, experimental). An envelope
   that has no ML-KEM recipient for that certificate raises `CryptographicException`. Before, the platform also
   searched the certificate stores of the user and of the machine, and decrypted for any recipient whose key it found.
+- **A key derivation function of your own must return the length it is asked for.** This applies to an
+  implementation of `IKeyDerivationFunction` that has only the overload with `outputLength`, given to the streaming
+  AEAD or to `PqcEnvelopedCryptoService`. When it returns a key of another length, they raise
+  `CryptographicException`. Before, a shorter key was used as it was (16 bytes gave AES-128). The key derivation
+  functions of this library are not affected.
 
 ### Security
 
@@ -73,6 +78,26 @@ These changes can turn a call that worked into an exception, or a result that wa
 - `RequestTimeout` on the time-stamp clients (`AbstractTimestampClient`).
 - `AbstractStreamingAesGcm.MinKeySizeInBytes`.
 - `AbstractFormatPreservingEncryption.DefaultMaxLength` and the protected `MaxLength`.
+- `IKeyDerivationFunction.DeriveKey(ikm, destination, label, context)`: derives into a buffer of the caller. The
+  interface supplies it for an implementation that has only the earlier overload, so such an implementation still
+  compiles and gives the same key.
+
+### Key material in memory
+
+More key material is now in a buffer that the garbage collector never moves, so the wipe after use does not leave an
+earlier copy behind: the sub-key of the streaming AEAD; the key encryption key, the data encryption key and the
+combined secret of `PqcEnvelopedCryptoService`; the private key of a generated key pair; the array of
+`ISecret.GetBytes()`. The streaming AEAD and `PqcEnvelopedCryptoService` derive their keys through the new overload
+of `IKeyDerivationFunction`. The array that the earlier overload returns is an ordinary array, as before.
+
+Not covered: the shared secrets of the key agreement and of the KEM, and the random bytes of a new data key before
+they are moved, are in ordinary arrays for a short time and are wiped there. The documentation of `SafeByteArray` now
+says what such a buffer does not protect against: the page file, a memory dump, code in the same process, an
+administrator, a snapshot of the machine, and the copies that Bouncy Castle and the platform make of a key.
+
+`PqcEnvelopedCryptoService.Decrypt` refuses an envelope whose wrapped key is not 16, 24 or 32 bytes long before it
+allocates for that key, and does not try the earlier key derivation for it. The exception type is the same as before
+(`AuthenticationTagMismatchException`).
 
 ### Packaging
 

@@ -171,6 +171,10 @@ Done in 11.2.1 (owner's instruction of 2027-01-01: fix the high and the medium f
 - [x] M7, the random source of the Bouncy Castle based classes read the operating system once. It reads it before each output.
 - [x] Found by the independent review of these fixes, and corrected with them: the weak-algorithm policy did not look at the time-stamp token (digest, imprint, authority key, a second extended key usage), and the two validators disagreed there; a token of the future made a certificate valid before its time; the size rule was asked of RSA and EC keys only (DSA with 1024 bits passed the Bouncy Castle validator); on a real connection the synchronous time-stamp call returned an answer that was complete after the limit.
 
+Done in 11.2.1 after a study of how to hold secrets in process memory (2027-01-01; `SecureString` is not recommended for new code, and on Linux and macOS it does not encrypt):
+
+- [x] Key material, level 1: a `Span` overload of `IKeyDerivationFunction`, and buffers that never move for the sub-key of the streaming AEAD, the keys and the combined secret of `PqcEnvelopedCryptoService`, generated private keys and `ISecret.GetBytes()`. An independent review of the change added two rules: the fallback overload refuses a key of another length than the request, and `PqcEnvelopedCryptoService.Decrypt` refuses a wrapped key that is not a key length of AES before it allocates. The limits are stated on `SafeByteArray`. Tests: `Tests/SecretMemoryTests.cs`.
+
 To do. Every item below is not started and needs the owner's go-ahead. They were graded low. An item is named here by its subject only; the description and the measurements are not in this repository until the item is fixed.
 
 - [ ] PDF validation: the cost of the work for a document with many signature fields. Effort: S.
@@ -186,6 +190,10 @@ To do. Every item below is not started and needs the owner's go-ahead. They were
 - [ ] `CompositeMlKemEncapsulation`: check of the algorithm parameter. Effort: S.
 - [ ] Password hashers: the ranges that `Verify` accepts, and `NeedsRehash`. Effort: M.
 - [ ] Key material: copies that two classes do not wipe. Effort: S.
+- [ ] Key material: the shared secrets of the key agreement and of the KEM, and the other secrets that the library still holds in ordinary arrays. Effort: S.
+- [ ] Key derivation functions: one exception type for an output length above the maximum. Effort: S.
+- [ ] Key material, level 2: an optional buffer that is locked in memory and kept out of dumps, behind an interface, with the pinned buffer as the fallback. It needs a decision on the rule "no `unsafe`". Effort: M.
+- [ ] Key material, level 3: signers and decryptors that hold a key handle (key store of the operating system, hardware module) and no key bytes. Effort: L.
 - [ ] `MicrosoftHpke.Open` and `BouncyCastleRandom.Fill`: exception type and size limit. Effort: S.
 - [ ] Build: nullable reference types, SourceLink, deterministic build, lock file. Effort: M.
 

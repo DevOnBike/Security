@@ -36,5 +36,22 @@ namespace DevOnBike.Heimdall.Cryptography
 
             return kdf.DeriveKey(label, context, outputLength);
         }
+
+        /// <inheritdoc />
+        public void DeriveKey(
+            ReadOnlySpan<byte> ikm,
+            Span<byte> destination,
+            ReadOnlySpan<byte> label,
+            ReadOnlySpan<byte> context)
+        {
+            if (destination.IsEmpty)
+            {
+                throw new ArgumentException("The destination must not be empty.", nameof(destination));
+            }
+
+            using var kdf = new SP800108HmacCounterKdf(ikm, _hashAlgorithm);
+
+            kdf.DeriveKey(label, context, destination);
+        }
     }
 }
