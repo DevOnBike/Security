@@ -288,7 +288,7 @@ remains the static analysis.
 | Lock files | None | No `packages.lock.json` is tracked |
 | Package source configuration | None in the repository (default nuget.org) | No `nuget.config` is tracked |
 | Warnings as errors, nullable reference types, `.editorconfig`, `Directory.Build.props` | Not configured on `master`. Corrected on 2027-01-01 for branch `cra-file`: since commit `96e4129` the five rule ids `HMD001` to `HMD005` are errors in the build of the library, and nothing else is (section 6.3). Nullable reference types, `.editorconfig` and `Directory.Build.props`: still not configured | On `master`: none of these is tracked, and `Sources/Main/Main.csproj` sets none. On the branch: `Sources/Main/Main.csproj`, property `WarningsAsErrors`; `git ls-files` shows no `Directory.Build.props`, `.editorconfig` or `global.json` |
-| `unsafe` code in the product | Not enabled on `master` and in the released 11.2.0. Enabled on branch `cra-file` since 2027-01-01 (owner's decision), for two files: the declarations of system calls and the span over the pages of `ProtectedSecret` | `master`: `Sources/Main/Main.csproj` has no `AllowUnsafeBlocks`. Branch `cra-file`: `AllowUnsafeBlocks` in `Sources/Main/Main.csproj`; `Sources/Main/UnsafeNativeMethods.cs`, `Sources/Main/SecretPages.cs`; `Tests/InteropBoundaryTests.cs` reads the sources and fails for a third file. No workflow run is cited for this here. |
+| `unsafe` code in the product | Not enabled on `master` and in the released 11.2.0. Enabled on branch `cra-file` since 2027-01-01 (owner's decision), for two files: the declarations of system calls and the span over the pages of `ProtectedSecret` | `master`: `Sources/Main/Main.csproj` has no `AllowUnsafeBlocks`. Branch `cra-file`: `AllowUnsafeBlocks` in `Sources/Main/Main.csproj`; `Sources/Main/Primitives/UnsafeNativeMethods.cs`, `Sources/Main/Primitives/SecretPages.cs`; `Tests/InteropBoundaryTests.cs` reads the sources and fails for a third file. No workflow run is cited for this here. |
 
 ## 3. Dependencies
 
@@ -408,7 +408,7 @@ responses are signed, and the client checks status, nonce and message imprint
 | --- | --- | --- |
 | Authentication of users | None; the library has no users or sessions | n/a |
 | Authentication to a time-stamping authority | Configured by the caller on the `HttpClient` it passes in | `Sources/Main/PdfSigning/AbstractTimestampClient.cs` (class summary) |
-| Keys | Supplied by the caller as `ISecret`, copied into buffers that are zeroed on dispose; the library stores no key | `Sources/Main/SafeByteArray.cs`, `Sources/Main/SafeByteSpan.cs`, `Sources/Main/Cryptography/SecretExtensions.cs` |
+| Keys | Supplied by the caller as `ISecret`, copied into buffers that are zeroed on dispose; the library stores no key | `Sources/Main/Primitives/SafeByteArray.cs`, `Sources/Main/Primitives/SafeByteSpan.cs`, `Sources/Main/Cryptography/SecretExtensions.cs` |
 | Signing certificates | Supplied by the caller as `X509Certificate2` | `Sources/Main/PdfSigning/PdfSigningOptions.cs` |
 | Secrets in the repository | None found by GitHub secret scanning (enabled, see 2.3) | Repository setting |
 | Release credential | No stored API key; short-lived key from NuGet Trusted Publishing | `.github/workflows/publish-nuget.yml` (step "NuGet login (OIDC)") |

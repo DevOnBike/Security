@@ -113,7 +113,7 @@ on Bouncy Castle (`BouncyCastle*`).
 - No storage, no telemetry, no log
   ([03-annex-I-mapping.md](03-annex-I-mapping.md), Part I, point (2)(g)).
 - Key material is held in buffers that are zeroed after use
-  (`Sources/Main/SafeByteArray.cs`).
+  (`Sources/Main/Primitives/SafeByteArray.cs`).
 - Parsers of data from outside have fixed resource limits and report malformed
   input with documented exception types (`Sources/Main/PdfSigning/PdfLimits.cs`;
   [02-risk-assessment.md](02-risk-assessment.md), sections 6.2 and 6.3).
