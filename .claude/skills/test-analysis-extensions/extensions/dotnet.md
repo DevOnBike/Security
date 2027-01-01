@@ -112,7 +112,7 @@ Recognize these as integration tests (adjust smell severity accordingly):
 | xUnit (class) | `IClassFixture<T>` | fixture's `Dispose` |
 | TUnit (class) | `[Before(Class)]` | `[After(Class)]` |
 
-## Tag/Trait Attributes (for `test-tagging`)
+## Tag/Trait Attributes
 
 | Framework | Existing Attribute | Example |
 |-----------|--------------------|---------|
