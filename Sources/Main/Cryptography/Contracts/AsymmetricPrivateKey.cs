@@ -53,12 +53,7 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
         /// </summary>
         internal static AsymmetricPrivateKey CreateOwned(string algorithmName, byte[] encoded)
         {
-            var content = GC.AllocateUninitializedArray<byte>(encoded.Length, pinned: true);
-
-            encoded.CopyTo(content, 0);
-            CryptographicOperations.ZeroMemory(encoded);
-
-            return new AsymmetricPrivateKey(algorithmName, content);
+            return new AsymmetricPrivateKey(algorithmName, SecretBytes.Own(encoded));
         }
 
         public static AsymmetricPrivateKey Create(MLKemPrivateKeyParameters privateKey)

@@ -4,6 +4,7 @@ using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.Cryptography.Contracts;
 using DevOnBike.Heimdall.PostQuantumCryptography;
+using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.AspNetCore.DataProtection;
@@ -223,31 +224,37 @@ namespace DevOnBike.Security.Tests
             Assert.Equal(value, bytes);
         }
 
-        public static TheoryData<string> KeyPairGenerators() =>
-            new() { "ecdh", "ed25519", "x25519", "ml-kem", "ml-dsa", "slh-dsa", "hss", "ml-kem-platform", "composite-ml-kem" };
+        // The rows for an algorithm of the platform exist only where the platform has it. Where it does not, the two
+        // tests at the end of this class are reported as skipped; no row returns early and reports "passed".
+        private static TheoryData<string> WithPlatformRows(params string[] always)
+        {
+            var rows = new TheoryData<string>();
+
+            foreach (var name in always)
+            {
+                rows.Add(name);
+            }
+
+            if (PlatformSupport.Has(PlatformFeature.MlKem))
+            {
+                rows.Add("ml-kem-platform");
+            }
+
+            if (PlatformSupport.Has(PlatformFeature.CompositeMlKem))
+            {
+                rows.Add("composite-ml-kem");
+            }
+
+            return rows;
+        }
+
+        public static TheoryData<string> KeyPairGenerators() => WithPlatformRows("ecdh", "ed25519", "x25519", "ml-kem", "ml-dsa", "slh-dsa", "hss");
 
         [Theory]
         [MemberData(nameof(KeyPairGenerators))]
         public void GeneratedPrivateKey_Should_BeInAnArrayThatNeverMoves_AndBeWipedByDispose(string name)
         {
 #pragma warning disable SYSLIB5006 // ML-KEM of the platform is experimental on net10.0
-            if (name == "ml-kem-platform" && !MLKem.IsSupported)
-            {
-                return; // no ML-KEM in the cryptography library of this machine (macOS, OpenSSL before 3.5)
-            }
-
-#if NET11_0_OR_GREATER
-            if (name == "composite-ml-kem" && !CompositeMLKem.IsAlgorithmSupported(CompositeMLKemAlgorithm.MLKem768WithECDiffieHellmanP256))
-            {
-                return; // the same, for Composite ML-KEM
-            }
-#else
-            if (name == "composite-ml-kem")
-            {
-                return; // the class is for .NET 11
-            }
-#endif
-
             IAsymmetricKeyPairGenerator generator = name switch
             {
 #if NET11_0_OR_GREATER
@@ -276,6 +283,162 @@ namespace DevOnBike.Security.Tests
             Assert.All(content, b => Assert.Equal(0, b));
         }
 
+        // ---------------------------------------------------------------- secrets that pass between classes as byte[]
+
+        public static TheoryData<string> Kems() => WithPlatformRows("ml-kem");
+
+        [Theory]
+        [MemberData(nameof(Kems))]
+        public void Kem_Should_GiveItsSharedSecret_InAnArrayThatNeverMoves(string name)
+        {
+#pragma warning disable SYSLIB5006 // ML-KEM of the platform is experimental on net10.0
+            (IEncapsulation kem, IAsymmetricKeyPairGenerator generator) = name switch
+            {
+#if NET11_0_OR_GREATER
+                "composite-ml-kem" => (new CompositeMlKemEncapsulation(), new CompositeMlKemKeysGenerator()),
+#endif
+                "ml-kem-platform" => (new MicrosoftMlKemEncapsulation(), new MicrosoftMlKemKeysGenerator()),
+                _ => ((IEncapsulation)new MlKemEncapsulation(), (IAsymmetricKeyPairGenerator)new MlKemKeysGenerator())
+            };
+#pragma warning restore SYSLIB5006
+
+            var pair = generator.GenerateKeyPair();
+            var sent = kem.Encapsulate(pair.Public);
+            var received = kem.Decapsulate(pair.Private, sent.Encapsulation);
+
+            Assert.True(NeverMoves(sent.SharedSecret), "the secret of the sender is in an ordinary array");
+            Assert.True(NeverMoves(received), "the secret of the recipient is in an ordinary array");
+            Assert.Equal(sent.SharedSecret, received);
+            Assert.Contains(received, b => b != 0);
+        }
+
+        [Theory]
+        [InlineData("ecdh")]
+        [InlineData("x25519")]
+        public void KeyAgreement_Should_GiveItsSharedSecret_InAnArrayThatNeverMoves(string name)
+        {
+            var pair = name == "ecdh" ? new EcdhKeysGenerator().GenerateKeyPair() : new X25519KeysGenerator().GenerateKeyPair();
+
+            var (sent, ephemeral) = HybridKeyAgreement.Agree(pair.Public.Content, RecommendedSecureRandom.Instance);
+            var received = HybridKeyAgreement.Agree(pair.Private.Content, ephemeral);
+
+            Assert.True(NeverMoves(sent), "the secret of the sender is in an ordinary array");
+            Assert.True(NeverMoves(received), "the secret of the recipient is in an ordinary array");
+            Assert.Equal(32, sent.Length);      // P-256 and X25519: a secret of fixed width
+            Assert.Equal(sent, received);
+            Assert.Contains(received, b => b != 0);
+        }
+
+        public static TheoryData<string> KeyWrappers() => new()
+        {
+            "bouncycastle",
+#if NET11_0_OR_GREATER
+            "platform",
+#endif
+        };
+
+        [Theory]
+        [MemberData(nameof(KeyWrappers))]
+        public void KeyWrap_Should_GiveTheUnwrappedKey_InAnArrayThatNeverMoves(string name)
+        {
+#if NET11_0_OR_GREATER
+            IKeyWrapper wrapper = name == "platform" ? new MicrosoftAesKeyWrap() : new BouncyCastleAesKeyWrap();
+#else
+            Assert.Equal("bouncycastle", name);
+
+            IKeyWrapper wrapper = new BouncyCastleAesKeyWrap();
+#endif
+            var kek = RandomNumberGenerator.GetBytes(32);
+
+            // 20 bytes: a length that the wrap pads
+            foreach (var length in new[] { 16, 20, 32, 64 })
+            {
+                var key = RandomNumberGenerator.GetBytes(length);
+                var before = key.ToArray();
+
+                var unwrapped = wrapper.Unwrap(kek, wrapper.Wrap(kek, key));
+
+                Assert.True(NeverMoves(unwrapped), "the unwrapped key is in an ordinary array");
+                Assert.Equal(before, unwrapped);
+                Assert.Equal(before, key);      // the key of the caller is not changed
+            }
+        }
+
+        [Fact]
+        public void HChaCha20_Should_GiveItsSubKey_InAnArrayThatNeverMoves()
+        {
+            var key = RandomNumberGenerator.GetBytes(32);
+            var nonce = RandomNumberGenerator.GetBytes(16);
+
+            var subKey = HChaCha20.DeriveSubKey(key, nonce);
+            var expected = new byte[32];
+
+            HChaCha20.DeriveSubKey(key, nonce, expected);
+
+            Assert.True(NeverMoves(subKey));
+            Assert.Equal(expected, subKey);
+            Assert.True(NeverMoves(HChaCha20.CreateSubKeyBuffer()));
+        }
+
+        // The state that the caller must store after each signature: it is a private key.
+        [Fact]
+        public void HssSigner_Should_GiveTheUpdatedPrivateKey_InAnArrayThatNeverMoves()
+        {
+            var pair = new HssKeysGenerator().GenerateKeyPair();
+            var signer = new HssSigner();
+            var data = "a message"u8.ToArray();
+
+            var first = signer.CreateSignature(data, pair.Private.Content);
+
+            Assert.True(NeverMoves(first.UpdatedPrivateKey), "the updated private key is in an ordinary array");
+
+            // the array is a working key: the next signature comes from it and verifies
+            var second = signer.CreateSignature(data, first.UpdatedPrivateKey);
+
+            Assert.True(NeverMoves(second.UpdatedPrivateKey));
+            Assert.Equal(first.RemainingSignatures - 1, second.RemainingSignatures);
+            Assert.True(signer.VerifySignature(data, second.Signature, pair.Public.Content));
+            Assert.NotEqual(first.Signature, second.Signature);
+        }
+
+        [RequiresPlatformFact(PlatformFeature.MlKem)]
+        public void TheRowsForMlKemOfThePlatform_Should_RunOnThisMachine()
+        {
+            Assert.True(HasRow(Kems(), "ml-kem-platform"));
+            Assert.True(HasRow(KeyPairGenerators(), "ml-kem-platform"));
+        }
+
+        [RequiresPlatformFact(PlatformFeature.CompositeMlKem)]
+        public void TheRowsForCompositeMlKem_Should_RunOnThisMachine()
+        {
+            Assert.True(HasRow(Kems(), "composite-ml-kem"));
+            Assert.True(HasRow(KeyPairGenerators(), "composite-ml-kem"));
+        }
+
+        private static bool HasRow(TheoryData<string> rows, string name) => ((IEnumerable<object[]>)rows).Any(row => Equals(row[0], name));
+
+        // A null is a defect of the caller of the helper; it must not become an empty key.
+        [Fact]
+        public void SecretBytes_Own_Should_RefuseNull_AndCopy_Should_LeaveItsSourceAsItIs()
+        {
+            Assert.Throws<ArgumentNullException>(() => SecretBytes.Own(null));
+
+            var source = RandomNumberGenerator.GetBytes(40);
+            var before = source.ToArray();
+            var copy = SecretBytes.Copy(source);
+
+            Assert.True(NeverMoves(copy));
+            Assert.Equal(before, copy);
+            Assert.Equal(before, source);
+
+            var owned = SecretBytes.Own(source);
+
+            Assert.True(NeverMoves(owned));
+            Assert.Equal(before, owned);
+            Assert.All(source, b => Assert.Equal(0, b));
+            Assert.Empty(SecretBytes.Allocate(0));
+        }
+
         // The documented contract of the factory for an encoding that the caller made: the array is kept, not copied.
         [Fact]
         public void PrivateKey_FromAnArrayOfTheCaller_Should_KeepThatArray()
@@ -301,6 +464,9 @@ namespace DevOnBike.Security.Tests
             var envelope = watching.Encrypt(plaintext, "aad"u8.ToArray());
 
             Assert.Equal(3, watching.Keys.Count);   // the combined secret, the key encryption key, the data encryption key
+
+            // the array in which the random source gave the data key: its bytes were moved, and it was wiped
+            Assert.All(Assert.Single(watching.RandomForTheDataKey), b => Assert.Equal(0, b));
             Assert.All(watching.Keys, key => Assert.True(key.NeverMoved, key.Name + " was in an ordinary array"));
             Assert.All(watching.Keys, key => Assert.All(key.Bytes, b => Assert.Equal(0, b)));
 
@@ -452,9 +618,18 @@ namespace DevOnBike.Security.Tests
                 return FailKeyAgreement ? throw new InvalidOperationException("the key agreement failed") : base.CreateKeyWrappingKeyForEncryption();
             }
 
+            public List<byte[]> RandomForTheDataKey { get; } = [];
+
             protected override byte[] GenerateRandomBytes(int size)
             {
-                return base.GenerateRandomBytes(size == 32 ? dataKeyLength : size);
+                var random = base.GenerateRandomBytes(size == 32 ? dataKeyLength : size);
+
+                if (size == 32)
+                {
+                    RandomForTheDataKey.Add(random);
+                }
+
+                return random;
             }
 
             protected override byte[] DeriveKey(byte[] data, byte[] context)

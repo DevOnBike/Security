@@ -23,7 +23,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             return new StatefulSignatureResult
             {
                 Signature = signature.GetEncoded(),
-                UpdatedPrivateKey = keyParams.GetEncoded(),
+                UpdatedPrivateKey = SecretBytes.Own(keyParams.GetEncoded()),
                 RemainingSignatures = keyParams.GetUsagesRemaining(),
             };
         }

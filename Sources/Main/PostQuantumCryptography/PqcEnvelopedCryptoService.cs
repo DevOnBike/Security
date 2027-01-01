@@ -3,11 +3,9 @@ using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
 using DevOnBike.Heimdall.Randomization;
-using Org.BouncyCastle.Crypto.Agreement;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
-using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.X509;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography
@@ -177,24 +175,33 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             var staticPublic = (ECPublicKeyParameters)PublicKeyFactory.CreateKey(_classicKeyPair.Public.Content);
             var ephemeral = GenerateEphemeralKeyPair(staticPublic.Parameters);
 
-            var agreement = new ECDHBasicAgreement();
-            agreement.Init(ephemeral.Private);
+            var classicSecret = HybridKeyAgreement.AgreeEc(ephemeral.Private, staticPublic);
+            byte[] pqcSecret = null;
 
-            var agreementValue = agreement.CalculateAgreement(staticPublic);
-            var classicSecret = BigIntegers.AsUnsignedByteArray(agreement.GetFieldSize(), agreementValue);
+            try
+            {
+                var ephemeralPublicKey = SubjectPublicKeyInfoFactory
+                    .CreateSubjectPublicKeyInfo(ephemeral.Public)
+                    .GetDerEncoded();
 
-            var ephemeralPublicKey = SubjectPublicKeyInfoFactory
-                .CreateSubjectPublicKeyInfo(ephemeral.Public)
-                .GetDerEncoded();
+                // PQC secret: encapsulate against the static ML-KEM public key.
+                var encapsulationResult = _encapsulation.Encapsulate(_pqcKeyPair.Public);
 
-            // PQC secret: encapsulate against the static ML-KEM public key.
-            var encapsulationResult = _encapsulation.Encapsulate(_pqcKeyPair.Public);
-            var pqcSecret = encapsulationResult.SharedSecret;
+                pqcSecret = encapsulationResult.SharedSecret;
 
-            var derivedKey = CombineAndDerive(classicSecret, pqcSecret,
-                HybridKeyAgreement.BindingInfo(BoundContextLabel, ephemeralPublicKey, encapsulationResult.Encapsulation));
+                var context = HybridKeyAgreement.BindingInfo(BoundContextLabel, ephemeralPublicKey, encapsulationResult.Encapsulation);
+                var derivedKey = CombineAndDerive(classicSecret, pqcSecret, context); // wipes both secrets
 
-            return (derivedKey, encapsulationResult.Encapsulation, ephemeralPublicKey);
+                return (derivedKey, encapsulationResult.Encapsulation, ephemeralPublicKey);
+            }
+            catch
+            {
+                // a step before the derivation failed (for example the encapsulation): the secrets exist already
+                CryptographicOperations.ZeroMemory(classicSecret);
+                CryptographicOperations.ZeroMemory(pqcSecret);
+
+                throw;
+            }
         }
 
         /// <summary>
@@ -357,13 +364,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         /// </summary>
         protected virtual byte[] GenerateDataEncryptionKey()
         {
-            var random = GenerateRandomBytes(32); // 256-bit AES key
-            var key = GC.AllocateUninitializedArray<byte>(random.Length, pinned: true);
-
-            random.CopyTo(key, 0);
-            CryptographicOperations.ZeroMemory(random);
-
-            return key;
+            return SecretBytes.Own(GenerateRandomBytes(32)); // 256-bit AES key
         }
 
         protected virtual byte[] GenerateRandomBytes(int size)

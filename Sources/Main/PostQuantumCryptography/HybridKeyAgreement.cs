@@ -138,16 +138,32 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             return info;
         }
 
-        private static byte[] AgreeEc(ECPrivateKeyParameters privateKey, ECPublicKeyParameters publicKey)
+        /// <summary>
+        /// ECDH. The shared secret is written into an array that the garbage collector never moves; the caller wipes it.
+        /// The number it is made from stays inside Bouncy Castle until it is collected.
+        /// </summary>
+        internal static byte[] AgreeEc(ICipherParameters privateKey, ECPublicKeyParameters publicKey)
         {
             var agreement = new ECDHBasicAgreement();
 
             agreement.Init(privateKey);
 
             var z = agreement.CalculateAgreement(publicKey);
+            var secret = SecretBytes.Allocate(agreement.GetFieldSize());
 
-            // fixed-width encoding: a leading zero byte must not shrink the secret
-            return BigIntegers.AsUnsignedByteArray(agreement.GetFieldSize(), z);
+            try
+            {
+                // fixed-width encoding: a leading zero byte must not shrink the secret
+                BigIntegers.AsUnsignedByteArray(z, secret, 0, secret.Length);
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(secret);
+
+                throw;
+            }
+
+            return secret;
         }
 
         private static byte[] AgreeX25519(X25519PrivateKeyParameters privateKey, X25519PublicKeyParameters publicKey)
@@ -156,9 +172,18 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
             agreement.Init(privateKey);
 
-            var secret = new byte[agreement.AgreementSize];
+            var secret = SecretBytes.Allocate(agreement.AgreementSize);
 
-            agreement.CalculateAgreement(publicKey, secret, 0);
+            try
+            {
+                agreement.CalculateAgreement(publicKey, secret, 0);
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(secret);
+
+                throw;
+            }
 
             return secret;
         }

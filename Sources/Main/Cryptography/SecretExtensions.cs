@@ -15,7 +15,7 @@ namespace Microsoft.AspNetCore.DataProtection
         /// Copies the secret into a new array. The array is the caller's to wipe
         /// (<see cref="System.Security.Cryptography.CryptographicOperations.ZeroMemory"/>, or wrap it in
         /// <see cref="DevOnBike.Heimdall.SafeByteArray"/>); it is allocated where the garbage collector never moves it, so
-        /// that wipe removes the only copy. Prefer <see cref="Fill"/> into a buffer of
+        /// that wipe does not leave an earlier copy of the array behind. Prefer <see cref="Fill"/> into a buffer of
         /// <see cref="DevOnBike.Heimdall.SafeByteArray.Create(int)"/>, which is wiped by a <c>using</c>. Such an
         /// allocation costs more than an ordinary one and counts toward a full collection; code that reads a secret at a
         /// high rate keeps one buffer and fills it again.

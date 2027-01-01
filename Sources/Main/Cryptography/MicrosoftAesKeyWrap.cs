@@ -28,7 +28,8 @@ namespace DevOnBike.Heimdall.Cryptography
 
             aes.SetKey(kek);
 
-            return aes.DecryptKeyWrapPadded(wrapped);
+            // the unwrapped key: moved into an array that never moves; the array of the platform is wiped
+            return SecretBytes.Own(aes.DecryptKeyWrapPadded(wrapped));
         }
     }
 }

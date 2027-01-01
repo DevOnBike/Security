@@ -174,6 +174,7 @@ Done in 11.2.1 (owner's instruction of 2027-01-01: fix the high and the medium f
 Done in 11.2.1 after a study of how to hold secrets in process memory (2027-01-01; `SecureString` is not recommended for new code, and on Linux and macOS it does not encrypt):
 
 - [x] Key material, level 1: a `Span` overload of `IKeyDerivationFunction`, and buffers that never move for the sub-key of the streaming AEAD, the keys and the combined secret of `PqcEnvelopedCryptoService`, generated private keys and `ISecret.GetBytes()`. An independent review of the change added two rules: the fallback overload refuses a key of another length than the request, and `PqcEnvelopedCryptoService.Decrypt` refuses a wrapped key that is not a key length of AES before it allocates. The limits are stated on `SafeByteArray`. Tests: `Tests/SecretMemoryTests.cs`.
+- [x] Key material: the secrets that one class gives to the next as `byte[]` (shared secrets of the KEM classes and of the key agreement, the unwrapped key of the key wrap, the updated private key of HSS/LMS, the password bytes of Argon2id) are in buffers that never move, through the internal `SecretBytes`; the two classes that left a copy without a wipe are corrected. `SafeByteArray` stays out of public signatures and out of fields: a disposed-checking type for that is a subject of level 2.
 
 To do. Every item below is not started and needs the owner's go-ahead. They were graded low. An item is named here by its subject only; the description and the measurements are not in this repository until the item is fixed.
 
@@ -189,8 +190,6 @@ To do. Every item below is not started and needs the owner's go-ahead. They were
 - [ ] HSS/LMS: validation of the private state that the caller gives. Effort: M.
 - [ ] `CompositeMlKemEncapsulation`: check of the algorithm parameter. Effort: S.
 - [ ] Password hashers: the ranges that `Verify` accepts, and `NeedsRehash`. Effort: M.
-- [ ] Key material: copies that two classes do not wipe. Effort: S.
-- [ ] Key material: the shared secrets of the key agreement and of the KEM, and the other secrets that the library still holds in ordinary arrays. Effort: S.
 - [ ] Key derivation functions: one exception type for an output length above the maximum. Effort: S.
 - [ ] Key material, level 2: an optional buffer that is locked in memory and kept out of dumps, behind an interface, with the pinned buffer as the fallback. It needs a decision on the rule "no `unsafe`". Effort: M.
 - [ ] Key material, level 3: signers and decryptors that hold a key handle (key store of the operating system, hardware module) and no key bytes. Effort: L.

@@ -141,7 +141,10 @@ namespace DevOnBike.Heimdall.Hashing
 
             generator.Init(parameters);
 
-            var passwordBytes = Encoding.UTF8.GetBytes(password);
+            // in an array that never moves, so the wipe below removes this copy; the string of the caller stays
+            var passwordBytes = SecretBytes.Allocate(Encoding.UTF8.GetByteCount(password));
+
+            Encoding.UTF8.GetBytes(password, passwordBytes);
             var hash = new byte[hashSize];
 
             try

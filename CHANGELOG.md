@@ -90,10 +90,19 @@ combined secret of `PqcEnvelopedCryptoService`; the private key of a generated k
 `ISecret.GetBytes()`. The streaming AEAD and `PqcEnvelopedCryptoService` derive their keys through the new overload
 of `IKeyDerivationFunction`. The array that the earlier overload returns is an ordinary array, as before.
 
-Not covered: the shared secrets of the key agreement and of the KEM, and the random bytes of a new data key before
-they are moved, are in ordinary arrays for a short time and are wiped there. The documentation of `SafeByteArray` now
-says what such a buffer does not protect against: the page file, a memory dump, code in the same process, an
-administrator, a snapshot of the machine, and the copies that Bouncy Castle and the platform make of a key.
+The same holds for the secrets that one class gives to the next as `byte[]`: the shared secret of every
+`IEncapsulation` (`Encapsulate` and `Decapsulate`) and of the key agreement of the hybrid schemes, the key that
+`IKeyWrapper.Unwrap` returns, and the `UpdatedPrivateKey` of `HssSigner`. The signatures did not change: the array is
+still a `byte[]` that the caller wipes, and that wipe no longer leaves an earlier copy of the array behind.
+`BouncyCastleAesKeyWrap.Wrap` and `MlKemEncapsulation` wipe the copies that they make themselves; the copies that
+Bouncy Castle makes inside its own objects (of a key encryption key, of the number of a key agreement) stay until
+they are collected.
+
+Not covered: where Bouncy Castle or the platform returns a secret as a new array (an unwrapped key, a private key
+encoding, the random bytes of a new data key, the secret of Composite ML-KEM), that array exists for a short time
+before the library moves the bytes and wipes it. The documentation of `SafeByteArray` now says what such a buffer
+does not protect against: the page file, a memory dump, code in the same process, an administrator, a snapshot of
+the machine, and the copies that Bouncy Castle and the platform make of a key.
 
 `PqcEnvelopedCryptoService.Decrypt` refuses an envelope whose wrapped key is not 16, 24 or 32 bytes long before it
 allocates for that key, and does not try the earlier key derivation for it. The exception type is the same as before

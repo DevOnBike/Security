@@ -9,12 +9,12 @@ namespace DevOnBike.Heimdall.Cryptography
     {
         public static byte[] CreateSubKeyBuffer()
         {
-            return new byte[SubKeySizeInBytes];
+            return SecretBytes.Allocate(SubKeySizeInBytes);
         }
 
         public static byte[] DeriveSubKey(ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce)
         {
-            var subKey = new byte[SubKeySizeInBytes];
+            var subKey = SecretBytes.Allocate(SubKeySizeInBytes);
 
             DeriveSubKey(key, nonce, subKey);
 
