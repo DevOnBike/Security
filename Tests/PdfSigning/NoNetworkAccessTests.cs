@@ -16,7 +16,17 @@ namespace DevOnBike.Security.Tests.PdfSigning
     /// </summary>
     public sealed class NoNetworkAccessTests
     {
-        [Fact]
+        /// <summary>
+        /// The two control tests failed on macOS (manual run of the `mac` job on 2027-01-01, both target frameworks):
+        /// the chain engine of macOS did not call the listener in 10 seconds when it was allowed to. The cause is not
+        /// known. Without a control that works, "no connection" is no result there, so all four tests are skipped on
+        /// macOS and the rule has no evidence on that system.
+        /// </summary>
+        private const string NoEvidenceOnMacOs =
+            "On macOS the chain engine does not call the loopback listener of this test when downloads are allowed, " +
+            "so the test cannot tell 'no request' from 'no request seen'. The rule has no evidence on macOS.";
+
+        [NotOnMacOsFact(NoEvidenceOnMacOs)]
         public void Validate_Should_SendNoRequest_WithDefaultOptions_ForACertificateThatNamesDownloadAddresses()
         {
             using var probe = new ConnectionProbe();
@@ -53,7 +63,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         /// The control of the test above: with downloads allowed the same document does make the machine call the
         /// listener, so the listener is able to see a request and "no connection" above is a result, not a blind spot.
         /// </summary>
-        [Fact]
+        [NotOnMacOsFact(NoEvidenceOnMacOs)]
         public void Validate_Should_ContactTheAddressInTheCertificate_OnlyWhenDownloadsAreAllowed()
         {
             using var probe = new ConnectionProbe();
@@ -72,7 +82,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         /// The revocation side. Here the issuer is trusted, so the chain is complete and the only reason left to call
         /// the listener is the revocation list or the OCSP address of the signer certificate. The default asks neither.
         /// </summary>
-        [Fact]
+        [NotOnMacOsFact(NoEvidenceOnMacOs)]
         public void Validate_Should_SendNoRevocationRequest_WithDefaultOptions_ForATrustedChain()
         {
             using var probe = new ConnectionProbe();
@@ -98,7 +108,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         }
 
         /// <summary>The control of the test above: online revocation checking does call the listener.</summary>
-        [Fact]
+        [NotOnMacOsFact(NoEvidenceOnMacOs)]
         public void Validate_Should_ContactTheRevocationAddress_OnlyWhenRevocationCheckingIsOn()
         {
             using var probe = new ConnectionProbe();

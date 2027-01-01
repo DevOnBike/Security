@@ -191,7 +191,10 @@ the network. Since commit `97dc89d` a test in the repository observes that
 they do (`Tests/PdfSigning/NoNetworkAccessTests.cs`; passed on Linux and on
 Windows in run 51164738911 on commit `7b4204e`), so the gap that lowered
 this row from "met" is closed. The row stays "partly met" for what that test
-does not show.
+does not show. On macOS the four tests are skipped since 2027-01-01: in the
+manual run 53180027659 on commit `67cf0ec` the two control tests failed (the
+chain engine did not call the listener when it was allowed to; the cause is
+not known), so the tests give no evidence for macOS.
 
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
