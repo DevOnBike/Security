@@ -12,7 +12,11 @@ using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
 namespace DevOnBike.Security.Tests.PdfSigning
 {
-    /// <summary>PAdES-B-T: RFC 3161 signature timestamps through an in-process authority.</summary>
+    /// <summary>
+    /// PAdES-B-T: RFC 3161 signature timestamps through an in-process authority. Several tests here are about a
+    /// deadline, so the class does not run together with other classes (<see cref="TimingSensitiveCollection"/>).
+    /// </summary>
+    [Collection(TimingSensitiveCollection.Name)]
     public sealed partial class PdfTimestampTests
     {
         private const string TimestampAttribute = "1.2.840.113549.1.9.16.2.14";
@@ -826,15 +830,19 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var error = await Record.ExceptionAsync(() =>
                 Task.Run(() => NewClient(late.Uri, client, TimeSpan.FromMilliseconds(300)).GetTimestampToken(imprint, HashAlgorithmName.SHA256)));
 
-            Assert.IsType<TaskCanceledException>(error);
-            Assert.IsType<TimeoutException>(error.InnerException);
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"took {clock.Elapsed}");
+            var took = clock.Elapsed;
+
+            Assert.True(error is TaskCanceledException { InnerException: TimeoutException }, $"{error}; {late.Timeline(took)}");
+            Assert.True(took < TimeSpan.FromSeconds(10), late.Timeline(took));
+
+            // A client of its own: the connection of the call above is one that the listener closes a few seconds after
+            // its answer, and a request on it would end with an error of the connection, not with the deadline.
+            using var second = new HttpClient();
 
             var asyncError = await Record.ExceptionAsync(() =>
-                NewClient(late.Uri, client, TimeSpan.FromMilliseconds(300)).GetTimestampTokenAsync(imprint, HashAlgorithmName.SHA256));
+                NewClient(late.Uri, second, TimeSpan.FromMilliseconds(300)).GetTimestampTokenAsync(imprint, HashAlgorithmName.SHA256));
 
-            Assert.IsType<TaskCanceledException>(asyncError);
-            Assert.IsType<TimeoutException>(asyncError.InnerException);
+            Assert.True(asyncError is TaskCanceledException { InnerException: TimeoutException }, $"{asyncError}; {late.Timeline(took)}");
 
             ITimestampClient NewClient(Uri uri, HttpClient http, TimeSpan timeout) => bouncyCastle
                 ? new BouncyCastleTimestampClient(uri, http) { RequestTimeout = timeout }
@@ -850,6 +858,8 @@ namespace DevOnBike.Security.Tests.PdfSigning
             private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
             private readonly CancellationTokenSource _stop = new();
             private readonly FakeTimestampAuthority _authority = new();
+            private readonly System.Collections.Concurrent.ConcurrentQueue<string> _events = new();
+            private readonly Stopwatch _clock = Stopwatch.StartNew();
             private readonly TimeSpan _pause;
             private readonly Task _loop;
 
@@ -863,6 +873,12 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             public Uri Uri { get; }
 
+            /// <summary>What the listener did and when, for the message of a failed assertion about time.</summary>
+            public string Timeline(TimeSpan callTook) =>
+                $"the call took {callTook.TotalMilliseconds:F0} ms; listener (ms since it started): {string.Join(", ", _events)}; now {_clock.ElapsedMilliseconds}";
+
+            private void Note(string what) => _events.Enqueue($"{what} {_clock.ElapsedMilliseconds}");
+
             private async Task AcceptAsync()
             {
                 try
@@ -871,6 +887,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
                     {
                         var connection = await _listener.AcceptTcpClientAsync(_stop.Token);
 
+                        Note("accepted");
                         _ = Task.Run(() => ServeAsync(connection));
                     }
                 }
@@ -938,10 +955,13 @@ namespace DevOnBike.Security.Tests.PdfSigning
                         $"HTTP/1.1 200 OK\r\nContent-Type: application/timestamp-reply\r\nContent-Length: {answer.Length}\r\n\r\n"), _stop.Token);
                     await stream.WriteAsync(answer.AsMemory(0, half), _stop.Token);
                     await stream.FlushAsync(_stop.Token);
+                    Note("first half sent");
                     await Task.Delay(_pause, _stop.Token);
                     await stream.WriteAsync(answer.AsMemory(half), _stop.Token);
                     await stream.FlushAsync(_stop.Token);
+                    Note("second half sent");
                     await Task.Delay(TimeSpan.FromSeconds(3), _stop.Token);
+                    Note("closed");
                 }
                 catch (Exception exception) when (exception is OperationCanceledException or IOException or SocketException or ObjectDisposedException)
                 {
