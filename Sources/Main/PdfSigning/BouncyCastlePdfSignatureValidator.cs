@@ -145,7 +145,9 @@ namespace DevOnBike.Heimdall.PdfSigning
                 Valid = matches,
                 Certificate = authority,
                 Certificates = certificates,
-                Error = matches ? null : "The timestamp's message imprint does not match this signature."
+                Error = matches ? null : "The timestamp's message imprint does not match this signature.",
+                DigestAlgorithmOid = tokenData.GetSignerInfos().GetSigners().FirstOrDefault()?.DigestAlgorithmID.Algorithm.Id,
+                ImprintAlgorithmOid = token.TimeStampInfo.MessageImprintAlgOid
             };
         }
 

@@ -391,6 +391,87 @@ namespace DevOnBike.Security.Tests.PdfSigning
             }
         }
 
+        // The digest algorithm of a SignerInfo is outside what the signature covers, and both CMS libraries read SHA-1 and
+        // MD5 there under the names of the matching RSA signature algorithms as well. A list of weak names let these
+        // signatures through as valid; the policy is now a list of what is accepted.
+        [Theory]
+        [InlineData("1.3.14.3.2.26", "1.2.840.113549.1.1.5", "SHA-1")]      // SHA-1 written as sha1WithRSAEncryption
+        [InlineData("1.2.840.113549.2.5", "1.2.840.113549.1.1.4", "MD5")]   // MD5 written as md5WithRSAEncryption
+        public void Validate_Should_RejectAWeakDigestWrittenUnderAnotherName(string digestOid, string aliasOid, string expected)
+        {
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached",
+                content => CmsForge.SignWithDigest(content, TestCertificates.Rsa, digestOid, aliasOid));
+
+            foreach (var validator in BothValidators())
+            {
+                var strict = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.True(strict.IntegrityValid, $"{validator.GetType().Name}: {string.Join("; ", strict.Errors)}");   // the library does read the alias...
+                Assert.False(strict.IsValid);                                                                             // ...and the policy refuses it
+                Assert.Contains(strict.Errors, e => e.Contains($"weak digest algorithm {expected}"));
+
+                Assert.True(Assert.Single(validator.Validate(forged, new PdfValidationOptions { ValidateCertificateChain = false, AllowWeakAlgorithms = true })).IsValid);
+            }
+        }
+
+        [Fact]
+        public void Validate_Should_AcceptOnlyTheListedDigests()
+        {
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+
+            // SHA-224 was on no list of weak names; it is not on the list of accepted digests
+            var sha224 = ReplaceSignature(signed, "/adbe.pkcs7.detached",
+                content => CmsForge.SignWithDigest(content, TestCertificates.Rsa, "2.16.840.1.101.3.4.2.4"));
+
+            var byBouncyCastle = Assert.Single(new BouncyCastlePdfSignatureValidator().Validate(sha224, TestPdf.IntegrityOnly));
+
+            Assert.True(byBouncyCastle.IntegrityValid, string.Join("; ", byBouncyCastle.Errors));
+            Assert.False(byBouncyCastle.IsValid);
+            Assert.Contains(byBouncyCastle.Errors, e => e.Contains("2.16.840.1.101.3.4.2.4") && e.Contains("not one of the accepted"));
+
+            // the platform cannot compute SHA-224 at all: not valid there either, for its own reason
+            Assert.False(Assert.Single(new MicrosoftPdfSignatureValidator().Validate(sha224, TestPdf.IntegrityOnly)).IsValid);
+
+            // the list itself, entry by entry: SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, SHA3-512 and nothing else
+            string[] listed =
+            [
+                "2.16.840.1.101.3.4.2.1", "2.16.840.1.101.3.4.2.2", "2.16.840.1.101.3.4.2.3",
+                "2.16.840.1.101.3.4.2.8", "2.16.840.1.101.3.4.2.9", "2.16.840.1.101.3.4.2.10"
+            ];
+
+            Assert.All(listed, oid => Assert.Null(AbstractPdfSignatureValidator.WeakDigest(oid, "The signature")));
+
+            string[] notListed =
+            [
+                null, "", "1.3.14.3.2.26", "1.2.840.113549.2.5", "1.2.840.113549.1.1.5", "1.2.840.113549.1.1.4",
+                "2.16.840.1.101.3.4.2.4", "2.16.840.1.101.3.4.2.7", "2.16.840.1.101.3.4.2.11", "2.16.840.1.101.3.4.2.12",
+                "1.2.840.113549.1.1.11", "2.16.840.1.101.3.4.2"
+            ];
+
+            Assert.All(notListed, oid => Assert.NotNull(AbstractPdfSignatureValidator.WeakDigest(oid, "The signature")));
+
+            // a SHA-3 signature from end to end (Bouncy Castle computes SHA-3 on every platform)
+            var sha3 = ReplaceSignature(signed, "/adbe.pkcs7.detached",
+                content => CmsForge.SignWithDigest(content, TestCertificates.Rsa, "2.16.840.1.101.3.4.2.8"));
+            var sha3Result = Assert.Single(new BouncyCastlePdfSignatureValidator().Validate(sha3, TestPdf.IntegrityOnly));
+
+            Assert.True(sha3Result.IsValid, string.Join("; ", sha3Result.Errors));
+
+            // control: what the signers of this library can produce stays valid
+            foreach (var accepted in new[] { "2.16.840.1.101.3.4.2.1", "2.16.840.1.101.3.4.2.2", "2.16.840.1.101.3.4.2.3" })
+            {
+                var resigned = ReSign(signed, "/adbe.pkcs7.detached", TestCertificates.Rsa, accepted);
+
+                foreach (var validator in BothValidators())
+                {
+                    var result = Assert.Single(validator.Validate(resigned, TestPdf.IntegrityOnly));
+
+                    Assert.True(result.IsValid, $"{accepted} {validator.GetType().Name}: {string.Join("; ", result.Errors)}");
+                }
+            }
+        }
+
         [Theory]
         [InlineData("1.3.6.1.5.5.7.3.1", null, "not intended for signing documents")]   // TLS server certificate
         [InlineData(null, X509KeyUsageFlags.KeyEncipherment, "key usage")]
@@ -717,12 +798,66 @@ namespace DevOnBike.Security.Tests.PdfSigning
             public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         }
 
+        // The size rule asked only the key types it knew (RSA, EC) and let every other type through. A DSA key of 1024 bits
+        // with SHA-256 was a valid signature for the Bouncy Castle validator (the platform does not verify DSA in CMS).
+        [Theory]
+        [MemberData(nameof(Validators))]
+        public void Validate_Should_RefuseASignerKeyOfATypeThatThePolicyDoesNotKnow(IPdfSignatureValidator validator)
+        {
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithDsa(content, out _));
+
+            var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+            Assert.False(result.IsValid);
+
+            if (validator is BouncyCastlePdfSignatureValidator)
+            {
+                // the signature itself is genuine: only the policy refuses it, and the opt-out takes the refusal away
+                Assert.True(result.IntegrityValid, string.Join("; ", result.Errors));
+                Assert.Contains(result.Errors, e => e.Contains("1.2.840.10040.4.1", StringComparison.Ordinal));
+
+                var lenient = new PdfValidationOptions { ValidateCertificateChain = false, AllowWeakAlgorithms = true };
+
+                Assert.True(Assert.Single(validator.Validate(forged, lenient)).IsValid);
+            }
+        }
+
+        [Fact]
+        public void KeyPolicy_Should_MeasureAnRsaKeyThatIsWrittenUnderThePssIdentifier()
+        {
+            // GetRSAPublicKey returns null for this identifier, so a rule that asks it alone accepts a key of any size
+            var small = AbstractPdfSignatureValidator.WeakKey(CmsForge.CertificateWithPssKey(1024), "The signer's");
+
+            Assert.NotNull(small);
+            Assert.Contains("1024 bits", small, StringComparison.Ordinal);
+
+            Assert.Null(AbstractPdfSignatureValidator.WeakKey(CmsForge.CertificateWithPssKey(2048), "The signer's"));
+            Assert.Null(AbstractPdfSignatureValidator.WeakKey(TestCertificates.Rsa, "The signer's"));
+            Assert.Null(AbstractPdfSignatureValidator.WeakKey(TestCertificates.Ecdsa, "The signer's"));
+            Assert.NotNull(AbstractPdfSignatureValidator.WeakKey(TestCertificates.CreateCustom("CN=Small", 1024), "The signer's"));
+        }
+
         /// <summary>
         /// Replaces the signature of an already signed document with one made by <paramref name="certificate"/> and
         /// <paramref name="digestOid"/> through <see cref="SignedCms"/> (which can do what the library's signers refuse to do),
         /// optionally switching the sub-filter (same length, so the byte ranges stay valid).
         /// </summary>
-        private static byte[] ReSign(byte[] signed, string subFilter, X509Certificate2 certificate, string digestOid)
+        private static byte[] ReSign(byte[] signed, string subFilter, X509Certificate2 certificate, string digestOid) =>
+            ReplaceSignature(signed, subFilter, content =>
+            {
+                var cms = new SignedCms(new ContentInfo(content), detached: true);
+
+                cms.ComputeSignature(new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, certificate) { DigestAlgorithm = new Oid(digestOid) });
+
+                return cms.Encode();
+            });
+
+        /// <summary>
+        /// Replaces the signature of an already signed document with the CMS that <paramref name="createCms"/> makes over the
+        /// signed bytes, optionally switching the sub-filter (same length, so the byte ranges stay valid).
+        /// </summary>
+        private static byte[] ReplaceSignature(byte[] signed, string subFilter, Func<byte[], byte[]> createCms)
         {
             Assert.Equal("/adbe.pkcs7.detached".Length, subFilter.Length);
 
@@ -737,11 +872,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Buffer.BlockCopy(forged, 0, content, 0, gapStart);
             Buffer.BlockCopy(forged, gapEnd, content, gapStart, tail);
 
-            var cms = new SignedCms(new ContentInfo(content), detached: true);
-
-            cms.ComputeSignature(new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, certificate) { DigestAlgorithm = new Oid(digestOid) });
-
-            var hex = Convert.ToHexString(cms.Encode()).PadRight(gapEnd - gapStart - 2, '0');
+            var hex = Convert.ToHexString(createCms(content)).PadRight(gapEnd - gapStart - 2, '0');
 
             Assert.Equal(gapEnd - gapStart - 2, hex.Length);
             Latin1(hex).CopyTo(forged, gapStart + 1);

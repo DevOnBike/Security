@@ -22,6 +22,8 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Abstractions
 
         /// <summary>
         /// Decrypts DER-encoded CMS EnvelopedData using a certificate with an associated private key.
+        /// An implementation must use the private key of this certificate only, and must raise
+        /// <see cref="System.Security.Cryptography.CryptographicException"/> for an envelope that is not for it.
         /// </summary>
         byte[] Decrypt(byte[] envelopedCms, X509Certificate2 recipientCertificateWithPrivateKey);
     }

@@ -5,10 +5,26 @@ using Org.BouncyCastle.Security;
 
 namespace DevOnBike.Heimdall.Randomization
 {
+    /// <summary>
+    /// The random source of the Bouncy Castle based classes of this library: an SP 800-90A CTR-DRBG (AES-256) with
+    /// prediction resistance, so it takes fresh entropy before every output.
+    /// <para>
+    /// The entropy comes from the random number generator of the operating system at every reseed (since 11.2.1).
+    /// Before that it came from a Bouncy Castle <c>SecureRandom</c> made with its default constructor, which is a
+    /// SHA-256 generator that reads the operating system one time, when it is made: two copies of one process state
+    /// (a virtual machine or container started from a snapshot, a forked process) then produced the same keys.
+    /// </para>
+    /// </summary>
     public class RecommendedSecureRandom
     {
         public static readonly SecureRandom Instance = Build();
-        
+
+        /// <summary>
+        /// The generator the DRBG reseeds from. It must read the operating system at each call and must hold no state
+        /// of its own that a copy of the process could repeat; <c>new SecureRandom()</c> does not meet that.
+        /// </summary>
+        internal static IRandomGenerator CreateEntropyGenerator() => new CryptoApiRandomGenerator();
+
         private static SecureRandom Build()
         {
             // Prediction Resistance: Set to 'true' for most cryptographic uses.
@@ -19,13 +35,10 @@ namespace DevOnBike.Heimdall.Randomization
             const bool predictionResistant = true;
             
             // 1. Entropy Source:
-            //    It's crucial to have a strong, entropy source.
-            //    Bouncy Castle's default SecureRandom (obtained via new SecureRandom())
-            //    attempts to use the underlying OS's cryptographically secure PRNG (CSPRNG).
-            //    This is usually sufficient. For very high-security scenarios or
-            //    specific environments, you might consider a custom IEntropySourceProvider
-            //    that draws from hardware RNGs or other dedicated entropy sources.
-            var entropySourceProvider = new BasicEntropySourceProvider(new SecureRandom(), true);
+            //    The generator of the operating system, asked again at every reseed. Do not put "new SecureRandom()"
+            //    here: that is a SHA-256 generator seeded from the operating system once, so every later "reseed" of
+            //    the DRBG would be a deterministic function of state that a snapshot of the process copies.
+            var entropySourceProvider = new BasicEntropySourceProvider(new SecureRandom(CreateEntropyGenerator()), true);
 
             // 2. Block Cipher: AES is the recommended choice for modern applications.
             //    Use a strong key size, typically AES-256.

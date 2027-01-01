@@ -72,7 +72,10 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>The authority's certificate, or null when it is not embedded.</summary>
         public X509Certificate2 Certificate { get; init; }
 
-        /// <summary>Chain check of the authority's certificate; null when chain validation was off.</summary>
+        /// <summary>
+        /// Chain check of the authority's certificate, at the time of verification and against
+        /// <see cref="PdfValidationOptions.TrustedTimestampCertificates"/> when those are given; null when chain validation was off.
+        /// </summary>
         public bool? CertificateChainValid { get; init; }
 
         /// <summary>Why the timestamp is invalid, or null.</summary>

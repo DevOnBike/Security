@@ -75,7 +75,8 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return new TimestampCheck { Error = "The timestamp token is not a valid RFC 3161 TimeStampToken." };
             }
 
-            var certificates = new X509Certificate2Collection(token.AsSignedCms().Certificates);
+            var tokenCms = token.AsSignedCms();
+            var certificates = new X509Certificate2Collection(tokenCms.Certificates);
 
             try
             {
@@ -87,7 +88,9 @@ namespace DevOnBike.Heimdall.PdfSigning
                     Valid = valid,
                     Error = valid ? null : "The timestamp does not cover this signature or its own signature is invalid.",
                     Certificate = authority,
-                    Certificates = certificates
+                    Certificates = certificates,
+                    DigestAlgorithmOid = tokenCms.SignerInfos.Count == 1 ? tokenCms.SignerInfos[0].DigestAlgorithm.Value : null,
+                    ImprintAlgorithmOid = token.TokenInfo.HashAlgorithmId.Value
                 };
             }
             catch (CryptographicException exception)

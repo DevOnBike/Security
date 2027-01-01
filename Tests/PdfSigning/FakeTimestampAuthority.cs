@@ -21,22 +21,54 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Reject,
             ServerError,
             Garbage,
-            WrongNonce
+            WrongNonce,
+
+            /// <summary>A granted answer for this request in which one byte of the token's signature value is changed.</summary>
+            BadTokenSignature,
+
+            /// <summary>Answers with headers, then a body that never ends (see <see cref="StallingStream"/>).</summary>
+            StallingBody,
+
+            /// <summary>Does not answer at all until the request is cancelled.</summary>
+            NoAnswer
         }
 
         private readonly TimeStampResponseGenerator _generator;
         private int _serial;
 
-        public FakeTimestampAuthority()
+        public FakeTimestampAuthority() : this(TestCertificates.CreateTimestampAuthority("CN=Heimdall Test TSA"))
         {
-            Certificate = TestCertificates.CreateTimestampAuthority("CN=Heimdall Test TSA");
+        }
+
+        /// <summary>
+        /// An authority that signs with <paramref name="certificate"/>. With <paramref name="time"/> every token states that
+        /// time, in its content and in the signing-time attribute of its signature, as a forger who back-dates a token
+        /// writes it; the time must lie inside the validity of the certificate.
+        /// </summary>
+        public FakeTimestampAuthority(X509Certificate2 certificate, DateTimeOffset? time = null)
+        {
+            Certificate = certificate;
+
+            if (time is { } stated)
+            {
+                Time = stated;
+            }
 
             var bcCertificate = new X509CertificateParser().ReadCertificate(Certificate.RawData);
 
             using var rsa = Certificate.GetRSAPrivateKey()!;
 
             var key = PrivateKeyFactory.CreateKey(rsa.ExportPkcs8PrivateKey());
-            var tokens = new TimeStampTokenGenerator(key, bcCertificate, TspAlgorithms.Sha256, "1.2.3.4.5.6");
+            // without this attribute the generator writes the real time of signing, which gives a back-dated token away
+            var attributes = time is null
+                ? null
+                : new Org.BouncyCastle.Asn1.Cms.AttributeTable(new Org.BouncyCastle.Asn1.Asn1EncodableVector
+                {
+                    new Org.BouncyCastle.Asn1.Cms.Attribute(Org.BouncyCastle.Asn1.Cms.CmsAttributes.SigningTime,
+                        new Org.BouncyCastle.Asn1.DerSet(new Org.BouncyCastle.Asn1.Cms.Time(Time.UtcDateTime)))
+                });
+
+            var tokens = new TimeStampTokenGenerator(key, bcCertificate, TspAlgorithms.Sha256, "1.2.3.4.5.6", attributes, null);
 
             tokens.SetCertificates(CollectionUtilities.CreateStore([bcCertificate]));
 
@@ -50,16 +82,37 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
         public Behavior Mode { get; set; } = Behavior.Grant;
 
+        /// <summary>Applied to every granted answer before it is sent; the identity by default.</summary>
+        public Func<byte[], byte[]> Mutate { get; set; } = answer => answer;
+
+        /// <summary>The body of the last <see cref="Behavior.StallingBody"/> answer.</summary>
+        public StallingStream LastStallingBody { get; private set; }
+
         /// <summary>Every request body received, decoded.</summary>
         public List<TimeStampRequest> Requests { get; } = [];
 
         public HttpClient CreateClient() => new(this, disposeHandler: false);
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Respond(request, await request.Content!.ReadAsByteArrayAsync(cancellationToken));
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (Mode == Behavior.NoAnswer)
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
 
-        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Respond(request, request.Content!.ReadAsByteArrayAsync(cancellationToken).GetAwaiter().GetResult());
+            return Respond(request, await request.Content!.ReadAsByteArrayAsync(cancellationToken));
+        }
+
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (Mode == Behavior.NoAnswer)
+            {
+                cancellationToken.WaitHandle.WaitOne();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            return Respond(request, request.Content!.ReadAsByteArrayAsync(cancellationToken).GetAwaiter().GetResult());
+        }
 
         private HttpResponseMessage Respond(HttpRequestMessage request, byte[] body)
         {
@@ -72,6 +125,16 @@ namespace DevOnBike.Security.Tests.PdfSigning
             if (Mode == Behavior.ServerError)
             {
                 return new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError);
+            }
+
+            if (Mode == Behavior.StallingBody)
+            {
+                LastStallingBody = new StallingStream();
+
+                return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StreamContent(LastStallingBody) { Headers = { ContentType = new("application/timestamp-reply") } }
+                };
             }
 
             byte[] answer;
@@ -102,8 +165,24 @@ namespace DevOnBike.Security.Tests.PdfSigning
                     break;
                 }
 
+                case Behavior.BadTokenSignature:
+                {
+                    var granted = _generator.Generate(parsed, new BigInteger(Interlocked.Increment(ref _serial).ToString()), Time.UtcDateTime);
+                    var signature = granted.TimeStampToken.ToCmsSignedData().GetSignerInfos().GetSigners().First().GetSignature();
+
+                    answer = granted.GetEncoded();
+
+                    // the signature value is 256 random-looking bytes: it occurs once in the answer
+                    var at = answer.AsSpan().IndexOf(signature);
+
+                    Assert.True(at > 0);
+                    answer[at + signature.Length / 2] ^= 0x01;
+
+                    break;
+                }
+
                 default:
-                    answer = _generator.Generate(parsed, new BigInteger(Interlocked.Increment(ref _serial).ToString()), Time.UtcDateTime).GetEncoded();
+                    answer = Mutate(_generator.Generate(parsed, new BigInteger(Interlocked.Increment(ref _serial).ToString()), Time.UtcDateTime).GetEncoded());
 
                     break;
             }
@@ -112,6 +191,78 @@ namespace DevOnBike.Security.Tests.PdfSigning
             {
                 Content = new ByteArrayContent(answer) { Headers = { ContentType = new("application/timestamp-reply") } }
             };
+        }
+
+        /// <summary>
+        /// A response body that never sends a byte: a read blocks until the stream is disposed or the read is cancelled.
+        /// So that a client without a deadline makes a test fail and not hang, a read gives up after
+        /// <see cref="SafetyNet"/> and reports the end of the stream.
+        /// </summary>
+        public sealed class StallingStream : Stream
+        {
+            public static readonly TimeSpan SafetyNet = TimeSpan.FromSeconds(20);
+
+            private readonly ManualResetEventSlim _disposed = new(false);
+
+            /// <summary>True when a read ran into <see cref="SafetyNet"/>: nobody stopped it.</summary>
+            public bool GaveUp { get; private set; }
+
+            public override bool CanRead => true;
+
+            public override bool CanSeek => false;
+
+            public override bool CanWrite => false;
+
+            public override long Length => throw new NotSupportedException();
+
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                if (_disposed.Wait(SafetyNet))
+                {
+                    throw new ObjectDisposedException(nameof(StallingStream));
+                }
+
+                GaveUp = true;
+
+                return 0;
+            }
+
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            {
+                try
+                {
+                    await Task.Delay(SafetyNet, cancellationToken);
+                }
+                catch (OperationCanceledException) when (_disposed.IsSet)
+                {
+                    throw new ObjectDisposedException(nameof(StallingStream));
+                }
+
+                GaveUp = true;
+
+                return 0;
+            }
+
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+                ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+            protected override void Dispose(bool disposing)
+            {
+                _disposed.Set();
+                base.Dispose(disposing);
+            }
+
+            public override void Flush()
+            {
+            }
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         }
     }
 }

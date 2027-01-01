@@ -17,7 +17,7 @@ References are to Regulation (EU) 2024/2847, read in the official text on
 | End date, 11.x line | December 2031 (first release 11.0.0 on 2026-12-09) |
 | End date, 10.x line | None. The line is not supported. The date first declared, December 2030, is withdrawn (section 1.1) |
 | Versions that receive security fixes | The latest version of the 11.x line |
-| What users of 10.x and 0.0.x do | Move to 11.2.0 or later, which also targets `net10.0`. Version 11.2.0 is not released on 2026-12-22 |
+| What users of 10.x and 0.0.x do | Move to 11.2.0 or later, which also targets `net10.0`. Version 11.2.0 is on nuget.org since the evening of 2026-12-22 (corrected on 2027-01-01; the file said "not released") |
 | Type of technical security support offered | Security fixes, released as a new version of the package, free of charge. Paid support, if the owner offers it later, is a separate matter |
 | Where the end dates are shown | `SECURITY.md` and `README.md` (owner's decision of 2026-12-22) |
 
@@ -30,8 +30,9 @@ library is placed on the market.
 
 - First declaration, 2026-12-22: five years for each major line, with the
   10.x line in support until December 2030. `SECURITY.md` and the readme
-  files said so on this branch. The branch is not merged, so the default
-  branch never showed that date.
+  files said so on this branch. The branch was merged on 2026-12-22 as one
+  commit, after the decision below, so the default branch never showed that
+  date (corrected on 2027-01-01; the file said "not merged").
 - Owner's decision of 2026-12-22 (second round of answers): the 10.x line is
   not supported. This replaces the first declaration.
 - Reason given: no 10.x version has the fixes of HEIM-2026-002
@@ -43,8 +44,11 @@ library is placed on the market.
 - Not checked by anyone: how much the public API changed between 10.x and
   11.x. A user who moves may have to change code; no list of the changes
   exists in the repository.
-- Owner's action at the release of 11.2.0, not done yet: mark the 10.x
-  versions as deprecated on nuget.org, with 11.2.0 as the alternative.
+- Owner's action at the release of 11.2.0: mark the 10.x versions as
+  deprecated on nuget.org, with 11.2.0 as the alternative. Not done on
+  2027-01-01, ten days after the release: the registration entries of
+  nuget.org show no deprecation for any version
+  (`https://api.nuget.org/v3/registration5-gz-semver2/devonbike.heimdall/index.json`).
 - The versions 10.0.0 to 10.0.2 stay on nuget.org and contain the weaknesses
   of HEIM-2026-002 (`02-risk-assessment.md`, row C-1).
 
@@ -137,9 +141,12 @@ Open points on the value:
   supported.
 - Done: the value is in `05-user-information.md`, item 7, and
   `04-technical-documentation.md`, item 4, points to this file.
-- Not done, owner's action at the release of 11.2.0: mark the 10.x versions
-  as deprecated on nuget.org (section 1.1). The release itself needs the
-  owner's separate go-ahead; no date is set.
+- Not done on 2027-01-01, owner's action at the release of 11.2.0: mark the
+  10.x versions as deprecated on nuget.org (section 1.1). The release itself
+  is done: 11.2.0 is on nuget.org since 2026-12-22 (corrected on
+  2027-01-01). The next version of the supported line, 11.2.1, holds
+  security fixes (register entries HEIM-2027-001 to HEIM-2027-003) and is
+  not released.
 - Keep released versions and their release assets available for the time
   Art. 13(9) requires; do not delete releases or unlist fixed versions.
 - When a version line leaves support, say so in `SECURITY.md` and mark the

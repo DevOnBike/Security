@@ -113,5 +113,32 @@ namespace DevOnBike.Security.Tests.FormatPreservingEncryption
             Assert.Equal(6, encrypted.Length);
             Assert.Equal("123456", fpe.Decrypt(encrypted));
         }
+
+        // The work of FF1 grows faster than the square of the length: 4000 digits took several seconds of one processor.
+        [Fact]
+        public void CreditCardFpe_Should_BoundTheLength()
+        {
+            var key = Hex.Decode("2B7E151628AED2A6ABF7158809CF4F3C");
+
+            using var secretKey = new Secret(key);
+            using var secretTweak = new Secret("tweak"u8.ToArray());
+
+            var fpe = new CreditCardFpe(secretKey, secretTweak);
+            var longest = string.Concat(Enumerable.Range(0, AbstractFormatPreservingEncryption.DefaultMaxLength).Select(i => (char)('0' + i * 7 % 10)));
+
+            Assert.Equal(256, longest.Length);
+            Assert.Equal(longest, fpe.Decrypt(fpe.Encrypt(longest)));
+
+            var tooLong = longest + "7";
+            var onEncrypt = Assert.Throws<ArgumentException>(() => fpe.Encrypt(tooLong));
+
+            Assert.DoesNotContain(tooLong[..16], onEncrypt.Message);   // the text is the secret: never in a message
+            Assert.Throws<ArgumentException>(() => fpe.Decrypt(tooLong));
+
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+            Assert.Throws<ArgumentException>(() => fpe.Encrypt(new string('1', 4000)));
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), $"refusing 4000 digits took {stopwatch.Elapsed}");
+        }
     }
 }

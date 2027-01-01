@@ -15,6 +15,43 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
   and `EmailFpe`, and set the version to 11.2.0. Section 5 marks the rows they
   affect; the tables below still describe `master`. Re-check this inventory
   when this branch merges.
+- **State on 2027-01-01.** The branch was merged: pull request #9 went into
+  `master` on 2026-12-22 as one commit, `7a10fc7`, and version 11.2.0 was
+  released from it the same day (section 1.1). The words "on this branch"
+  in the list below and in the tables therefore describe what is on
+  `master` since that commit, unless an entry is dated 2027. The re-check
+  of the whole inventory that the entry above asks for was not made. What
+  was read again on 2027-01-01 is marked with that date: section 1.1, the
+  row on warnings as errors in section 2.5, one row of section 4.2, two
+  rows of section 6.1 and the note under its table, the row ".NET
+  analyzers" and the state of the alerts in section 6.3, and point 4 of
+  section 8. Every other row still shows the snapshot of `85ce898`. One
+  more setting was seen to differ and is corrected in its two rows
+  (sections 2.3 and 3.5): `gh api repos/DevOnBike/Security` shows Dependabot
+  security updates as enabled, and Dependabot has opened pull requests
+  since the merge (#10 to #13).
+- **On branch `cra-file` after the merge, not on `master`** (pull request
+  #14, open on 2027-01-01):
+  - Commit `96e4129` added `Sources/Analyzers` (five compiler rules,
+    `HMD001` to `HMD005`) with tests in `Tests/Analyzers`, made the rules
+    errors in the build of the library (`WarningsAsErrors` in
+    `Sources/Main/Main.csproj`), added the compiler packages
+    `Microsoft.CodeAnalysis.CSharp` 5.0.0 and
+    `Microsoft.CodeAnalysis.Analyzers` 4.14.0 to `Directory.Packages.props`
+    (build-time only), told Dependabot to leave those two alone
+    (`.github/dependabot.yml`), and set the version to 11.2.1. Sections 2.5
+    and 6.3 have the detail. Sections 3.4 and 3.5 do not show these
+    packages.
+  - Not committed on 2027-01-01: the fixes for the register entries
+    HEIM-2027-001 to HEIM-2027-003 are in the working tree
+    (`registers/vulnerabilities.md`). They change defaults and limits that
+    this file lists: the time-stamp client (section 4.1 and row P4), the
+    digests that PDF validation accepts and the trust anchors of time
+    stamps (section 4.2 and rows P2, P3, P5), the length bound of FF1 (row
+    P7), the key length of the streaming AEAD (row P9), the decryption of
+    CMS envelopes (row P16) and the random source of the Bouncy Castle
+    based classes (section 4.2). Those rows are to be checked again after
+    the merge; they still describe 11.2.0.
 - **Changed on this branch after the snapshot** (the tables below still show
   the snapshot):
   - `.github/workflows/cra-evidence.yml` was added (task T2).
@@ -50,8 +87,9 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
     other project are gone from the tree but remain in the history of `master`.
     Commit `aab1589` added `.claude/output-styles/asd-ste-100.md`, a writing
     style for the assistant.
-  - Product changes for 11.2.0, commit `49fa812`, not released (owner's
-    decisions of the second round of answers): PDF validation checks the
+  - Product changes for 11.2.0, commit `49fa812` (owner's decisions of the
+    second round of answers; released in 11.2.0 on 2026-12-22, corrected
+    here on 2027-01-01): PDF validation checks the
     certificate chain by default; a document size limit
     `PdfValidationOptions.MaxDocumentLength` exists; chain building takes at
     most `PdfLimits.MaxChainCertificates` embedded certificates. The same
@@ -126,6 +164,21 @@ Notes:
   input that overrides the version in the project file
   (`.github/workflows/publish-nuget.yml`, `inputs.version`).
 
+### 1.1 State on 2027-01-01
+
+The table above is the snapshot of `85ce898`. Read on 2027-01-01:
+
+| Item | Value | Source |
+| --- | --- | --- |
+| Version on `master` | 11.2.0, at commit `7a10fc7` (the squash merge of pull request #9, 2026-12-22, 21:27 UTC) | `git show origin/master:Sources/Main/Main.csproj`; `gh pr view 9` |
+| Version on branch `cra-file` | 11.2.1 since commit `96e4129`; not merged, not released | `Sources/Main/Main.csproj` (`Version`); pull request #14 is open |
+| Registry | nuget.org, the versions of the snapshot and 11.2.0 (published on 2026-12-22, 21:32 UTC). No 11.2.1. No version is marked as deprecated | `https://api.nuget.org/v3-flatcontainer/devonbike.heimdall/index.json`; `https://api.nuget.org/v3/registration5-gz-semver2/devonbike.heimdall/index.json` (`published`, `deprecation`) |
+| Last release run | Run 51174842972 on `master`, 2026-12-22, success in all five jobs (published 11.2.0) | `gh run view 51174842972` |
+| GitHub releases and tags | One: release and tag `v11.2.0`, at commit `7a10fc7`, published on 2026-12-22, 21:33 UTC | `gh release list`; `git ls-remote --tags origin` |
+| SBOM, provenance, checksum, scan report, test report | Produced for 11.2.0 and attached to the release; checked on 2027-01-01 | [evidence/README.md](evidence/README.md), section 3 |
+| What the published package declares | 11.2.0, `net10.0` group: `BouncyCastle.Cryptography` 2.7.0 and the three Microsoft packages at 10.0.16. `net11.0` group: `BouncyCastle.Cryptography` 2.7.0, `Microsoft.AspNetCore.DataProtection` 11.0.1, `System.Security.Cryptography.Pkcs` 11.0.1. Section 3.2 shows 11.1.0 | The `.nuspec` inside the package asset of release `v11.2.0` |
+| Package signature | No author signature. nuget.org adds its repository signature | [evidence/README.md](evidence/README.md), section 6 |
+
 ## 2. Build, test and release pipeline
 
 All CI is GitHub Actions. There is no other CI system in the repository.
@@ -173,7 +226,7 @@ Other code fetched at build time without a pinned version:
 | Rulesets | None | `gh api repos/DevOnBike/Security/rulesets` returns an empty list (read again on 2026-12-22) |
 | Secret scanning and push protection | Enabled | `gh api repos/DevOnBike/Security` (`security_and_analysis`) |
 | Dependabot alerts | Enabled | `gh api repos/DevOnBike/Security/vulnerability-alerts` returns 204 |
-| Dependabot security updates | Disabled | `gh api repos/DevOnBike/Security` (`security_and_analysis`) |
+| Dependabot security updates | Enabled (read on 2027-01-01; the snapshot of `85ce898` said disabled) | `gh api repos/DevOnBike/Security` (`security_and_analysis`) |
 
 On `master`, `.github/workflows/build.yml` declares no `permissions`, so its
 jobs ran with the default `write` token until 2026-12-22 and run with the
@@ -226,7 +279,7 @@ remains the static analysis.
 | Transitive pinning | Off | `Directory.Packages.props` (`CentralPackageTransitivePinningEnabled`) |
 | Lock files | None | No `packages.lock.json` is tracked |
 | Package source configuration | None in the repository (default nuget.org) | No `nuget.config` is tracked |
-| Warnings as errors, nullable reference types, `.editorconfig`, `Directory.Build.props` | Not configured | None of these is tracked; `Sources/Main/Main.csproj` sets none |
+| Warnings as errors, nullable reference types, `.editorconfig`, `Directory.Build.props` | Not configured on `master`. Corrected on 2027-01-01 for branch `cra-file`: since commit `96e4129` the five rule ids `HMD001` to `HMD005` are errors in the build of the library, and nothing else is (section 6.3). Nullable reference types, `.editorconfig` and `Directory.Build.props`: still not configured | On `master`: none of these is tracked, and `Sources/Main/Main.csproj` sets none. On the branch: `Sources/Main/Main.csproj`, property `WarningsAsErrors`; `git ls-files` shows no `Directory.Build.props`, `.editorconfig` or `global.json` |
 | `unsafe` code in the product | Not enabled | `Sources/Main/Main.csproj` has no `AllowUnsafeBlocks` |
 
 ## 3. Dependencies
@@ -305,7 +358,7 @@ Source: `dotnet list <project> package --include-transitive --framework net10.0`
 | Mechanism | State | Source |
 | --- | --- | --- |
 | Automated update pull requests | None | No `.github/dependabot.yml` or Renovate configuration is tracked |
-| Dependabot security updates | Disabled | See 2.3 |
+| Dependabot security updates | Enabled (read on 2027-01-01) | See 2.3 |
 | Dependabot alerts | Enabled | See 2.3 |
 | Manual updates | By editing `Directory.Packages.props` | `git log -- Directory.Packages.props` |
 | Vulnerability scan in CI | None | No workflow runs `dotnet list package --vulnerable` or an equivalent |
@@ -338,7 +391,7 @@ responses are signed, and the client checks status, nonce and message imprint
 | Argon2id | 19 456 KiB, 2 passes, parallelism 1, 16-byte salt, 32-byte hash; verify accepts 8 MiB to 1 GiB, 1 to 16 passes, parallelism up to 8 | `Sources/Main/Hashing/Argon2PasswordHasherOptions.cs` |
 | PDF signing | Invisible signature, `adbe.pkcs7.detached`, no timestamp, 16 384-byte signature placeholder | `Sources/Main/PdfSigning/PdfSigningOptions.cs` |
 | PDF validation, `master` and the released 11.1.0 | Integrity only; no chain building, no revocation check; no limit on the document size | `Sources/Main/PdfSigning/PdfValidationOptions.cs` on `master` |
-| PDF validation, this branch (11.2.0, not released; commit `49fa812`) | Certificate chain checked (`ValidateCertificateChain` is `true`) against `TrustedCertificates`, or the trust store of the operating system when that list is empty; certificate downloads off; no revocation check (`NoCheck`); weak algorithms and unsuitable certificate purposes rejected; documents above `MaxDocumentLength` (256 MiB, `PdfLimits.DefaultMaxDocumentLength`) rejected. Integrity-only validation is the explicit opt-out | `Sources/Main/PdfSigning/PdfValidationOptions.cs`, `Sources/Main/PdfSigning/PdfLimits.cs`; pinned by `ValidationOptions_Should_BeSafeByDefault` in `Tests/PdfSigning/HostileInputTests.cs` |
+| PDF validation, 11.2.0 (commit `49fa812`; released on 2026-12-22, corrected here on 2027-01-01; the fixes for HEIM-2027-002 change this row, see the top of this file) | Certificate chain checked (`ValidateCertificateChain` is `true`) against `TrustedCertificates`, or the trust store of the operating system when that list is empty; certificate downloads off; no revocation check (`NoCheck`); weak algorithms and unsuitable certificate purposes rejected; documents above `MaxDocumentLength` (256 MiB, `PdfLimits.DefaultMaxDocumentLength`) rejected. Integrity-only validation is the explicit opt-out | `Sources/Main/PdfSigning/PdfValidationOptions.cs`, `Sources/Main/PdfSigning/PdfLimits.cs`; pinned by `ValidationOptions_Should_BeSafeByDefault` in `Tests/PdfSigning/HostileInputTests.cs` |
 | Random numbers | `DefaultRandom` (operating system generator) | `Sources/Main/Randomization/DefaultRandom.cs` |
 
 ### 4.3 Authentication and secrets
@@ -399,13 +452,18 @@ are in the tests (`Tests/PdfSigning/QuestPdfSigningTests.cs`).
 | --- | --- | --- |
 | `SECURITY.md` | Does not exist | `git ls-files` |
 | Private vulnerability reporting on GitHub | Enabled | `gh api repos/DevOnBike/Security/private-vulnerability-reporting` returns `{"enabled":true}` |
-| Published security advisories | None | `gh api repos/DevOnBike/Security/security-advisories` returns an empty list |
+| Published security advisories | None. Read again on 2027-01-01, after the release of 11.2.0: none | `gh api repos/DevOnBike/Security/security-advisories` returns an empty list |
 | Vulnerability register, disclosure policy, support period statement | Do not exist | `git ls-files` |
-| Changelog or release notes | Do not exist on `master`. On this branch since commit `7b4204e`: `CHANGELOG.md` (its first entry is 11.2.0; that version is not released) and `PackageReleaseNotes` in `Sources/Main/Main.csproj` | `git ls-files`; no GitHub releases |
+| Changelog or release notes | Did not exist on `master` at the snapshot. Corrected on 2027-01-01: `CHANGELOG.md` (first entry 11.2.0) and `PackageReleaseNotes` in `Sources/Main/Main.csproj` are on `master` since commit `7a10fc7`, and 11.2.0 is released with them. On branch `cra-file` the changelog has a section 11.2.1, which is not released | `git ls-tree origin/master`; release `v11.2.0` |
 | Contributor and agent guide with security invariants | Exists | `AGENTS.md` (section "Conventions and invariants") |
 | Design note for PDF signing, with scope and limits | Exists | `docs/pdf-signing-plan.md` |
 | User documentation | Exists | `README.md`, `Sources/Main/README.md` (packed into the package), `Sources/Main/Hashing/README.md` |
 | Hardening plan | Exists on branch `hardening_11_1_1` only | `docs/hardening-plan.md` in pull request #8 |
+
+Read on 2027-01-01 with `git ls-tree origin/master`: since commit `7a10fc7`
+the default branch holds `SECURITY.md`, `CHANGELOG.md`, this folder with the
+vulnerability register, and `.github/dependabot.yml`. The rows "Does not
+exist" and "Do not exist" above show the snapshot only.
 
 ### 6.2 Tests
 
@@ -433,7 +491,7 @@ for Argon2id (no such test file is tracked).
 | CodeQL (GitHub default setup, C# and Actions) | Running; last analysis of `master` on 2026-12-20 | `gh api repos/DevOnBike/Security/code-scanning/analyses` |
 | DevSkim | Workflow present, no runs | `.github/workflows/devskim.yml`, see 2.4 |
 | Checkmarx One | Workflow present, failing | `.github/workflows/checkmarx-one.yml`, see 2.4 |
-| .NET analyzers | SDK defaults only; no analysis level, no warnings-as-errors | `Sources/Main/Main.csproj` |
+| .NET analyzers | On `master` and in the released 11.2.0: SDK defaults only; no analysis level, no warnings-as-errors. Corrected on 2027-01-01 for branch `cra-file` (commit `96e4129`, pull request #14, not merged): the build of the library runs five compiler rules of this repository, and each is an error: `HMD001` (`async void`), `HMD002` (a thread that blocks on a task), `HMD003` (an interpolated string that depends on the culture of the machine), `HMD004` (a new exception thrown in a `catch` block without the caught one), `HMD005` (`default` that is not `null` in a nullable value type). The rules have tests for the shapes that must report and for those that must not. Limits: these are five specific rules, not a general analysis. No `AnalysisLevel`, `AnalysisMode` or `TreatWarningsAsErrors` is set, no `Directory.Build.props` and no `.editorconfig` exists, so every other diagnostic keeps its SDK default; nullable reference types are off. Only `Sources/Main` is analysed, not the tests or the benchmark project. The analyzer project is build-time tooling and is not in the package. A build that passes shows that the rules report nothing in the library; it does not show that the compiler loaded them (a compiler package newer than the SDK's compiler makes every rule silent, as the comment in `Directory.Packages.props` says) | `Sources/Analyzers/` (the five analyzer classes, `README.md`, `Analyzers.csproj`); `Sources/Main/Main.csproj` (`WarningsAsErrors`; the project reference with `OutputItemType="Analyzer"`, `ReferenceOutputAssembly="false"`, `PrivateAssets="all"`); `Tests/Analyzers/AnalyzersTests.cs`; `Directory.Packages.props` (`Microsoft.CodeAnalysis.CSharp` 5.0.0). Run 53145819934 of the workflow "Tests" on commit `29e4887`, which contains `96e4129`: success on Linux and on Windows; its log was not read for the analyzer tests |
 | Code coverage | Collected on Linux and uploaded to Codecov | `.github/workflows/build.yml` (steps "Test", "Upload coverage to Codecov") |
 | Secret scanning with push protection | Enabled | See 2.3 |
 | Dependency vulnerability scanning | Dependabot alerts only; nothing in CI | See 3.5 |
@@ -461,11 +519,11 @@ the state of each group.
 
 | Tool, rule | Alerts | Where | What was found | Proposal and state |
 | --- | --- | --- | --- | --- |
-| CodeQL, `actions/missing-workflow-permissions` | 3 (numbers 1, 3, 4) | `.github/workflows/build.yml` on `master` | The workflow declares no `permissions` on `master` (section 2.3) | Fixed on this branch: `build.yml` declares `permissions: contents: read`. Expected to close after the merge; not verified on `master` |
+| CodeQL, `actions/missing-workflow-permissions` | 3 (numbers 1, 3, 4) | `.github/workflows/build.yml` on `master` | The workflow declares no `permissions` on `master` (section 2.3) | Fixed on this branch: `build.yml` declares `permissions: contents: read`. Expected to close after the merge; not verified on `master`. Read on 2027-01-01: GitHub closed the three as "fixed" on 2026-12-22, 21:28 UTC, after the merge |
 | DevSkim, DS172412 ("unsafe code") | 12 | Six files under `Sources/Main`: `Cryptography/MicrosoftChaCha20Poly1305.cs`, `Cryptography/BouncyCastleChacha20Poly1305.cs`, `Cryptography/MicrosoftXChaCha20Poly1305.cs`, `Cryptography/BouncyCastleXChaCha20Poly1305.cs`, `FormatPreservingEncryption/CreditCardFpe.cs`, `FormatPreservingEncryption/EmailFpe.cs` | The flagged code no longer exists: `git grep -n "unsafe" origin/master -- Sources Tests` returns nothing, and the same search on this branch returns nothing | Dismissed on 2026-12-22 as "false positive", with that reason |
 | DevSkim, DS173237 | 2 | `Tests/Hashing/Sha3256Tests.cs` | A digest of a public test vector, not a secret | Dismissed on 2026-12-22 as "false positive" (alerts 13 and 16) |
 | DevSkim, DS440100 | 1 | `Tests/Pqc/HybridTests.cs` | A named elliptic curve in a test (secp256r1) | Dismissed on 2026-12-22 as "used in tests" (alert 18) |
-| DevSkim, DS113853 | 1 | `cleanup.ps1`, line 1 | `Set-ExecutionPolicy Unrestricted -Force` in a developer script. A real finding. The script is not part of the package and is not used by CI (section 7) | Fixed on this branch: the line is removed (commit `03e6006`). Not verified on `master`. Open (alert 7). The alert does not close by itself, because DevSkim no longer runs (see the limits below); it is to be dismissed as fixed after the merge |
+| DevSkim, DS113853 | 1 | `cleanup.ps1`, line 1 | `Set-ExecutionPolicy Unrestricted -Force` in a developer script. A real finding. The script is not part of the package and is not used by CI (section 7) | Fixed on this branch: the line is removed (commit `03e6006`). Not verified on `master`. Open (alert 7). The alert does not close by itself, because DevSkim no longer runs (see the limits below); it is to be dismissed as fixed after the merge. Read on 2027-01-01: dismissed on 2026-12-22, 21:48 UTC, with the reason "won't fix" (the API has no reason "fixed"); the line is gone from `master` since commit `7a10fc7` |
 
 Limits of this reading:
 
@@ -482,6 +540,18 @@ alerts are expected to close when `master` holds the fixed `build.yml`; that
 was not verified. The alert of `cleanup.ps1` (fixed in commit `03e6006`) is
 to be dismissed by hand after the merge. Nobody outside the project checked
 the 15 dismissals.
+
+State on 2027-01-01, read with
+`gh api "repos/DevOnBike/Security/code-scanning/alerts"`: no alert is open.
+Of the 4 that waited for the merge, the 3 CodeQL alerts (1, 3, 4) have the
+state "fixed" since 2026-12-22, 21:28 UTC, and the DevSkim alert of
+`cleanup.ps1` (7) was dismissed on 2026-12-22, 21:48 UTC, with the reason
+"won't fix". The 22 alerts of the repository are now 16 dismissed and 6
+fixed (3 of the 6 were fixed before the first reading and are not among the
+19). CodeQL analysed `master` at commit `7a10fc7` on 2026-12-26 and the head
+of pull request #14 (`29e4887`) on 2027-01-01. Who dismissed alert 7 was not
+read. The fixes for HEIM-2027-001 to HEIM-2027-003 are not committed, so no
+analysis of them exists.
 
 ### 6.4 Independent verification done so far
 
@@ -512,6 +582,6 @@ attach the result to each release. That step does not exist yet
    (`01-scope-and-role.md`, section 7).
 2. Closed: the Checkmarx workflow is removed on this branch (2.4).
 3. Closed: the DevSkim workflow is removed on this branch (2.4).
-4. The 19 open code scanning alerts were read on 2026-12-22 (6.3). 15 were dismissed that day with a reason each; the fix of `cleanup.ps1` is done on this branch. 4 alerts are open until after the merge.
+4. The 19 open code scanning alerts were read on 2026-12-22 (6.3). 15 were dismissed that day with a reason each; the fix of `cleanup.ps1` is done on this branch. 4 alerts are open until after the merge. Read on 2027-01-01: none is open; 3 were closed by GitHub as fixed and 1 was dismissed on 2026-12-22 (6.3).
 5. Decided: release assets, produced by the pipeline; the step is not built yet (6.4).
 6. Closed: `.claude/` is replaced on this branch (7). Decided on 2026-12-22: the history of `master` is not rewritten; the old files stay in it.

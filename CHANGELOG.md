@@ -5,7 +5,74 @@ Only the 11.x line is supported ([SECURITY.md](SECURITY.md)).
 
 ## 11.2.1
 
-No change that a caller can see: no default, format, exception type or public member changed.
+Security fixes for eight findings of a review of the released 11.2.0 (register entries HEIM-2027-001 to
+HEIM-2027-003 in `compliance/cra/registers/vulnerabilities.md`). No data format changed: 11.2.1 reads what 11.2.0
+wrote, and 11.2.0 reads what 11.2.1 writes.
+
+### Read before you update
+
+These changes can turn a call that worked into an exception, or a result that was "valid" into "not valid".
+
+- **Streaming AES-GCM refuses a key shorter than 32 bytes.** `MicrosoftStreamingAesGcm` and
+  `BouncyCastleStreamingAesGcm` raise `ArgumentException` for it, before they read or write anything. Before, a key
+  of any length was accepted, also an empty one. 11.2.1 cannot read a stream that was written under a shorter key:
+  decrypt it with 11.2.0 and encrypt it again under a key of 32 bytes or more.
+- **FF1 refuses text longer than 256 characters.** `CreditCardFpe` raises `ArgumentException` above 256 digits
+  (before: no limit). `EmailFpe` raises it above 256 characters before the `@` (before: 1024). To read a longer value
+  that is already stored, use a subclass that overrides `MaxLength`.
+- **PDF validation accepts a listed digest only.** A signature is not valid unless its digest is SHA-256, SHA-384,
+  SHA-512, SHA3-256, SHA3-384 or SHA3-512. Before, only SHA-1, MD5, MD4 and MD2 under their usual identifiers were
+  refused, so SHA-224 passed, and so did SHA-1 and MD5 written under another identifier.
+  `AllowWeakAlgorithms` is still the opt-out. SHAKE256, which Ed448 and some SLH-DSA signatures use, is not on the
+  list.
+- **PDF validation accepts a listed key type only.** The key of the signer must be RSA (2048 bits or more, also
+  under the RSASSA-PSS identifier), EC (224 bits or more), Ed25519, Ed448, ML-DSA or SLH-DSA. Before, the size rule
+  was asked of RSA and EC keys only, so a key of another type passed, for example DSA with 1024 bits.
+  `AllowWeakAlgorithms` is the opt-out.
+- **PDF validation holds a time stamp to the same policy.** The digest of the token, the hash of its message
+  imprint and the key of the authority must pass the two lists above (`AllowWeakAlgorithms` is the opt-out). The
+  certificate of the authority must have time stamping as its one extended key usage (RFC 3161), and a token that
+  states a time more than five minutes after the time of verification is not valid. Before, the two validators
+  did not agree on these points.
+- **PDF validation checks the time-stamp authority at the time of verification.** Before, it checked the authority's
+  certificate at the time that the authority's own token states. A signature whose time-stamp authority certificate
+  has expired is now not valid; to validate as of an earlier date, set `VerificationTime`. The new
+  `PdfValidationOptions.TrustedTimestampCertificates` gives time-stamp authorities their own trust anchors.
+- **The time-stamp clients stop after 30 seconds.** `MicrosoftTimestampClient` and `BouncyCastleTimestampClient` have
+  a `RequestTimeout` for the request and the complete answer together. When it passes, they raise
+  `TaskCanceledException` with a `TimeoutException` inside, which is what `HttpClient` raises for its own timeout.
+  Before, an authority that sent headers and then no complete body blocked the call without limit. The synchronous
+  method can end up to two seconds after the limit (the drain time of the HTTP handler); it refuses an answer that
+  was complete only after the limit.
+- **`BouncyCastleTimestampClient` refuses a token that it cannot verify.** The signature of the token must verify
+  with the certificate inside the token, and the token must be CMS SignedData with a TSTInfo. Every failure of the
+  parser is a `CryptographicException` (before, an `InvalidOperationException` of the parser could reach the caller).
+- **`MlKemEnvelopedCms.Decrypt` uses the key of the given certificate only** (`net11.0`, experimental). An envelope
+  that has no ML-KEM recipient for that certificate raises `CryptographicException`. Before, the platform also
+  searched the certificate stores of the user and of the machine, and decrypted for any recipient whose key it found.
+
+### Security
+
+- `MlKemEnvelopedCms.Decrypt` (HEIM-2027-001): a sender could have a private key of the host used, other than the
+  key the caller gave, by naming that certificate as the recipient of the envelope.
+- PDF validation and time stamps (HEIM-2027-002): the weak-digest policy could be passed with another identifier
+  for the same digest; a time stamp with an earlier time, made with the key of an expired authority, made an expired
+  signer certificate valid; an authority that did not finish its answer blocked `Sign`; the Bouncy Castle client
+  accepted a token whose signature did not verify. Found by the review of these fixes and corrected with them: the
+  policy did not look at the time-stamp token, a token of the future made a certificate valid before its time, and
+  a signer key of a type other than RSA or EC had no size rule.
+- Symmetric encryption and random numbers (HEIM-2027-003): the streaming AEAD accepted an empty or short key;
+  FF1 had no useful upper length (4000 digits took several seconds of one processor); the random source of the
+  Bouncy Castle based classes read the operating system one time only, so two copies of one process state (a
+  virtual machine or container started from a snapshot) produced the same keys. It now reads the operating system
+  before each output.
+
+### Added
+
+- `PdfValidationOptions.TrustedTimestampCertificates`.
+- `RequestTimeout` on the time-stamp clients (`AbstractTimestampClient`).
+- `AbstractStreamingAesGcm.MinKeySizeInBytes`.
+- `AbstractFormatPreservingEncryption.DefaultMaxLength` and the protected `MaxLength`.
 
 ### Packaging
 

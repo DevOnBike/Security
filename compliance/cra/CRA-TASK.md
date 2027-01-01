@@ -127,7 +127,8 @@ compliance/cra/
       `net10.0`, 7 for `net11.0`), the scan report (no vulnerable packages)
       and the test report (604 and 615 tests, 0 failed). It published
       nothing: nuget.org still lists 11.1.0 as the newest version and the
-      repository has no release or tag.
+      repository has no release or tag (true for that run; for the state
+      after 2026-12-22 see the note of 2027-01-01 under T9).
     - Release assets: job `release` of the same workflow creates the GitHub
       release `v<version>` with the package, its SHA-256, the provenance, the
       SBOMs, the scan report and the test report.
@@ -147,7 +148,8 @@ compliance/cra/
   - Open points:
     - The jobs `publish` and `release` have not run. They need a real release
       from the default branch. Check the first release against
-      `evidence/README.md`, section 6.
+      `evidence/README.md`, section 6. (They ran on 2026-12-22, and the
+      check was made on 2027-01-01: note of 2027-01-01 under T9.)
     - Dependabot reads its configuration from the default branch only. GitHub
       accepted the file (check `.github/dependabot.yml` on pull request #9), but
       no update pull request exists yet. Watch the first ones: the Microsoft
@@ -296,7 +298,8 @@ compliance/cra/
     applicable" points are confirmed; B4-1, B8-2 and P4-3 are accepted; the
     ratings are still not confirmed. For P2-3 and P2-1, chain validation by
     default and a document size limit are in commit `49fa812` for 11.2.0
-    (not released). Tests for hostile keys and signatures were added
+    (not released at that time; released on 2026-12-22). Tests for hostile
+    keys and signatures were added
     (`Tests/Pqc/HostileKeyAndSignatureTests.cs`); their nine open findings
     are in `02-risk-assessment.md`, section 6.24.
 
@@ -319,7 +322,9 @@ compliance/cra/
     - (2)(a) stays "not met" until 11.2.0 is released, the 10.x line is
       decided and the two register entries are scored.
     - `SECURITY.md` is not on the default branch, so Part II (5) and (6)
-      cannot be more than "partly met" before the merge.
+      cannot be more than "partly met" before the merge. (It is on the
+      default branch since 2026-12-22: note of 2027-01-01 under T9. The two
+      rows stay "partly met" for their other gaps.)
     - The three "not applicable" rows need the owner's confirmation.
     - The workflow artefacts named as evidence expire after 90 days; lasting
       evidence starts with the first release.
@@ -376,7 +381,8 @@ compliance/cra/
     second copy (a mirror, not set up). Open: the full postal address,
     harmonised standards and the simplified format. The five conditions of
     use are now also in the documentation comments and in `README.md`
-    (commit `49fa812`, not released).
+    (commit `49fa812`; not released at that time, released in 11.2.0 on
+    2026-12-22).
 
 - [x] **T9 Gap list and final check** -> `GAPS.md` (needs T7, T8)
   - Every "partly met" or "not met" row becomes an item: what is missing, why
@@ -422,6 +428,42 @@ compliance/cra/
   - Note of 2026-12-22, later: on the owner's decision the marker is no
     longer used (rule 2) and the list at the end of `README.md` is removed.
     The documents state open points in plain words; `GAPS.md` says who acts.
+  - Note of 2027-01-01. Several results and open points above say that the
+    branch is not merged and that 11.2.0 is not released. They were true
+    when they were written. Read on 2027-01-01:
+    - Pull request #9 was merged into `master` on 2026-12-22 as one commit,
+      `7a10fc7`. `SECURITY.md`, `CHANGELOG.md`, this folder and
+      `.github/dependabot.yml` are on the default branch since then (T3,
+      T4, T7, T8).
+    - Run 51174842972 of the workflow "nuget.org" was started by hand on
+      `master` at that commit the same day. All five jobs ended with
+      success, the jobs `publish` and `release` among them (open point of
+      T3). nuget.org lists 11.2.0, and the release and tag `v11.2.0` exist,
+      with the package, its SHA-256, the provenance, the SBOMs, the scan
+      report and the test report. The release was checked on 2027-01-01
+      against `evidence/README.md`, sections 3 and 6.
+    - For "Finished when": that run is a manual run on the default branch
+      that produced a CycloneDX SBOM, a scan report, a test report and
+      provenance. The workflow "CRA evidence" itself has no run that was
+      started by hand (`gh run list --workflow cra-evidence.yml`); the
+      release run calls it as its first job (open point of T2).
+    - Dependabot has opened pull requests since the merge (#10 to #13: a
+      build tool and an action). None concerns the Microsoft packages, so
+      the open point of T3 on per-framework versions is not answered.
+    - The 4 code scanning alerts that waited for the merge are closed.
+    - Not done: the deprecation of the 10.x versions on nuget.org and the
+      advisories for HEIM-2026-001 and HEIM-2026-002 (T4, T7). Row (2)(a)
+      of `03-annex-I-mapping.md` stays "not met" (T7): see the next point.
+    - A review of the released 11.2.0 on 2027-01-01 gave one finding graded
+      high and seven graded medium. The register has three new rows,
+      HEIM-2027-001 to HEIM-2027-003, and `GAPS.md` has a new item, G-H
+      (27 items). Their fixes are product work made outside the tasks of
+      this file, on the owner's instruction as the main session relayed it;
+      on 2027-01-01 they are in the working tree of branch `cra-file` for
+      11.2.1 (pull request #14) and are not committed, not merged and not
+      released.
+    - The documents were corrected on 2027-01-01. Each correction is dated
+      in its file.
 
 ## Finished when
 

@@ -155,6 +155,45 @@ Commit `b0ad808` added documentation comments. The comment audit reported the po
   - Effort: S.
   - State: not started; needs the owner's go-ahead.
 
+## Findings of the review of the released 11.2.0 (2027-01-01)
+
+Source: three read-only reviews of `master` at 11.2.0 (symmetric code, post-quantum code, PDF code), run on Windows. One finding was graded high, seven medium, the rest low. Register entries: HEIM-2027-001 to HEIM-2027-003.
+
+Done in 11.2.1 (owner's instruction of 2027-01-01: fix the high and the medium findings in the open pull request). Each has a test that fails on the code of 11.2.0, shown by a mutation run.
+
+- [x] H1, `MlKemEnvelopedCms.Decrypt` let the platform search the certificate stores for a key. It now decrypts the ML-KEM recipient of the given certificate with that key only. Checked in a Linux container with OpenSSL 3.5.10; the CI runners cannot run the ML-KEM path.
+- [x] M1, the streaming AEAD accepted an empty or short key. Floor of 32 bytes.
+- [x] M2, FF1 had no useful upper length. Bound of 256 characters; a subclass can raise `MaxLength`.
+- [x] M3, the weak-digest policy of the PDF validator was a list of refused names on a field the signature does not cover. It is a list of accepted digests now.
+- [x] M4, a time stamp with an earlier time, under the key of an expired issuer, made an expired signer valid. The authority is checked at the time of verification, and `TrustedTimestampCertificates` gives it anchors of its own.
+- [x] M5, an authority that did not finish its answer blocked `Sign`. `RequestTimeout`, 30 seconds.
+- [x] M6, `BouncyCastleTimestampClient` did not check the signature of the token. It does, and it raises `CryptographicException` only.
+- [x] M7, the random source of the Bouncy Castle based classes read the operating system once. It reads it before each output.
+- [x] Found by the independent review of these fixes, and corrected with them: the weak-algorithm policy did not look at the time-stamp token (digest, imprint, authority key, a second extended key usage), and the two validators disagreed there; a token of the future made a certificate valid before its time; the size rule was asked of RSA and EC keys only (DSA with 1024 bits passed the Bouncy Castle validator); on a real connection the synchronous time-stamp call returned an answer that was complete after the limit.
+
+To do. Every item below is not started and needs the owner's go-ahead. They were graded low. An item is named here by its subject only; the description and the measurements are not in this repository until the item is fixed.
+
+- [ ] PDF validation: the cost of the work for a document with many signature fields. Effort: S.
+- [ ] PDF validation: which entries of a signature dictionary are authenticated, in the result type and in its documentation. Effort: S.
+- [ ] PDF validation: SHAKE256 and a SHA-3 message imprint are not on the lists of accepted algorithms (Ed448, SLH-DSA-SHAKE). Test, then decide. Effort: S.
+- [ ] PDF validation: say in the documentation of `PdfValidationOptions` what trust in a time-stamp authority covers, and that revocation is not checked by default. Effort: S.
+- [ ] PDF validation: check both validators against `draft-ietf-lamps-cms-euf-cma-signeddata`. Effort: S.
+- [ ] Time-stamp clients: the same key-usage check and the same reading of a damaged token in both clients. Effort: S.
+- [ ] Time-stamp clients: the synchronous transport (it can end up to two seconds after its limit) and redirects. Effort: M.
+- [ ] PDF signing: a bound for non-seekable input that is spooled to a temporary file. Effort: S.
+- [ ] `MlKemEnvelopedCms.Decrypt`: several recipient entries for one certificate. Effort: S.
+- [ ] HSS/LMS: validation of the private state that the caller gives. Effort: M.
+- [ ] `CompositeMlKemEncapsulation`: check of the algorithm parameter. Effort: S.
+- [ ] Password hashers: the ranges that `Verify` accepts, and `NeedsRehash`. Effort: M.
+- [ ] Key material: copies that two classes do not wipe. Effort: S.
+- [ ] `MicrosoftHpke.Open` and `BouncyCastleRandom.Fill`: exception type and size limit. Effort: S.
+- [ ] Build: nullable reference types, SourceLink, deterministic build, lock file. Effort: M.
+
+Guidance that changed after 11.2.0 was released (read on 2027-01-01; not acted on):
+
+- NIST, page "Transition to post-quantum cryptography standards" of 2026-12-30: elliptic curves below 384 bits (P-256, Ed25519) are deprecated now and disallowed after 2027-12-31, except to verify and to read what is already protected; RSA and the larger curves are deprecated after 2028 and disallowed after 2032. The library offers Ed25519, X25519 and P-256 (alone and as the classical half of the hybrid schemes), and the PDF signer accepts such certificates. To decide: a P-384 option for the hybrid schemes, ML-DSA for PDF signatures (RFC 9882), and a statement on the classes concerned.
+- Bouncy Castle C# has CVE records published on 2026-10-02 for versions before 2.7.0, which is the pinned version (the research of 2027-01-01 counted 21; CVE-2026-103600, recursion in the ASN.1 parser, and CVE-2026-103603, memory in the HSS/LMS code, were read again in the CVE database). The research did not find them in the GitHub advisory database; if that is so, NuGet audit does not warn a consumer who resolves an earlier version. The package of this library requires 2.7.0 or later.
+
 ## Queued after stages 1 and 2 (each needs its own go-ahead)
 
 - AAD and a versioned wire format in the AEAD interfaces. This changes public interfaces, so it is a major version (12.0) and needs a design decision first.

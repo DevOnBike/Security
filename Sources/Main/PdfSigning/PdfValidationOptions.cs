@@ -32,6 +32,20 @@ namespace DevOnBike.Heimdall.PdfSigning
         public X509Certificate2Collection TrustedCertificates { get; init; } = new();
 
         /// <summary>
+        /// Trust anchors for the certificate of a time-stamp authority, used when <see cref="ValidateCertificateChain"/> is on.
+        /// When given, a time stamp is accepted only if its authority chains to one of these, and
+        /// <see cref="TrustedCertificates"/> then count for signers only. When empty (the default) the authority is checked
+        /// against the same anchors as the signer.
+        /// <para>
+        /// Give the authorities you use when <see cref="TrustedCertificates"/> holds certification authorities of your own or
+        /// self-signed signer certificates. A time stamp moves the time at which the signer's certificate must be valid, so
+        /// whoever can issue a time-stamp certificate under a signer's anchor can vouch for any time. Since 11.2.1 the
+        /// authority's certificate must be valid at the time of verification, not at the time its token states.
+        /// </para>
+        /// </summary>
+        public X509Certificate2Collection TrustedTimestampCertificates { get; init; } = new();
+
+        /// <summary>
         /// Largest document, in bytes, the validator accepts. Defaults to 256 MiB. Validation holds the whole document in
         /// memory, so a caller that takes documents from untrusted parties should set this to the largest size it expects.
         /// A larger document is rejected with <see cref="FormatException"/> before it is read to the end; a value below 1
@@ -45,15 +59,18 @@ namespace DevOnBike.Heimdall.PdfSigning
         public X509RevocationMode RevocationMode { get; init; } = X509RevocationMode.NoCheck;
 
         /// <summary>
-        /// Time at which the chain must be valid. Defaults to the time proven by a valid signature
-        /// timestamp, otherwise to now.
+        /// Time at which the chains must be valid. When not set, the signer's chain is checked at the time proven by a
+        /// valid signature timestamp, otherwise now; the chain of the time-stamp authority is always checked now
+        /// (since 11.2.1; before, at the time its own token stated), so a signature whose authority certificate has
+        /// expired is reported invalid unless this property names a time at which it was valid.
         /// </summary>
         public DateTimeOffset? VerificationTime { get; init; }
 
         /// <summary>
-        /// Accept signatures made with a weak algorithm: a SHA-1/MD5 digest, an RSA key below 2048 bits or an EC key
-        /// below 224 bits. Off by default: SHA-1 collisions are practical, so such a signature proves little.
-        /// Turn it on only to read old documents.
+        /// Accept signatures made with a weak algorithm: a digest other than SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384
+        /// or SHA3-512 (since 11.2.1 this is a list of accepted digests; before, only SHA-1, MD5, MD4 and MD2 under their
+        /// usual names were refused), an RSA key below 2048 bits or an EC key below 224 bits. Off by default: SHA-1
+        /// collisions are practical, so such a signature proves little. Turn it on only to read old documents.
         /// </summary>
         public bool AllowWeakAlgorithms { get; init; }
 

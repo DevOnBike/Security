@@ -1,0 +1,188 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Org.BouncyCastle.Asn1;
+using Org.BouncyCastle.Asn1.Cms;
+using Org.BouncyCastle.Asn1.Ess;
+using Org.BouncyCastle.Asn1.X509;
+using Org.BouncyCastle.Cms;
+using Org.BouncyCastle.Crypto;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Operators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Math;
+using Org.BouncyCastle.Security;
+using Org.BouncyCastle.Tsp;
+using Org.BouncyCastle.Utilities.Collections;
+using Org.BouncyCastle.X509;
+
+namespace DevOnBike.Security.Tests.PdfSigning
+{
+    /// <summary>Builds CMS signatures that no honest signer makes, for the hostile-input tests of the validators.</summary>
+    internal static class CmsForge
+    {
+        /// <summary>
+        /// A genuine detached RSA signature over <paramref name="content"/> made with the digest <paramref name="digestOid"/>.
+        /// With <paramref name="aliasOid"/> the digest algorithm of the signer is then written under that other name; the
+        /// field is outside what the signature covers, so the signature still verifies wherever the library that checks
+        /// it reads the alias as the same digest.
+        /// </summary>
+        public static byte[] SignWithDigest(byte[] content, X509Certificate2 signer, string digestOid, string aliasOid = null)
+        {
+            var certificate = new X509CertificateParser().ReadCertificate(signer.RawData);
+
+            using var rsa = signer.GetRSAPrivateKey()!;
+
+            var key = PrivateKeyFactory.CreateKey(rsa.ExportPkcs8PrivateKey());
+            var generator = new CmsSignedDataGenerator();
+
+            generator.AddSigner(key, certificate, digestOid, new ContentTypeAndDigestOnly(), null);
+            generator.AddCertificates(CollectionUtilities.CreateStore(new[] { certificate }));
+
+            var encoded = generator.Generate(new CmsProcessableByteArray(content), false).GetEncoded("DER");
+
+            if (aliasOid is null)
+            {
+                return encoded;
+            }
+
+            var info = ContentInfo.GetInstance(Asn1Object.FromByteArray(encoded));
+            var data = SignedData.GetInstance(info.Content);
+            var signerInfo = SignerInfo.GetInstance(data.SignerInfos[0]);
+            var alias = new AlgorithmIdentifier(new DerObjectIdentifier(aliasOid), DerNull.Instance);
+
+            var relabelled = new SignerInfo(signerInfo.SignerID, alias, signerInfo.SignedAttrs,
+                signerInfo.SignatureAlgorithm, signerInfo.Signature, signerInfo.UnsignedAttrs);
+
+            var rebuilt = new SignedData(new DerSet(alias), data.EncapContentInfo, data.Certificates, data.CRLs, new DerSet(relabelled));
+
+            return new ContentInfo(CmsObjectIdentifiers.SignedData, rebuilt).GetEncoded("DER");
+        }
+
+        /// <summary>
+        /// A genuine RFC 3161 token of <paramref name="authority"/> over <paramref name="signatureValue"/>, with the hash of
+        /// the message imprint and the digest of the token's own signature chosen by the caller (SHA-1 or SHA-256).
+        /// </summary>
+        public static byte[] TimestampToken(X509Certificate2 authority, byte[] signatureValue, string imprintOid, string tokenDigestOid, DateTimeOffset time)
+        {
+            var certificate = new X509CertificateParser().ReadCertificate(authority.RawData);
+
+            using var rsa = authority.GetRSAPrivateKey()!;
+
+            var generator = new TimeStampTokenGenerator(PrivateKeyFactory.CreateKey(rsa.ExportPkcs8PrivateKey()), certificate, tokenDigestOid, "1.2.3.4.5.6");
+
+            generator.SetCertificates(CollectionUtilities.CreateStore(new[] { certificate }));
+
+            var imprint = imprintOid == Sha1Oid ? SHA1.HashData(signatureValue) : SHA256.HashData(signatureValue);
+            var requests = new TimeStampRequestGenerator();
+
+            requests.SetCertReq(true);
+
+            var request = requests.Generate(imprintOid, imprint, BigInteger.ValueOf(12345));
+
+            return generator.Generate(request, BigInteger.ValueOf(77), time.UtcDateTime).ToCmsSignedData().GetEncoded("DER");
+        }
+
+        /// <summary>
+        /// The content of the genuine token <paramref name="token"/> (its TSTInfo), signed again by
+        /// <paramref name="certificate"/> with the attributes a token needs. The generator of Bouncy Castle refuses a
+        /// certificate that is not a time-stamping certificate; somebody who writes the structure by hand does not.
+        /// </summary>
+        public static byte[] ReSignTimestampToken(byte[] token, X509Certificate2 certificate)
+        {
+            var content = new TimeStampToken(new CmsSignedData(token)).TimeStampInfo.GetEncoded();
+            var bouncyCastle = new X509CertificateParser().ReadCertificate(certificate.RawData);
+
+            using var rsa = certificate.GetRSAPrivateKey()!;
+
+            var binding = new SigningCertificateV2(new EssCertIDv2(SHA256.HashData(certificate.RawData)));
+            var attributes = new Org.BouncyCastle.Asn1.Cms.AttributeTable(new Asn1EncodableVector
+            {
+                new Org.BouncyCastle.Asn1.Cms.Attribute(Org.BouncyCastle.Asn1.Pkcs.PkcsObjectIdentifiers.IdAASigningCertificateV2, new DerSet(binding))
+            });
+
+            var generator = new CmsSignedDataGenerator();
+
+            generator.AddSigner(PrivateKeyFactory.CreateKey(rsa.ExportPkcs8PrivateKey()), bouncyCastle, CmsSignedGenerator.DigestSha256,
+                new DefaultSignedAttributeTableGenerator(attributes), null);
+            generator.AddCertificates(CollectionUtilities.CreateStore(new[] { bouncyCastle }));
+
+            return generator.Generate(new CmsProcessableByteArray(new DerObjectIdentifier("1.2.840.113549.1.9.16.1.4"), content), true).GetEncoded("DER");
+        }
+
+        /// <summary>A genuine detached SHA-256 signature over <paramref name="content"/> under a new DSA key of 1024 bits.</summary>
+        public static byte[] SignWithDsa(byte[] content, out X509Certificate2 certificate)
+        {
+            var random = new SecureRandom();
+            var parameters = new DsaParametersGenerator();
+
+            parameters.Init(1024, 80, random);
+
+            var keys = new DsaKeyPairGenerator();
+
+            keys.Init(new DsaKeyGenerationParameters(random, parameters.GenerateParameters()));
+
+            var pair = keys.GenerateKeyPair();
+            var self = SelfSigned("CN=DSA 1024", pair.Private, "SHA256withDSA", builder => builder.SetPublicKey(pair.Public));
+            var generator = new CmsSignedDataGenerator();
+
+            generator.AddSigner(pair.Private, self, CmsSignedGenerator.DigestSha256);
+            generator.AddCertificates(CollectionUtilities.CreateStore(new[] { self }));
+
+            certificate = X509CertificateLoader.LoadCertificate(self.GetEncoded());
+
+            return generator.Generate(new CmsProcessableByteArray(content), false).GetEncoded("DER");
+        }
+
+        /// <summary>
+        /// A certificate whose RSA key of <paramref name="bits"/> bits is written under the id-RSASSA-PSS identifier, which
+        /// <c>GetRSAPublicKey</c> of the platform does not read.
+        /// </summary>
+        public static X509Certificate2 CertificateWithPssKey(int bits)
+        {
+            var keys = new RsaKeyPairGenerator();
+
+            keys.Init(new RsaKeyGenerationParameters(BigInteger.ValueOf(65537), new SecureRandom(), bits, 64));
+
+            var pair = keys.GenerateKeyPair();
+            var usual = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(pair.Public);
+            var underPss = new SubjectPublicKeyInfo(new AlgorithmIdentifier(Org.BouncyCastle.Asn1.Pkcs.PkcsObjectIdentifiers.IdRsassaPss), usual.ParsePublicKey());
+            var self = SelfSigned("CN=RSA under the PSS identifier", pair.Private, "SHA256withRSA", builder => builder.SetSubjectPublicKeyInfo(underPss));
+
+            return X509CertificateLoader.LoadCertificate(self.GetEncoded());
+        }
+
+        private const string Sha1Oid = "1.3.14.3.2.26";
+
+        private static Org.BouncyCastle.X509.X509Certificate SelfSigned(string subject, AsymmetricKeyParameter key, string algorithm,
+            Action<X509V3CertificateGenerator> setPublicKey)
+        {
+            var builder = new X509V3CertificateGenerator();
+            var name = new X509Name(subject);
+
+            builder.SetSerialNumber(BigInteger.ValueOf(4711));
+            builder.SetIssuerDN(name);
+            builder.SetSubjectDN(name);
+            builder.SetNotBefore(DateTime.UtcNow.AddDays(-1));
+            builder.SetNotAfter(DateTime.UtcNow.AddDays(30));
+            setPublicKey(builder);
+
+            return builder.Generate(new Asn1SignatureFactory(algorithm, key, new SecureRandom()));
+        }
+
+        /// <summary>
+        /// Only the two attributes CMS requires. The default generator adds CMSAlgorithmProtection, which repeats the
+        /// digest algorithm inside the signed attributes; a forger leaves it out.
+        /// </summary>
+        private sealed class ContentTypeAndDigestOnly : CmsAttributeTableGenerator
+        {
+            public Org.BouncyCastle.Asn1.Cms.AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters) =>
+                new(new Asn1EncodableVector
+                {
+                    new Org.BouncyCastle.Asn1.Cms.Attribute(CmsAttributes.ContentType,
+                        new DerSet((DerObjectIdentifier)parameters[CmsAttributeTableParameter.ContentType])),
+                    new Org.BouncyCastle.Asn1.Cms.Attribute(CmsAttributes.MessageDigest,
+                        new DerSet(new DerOctetString((byte[])parameters[CmsAttributeTableParameter.Digest])))
+                });
+        }
+    }
+}

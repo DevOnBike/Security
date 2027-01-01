@@ -57,8 +57,9 @@ of the line.
 | 10.x | Not supported | No 10.x version contains the hardening of the password hashers and `EmailFpe`, and none will be released. Move to 11.2.0 or later, which also targets `net10.0` |
 | 0.0.x | Not supported | Move to 11.2.0 or later |
 
-The 10.x versions will be marked as deprecated on nuget.org when 11.2.0 is released. How much the public API
-changed between 10.x and 11.x has not been checked, so plan time to adapt your code when you move.
+Version 11.2.0 was released on 2026-12-22. The 10.x versions are to be marked as deprecated on nuget.org; on
+2027-01-01 they are not marked yet. How much the public API changed between 10.x and 11.x has not been checked,
+so plan time to adapt your code when you move.
 
 How these dates were set: [compliance/cra/09-support-period.md](compliance/cra/09-support-period.md).
 

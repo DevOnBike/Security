@@ -12,9 +12,14 @@ Status of this file:
   ([01-scope-and-role.md](01-scope-and-role.md), sections 4.9 and 7). Where
   this file says "manufacturer", it names the role of Annex II, not a fact.
 - It makes no statement that the product meets the regulation.
-- It describes version 11.2.0, which is not released. Statements about
-  behaviour are true for that version; older versions differ (item 5,
-  point 15).
+- It describes version 11.2.0, which was released on 2026-12-22 (corrected
+  on 2027-01-01; the file said "not released"). Statements about behaviour
+  are true for that version; older versions differ (item 5, point 15).
+- It does not describe 11.2.1. The fixes of the register entries
+  HEIM-2027-001 to HEIM-2027-003 are in the working tree of branch
+  `cra-file` and are not released. They change limits and defaults that
+  items 5 and 8 describe (`CHANGELOG.md`, section 11.2.1, "Read before you
+  update"). This file is to be updated after the merge.
 - Each item names its source. Where a value is not known, the item says so.
 
 Items are named by their number and a short neutral label; the wording of the
@@ -32,8 +37,10 @@ legal text is not reproduced.
 | This file | All items of Annex II in one place |
 
 The links from the package to `SECURITY.md`, to this file and to
-`CHANGELOG.md` point to the default branch. They work only after this
-branch is merged; `CHANGELOG.md` is not on `master` today.
+`CHANGELOG.md` point to the default branch. Corrected on 2027-01-01: the
+branch was merged on 2026-12-22, and the three files are on `master` since
+commit `7a10fc7` (`git ls-tree origin/master`). The links themselves were
+not opened for this file.
 
 ## Item 1: manufacturer and contact
 
@@ -57,8 +64,10 @@ name, the city and the e-mail address.
 
 Two means of contact exist now: a web form and an e-mail address (Art. 13(17)
 asks for a choice of means that is not limited to automated tools). Limits:
-one person reads both; the mailbox was not tested for this file; `SECURITY.md`
-is on this branch only until the merge. No report has arrived through either.
+one person reads both; the mailbox was not tested for this file. `SECURITY.md`
+is on the default branch since 2026-12-22 (corrected on 2027-01-01). No
+report has arrived through the form (read on 2027-01-01); the mailbox was
+not read.
 
 ## Item 3: identification of the product
 
@@ -241,8 +250,9 @@ Point 18 is stated in the class summaries of
 package (`Sources/Main/README.md`), since commit `d00ce82`. The condition
 on a key derivation function of the caller is in this file only.
 
-These changes, and the changes behind points 2 and 6, are in commit `49fa812`
-on this branch. They are not released. The readme inside the package
+These changes, and the changes behind points 2 and 6, are in commit `49fa812`.
+They are released in 11.2.0 since 2026-12-22 (corrected on 2027-01-01). The
+readme inside the package
 (`Sources/Main/README.md`) does not repeat the list; it links to this file.
 
 ## Item 6: internet address of the EU declaration of conformity
@@ -262,8 +272,9 @@ is an unsigned template.
 | Which version gets the fix | The latest version of the 11.x line | The same |
 
 The 10.x line is not supported: no 10.x version has the fixes of
-HEIM-2026-002 and none will be released. Version 11.2.0 is not released on
-2026-12-22. How much the public API changed between 10.x and 11.x was not
+HEIM-2026-002 and none will be released. Version 11.2.0 is on nuget.org
+since 2026-12-22 (corrected on 2027-01-01). The 10.x versions are not marked
+as deprecated on nuget.org on 2027-01-01. How much the public API changed between 10.x and 11.x was not
 checked, so a move can need changes in the application. The owner set these
 values as a public statement of intent while the manufacturer role is not
 active ([09-support-period.md](09-support-period.md)).
@@ -341,9 +352,11 @@ in the application and releases the application again.
 3. To update: `dotnet add package DevOnBike.Heimdall` installs the latest
    version; or set the version in the project file.
 
-No advisory is published yet, and step 1 has not been used. The changelog
-and the release notes of 11.2.0 are written and not published: the version
-is not released.
+No advisory is published (read on 2027-01-01), and no version is marked as
+deprecated on nuget.org, so a user learns about the fixes of 11.2.0 only
+from the changelog, the release notes and the release page. Corrected on
+2027-01-01: the changelog and the release notes of 11.2.0 are published with
+the version, which is released since 2026-12-22.
 
 ### 8(d) Secure decommissioning; removal of user data
 
@@ -377,35 +390,42 @@ the documents above and on its own checks.
 
 ## Item 9: where the SBOM can be accessed
 
-From the first release made with the new pipeline: the files
+From the first release made with the new pipeline, 11.2.0: the files
 `sbom-net10.0.cdx.json` and `sbom-net11.0.cdx.json` among the assets of the
 GitHub release `v<version>` ([evidence/README.md](evidence/README.md),
-section 2). No SBOM exists for the versions released so far.
+section 2). For 11.2.0 they are at
+`https://github.com/DevOnBike/Security/releases/tag/v11.2.0` (read on
+2027-01-01). No SBOM exists for the versions before 11.2.0.
 
 ## Gaps of this file
 
 - Item 1: the address is a city only; a full postal address is missing. The
   name and the legal form are the owner's statements and were not verified.
-- Item 5: the changes behind points 2 and 6, and the documentation comments
-  for points 1, 6, 7, 9 and 14, are not released (commit `49fa812`). Point 18
-  is not released either (commits `886797c` and `d00ce82`); its condition on
-  a key derivation function of the caller is not in the documentation
-  comments, in `README.md` or in `CHANGELOG.md`. Release notes for 11.2.0
-  are written (`CHANGELOG.md`, `PackageReleaseNotes`; commit `7b4204e`) and
-  reach a user only with the release and the merge. The
+- Item 5, corrected on 2027-01-01: the changes behind points 2 and 6, the
+  documentation comments for points 1, 6, 7, 9 and 14 (commit `49fa812`) and
+  point 18 (commits `886797c` and `d00ce82`) are released in 11.2.0. The
+  condition of point 18 on a key derivation function of the caller is not in
+  the documentation comments, in `README.md` or in `CHANGELOG.md`. The
+  release notes for 11.2.0 (`CHANGELOG.md`, `PackageReleaseNotes`; commit
+  `7b4204e`) are published with the release. Not in this file: the limits
+  and defaults that the fixes of HEIM-2027-001 to HEIM-2027-003 change in
+  11.2.1, which is not released (see "Status of this file"). The
   conditions do not cover the seven
   deferred findings of the key and signature tests
   ([02-risk-assessment.md](02-risk-assessment.md), section 6.24;
   `docs/hardening-plan.md`): the owner has not decided which of them becomes
   a condition of use.
 - Item 6: no declaration exists.
-- Item 7: the release of 11.2.0, which users of 10.x are sent to, has no
-  date. Since commit `433026d` `SECURITY.md` and `CHANGELOG.md` name 11.2.0
-  without the note that it is not released, because users read them after
-  the release. Between the merge and the release they name a version that
-  is not on nuget.org.
+- Item 7, corrected on 2027-01-01: 11.2.0, which users of 10.x are sent to,
+  is on nuget.org since 2026-12-22; it was published about five minutes
+  after the merge. The 10.x versions are not marked as deprecated on
+  nuget.org, although `SECURITY.md` named the release of 11.2.0 as the
+  moment for it. On 2027-01-01 the version that users are sent to has known
+  findings of its own (register entries HEIM-2027-001 to HEIM-2027-003),
+  and their fixes are not released.
 - The file is in the repository, not inside the package. The package readme
-  links to it; the link works after the merge to the default branch.
+  links to it; the file is on the default branch since 2026-12-22 (the link
+  was not opened for this file).
 - Language: English only (owner's decision of 2026-12-22; the users are
   software developers). Art. 13(18) asks for a language that users and market
   surveillance authorities understand easily, so an authority of a Member

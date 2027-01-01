@@ -24,6 +24,16 @@ namespace DevOnBike.Heimdall.PdfSigning
         private static readonly string[] SupportedSubFilters = ["/adbe.pkcs7.detached", "/ETSI.CAdES.detached"];
 
         /// <summary>
+        /// The digest algorithms a signature may name unless <see cref="PdfValidationOptions.AllowWeakAlgorithms"/> is on:
+        /// SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, SHA3-512.
+        /// </summary>
+        private static readonly string[] AcceptedDigests =
+        [
+            PdfSigningAttributes.Sha256Oid, PdfSigningAttributes.Sha384Oid, PdfSigningAttributes.Sha512Oid,
+            "2.16.840.1.101.3.4.2.8", "2.16.840.1.101.3.4.2.9", "2.16.840.1.101.3.4.2.10"
+        ];
+
+        /// <summary>
         /// Validates the detached CMS <paramref name="cms"/> over <paramref name="content"/> against the signer's
         /// own embedded certificate (no chain building) and reports its attributes and timestamp.
         /// Must not throw for a merely invalid signature; report it through <see cref="CmsCheck.SignatureValid"/>.
@@ -321,17 +331,26 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             if (check.Timestamp is { } stamp)
             {
+                // The authority is checked at the time of verification, never at the time its own token claims. A token
+                // proves a time only while its authority is trusted now: otherwise whoever holds the key of an expired
+                // authority (or of an expired issuer, who can make one) writes any past time into a token, and with it
+                // makes an expired signer certificate valid again.
+                var now = options.VerificationTime ?? DateTimeOffset.UtcNow;
                 var stampChain = options.ValidateCertificateChain && stamp.Valid && stamp.Certificate is not null
-                    ? BuildChain(stamp.Certificate, stamp.Certificates, options.VerificationTime ?? stamp.Time, options)
+                    ? BuildChain(stamp.Certificate, stamp.Certificates, now, TimestampAnchors(options), options)
                     : (Valid: (bool?)null, Errors: new List<string>());
+
+                // The token moves the time at which the signer is checked, so it is held to the same policy as the
+                // signature, and both validators apply it here: the two CMS libraries do not agree on these points.
+                var stampError = stamp.Valid ? TimestampPolicyError(stamp, now, options) : stamp.Error ?? "unknown reason";
 
                 timestamp = new PdfTimestampInfo
                 {
                     Time = stamp.Time,
-                    IsValid = stamp.Valid && stampChain.Valid != false,
+                    IsValid = stampError is null && stampChain.Valid != false,
                     Certificate = stamp.Certificate,
                     CertificateChainValid = stampChain.Valid,
-                    Error = stamp.Valid ? stampChain.Errors.FirstOrDefault() : stamp.Error
+                    Error = stampError ?? stampChain.Errors.FirstOrDefault()
                 };
 
                 if (!timestamp.IsValid)
@@ -352,7 +371,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 else
                 {
                     var time = options.VerificationTime ?? (timestamp is { IsValid: true } ? timestamp.Time : DateTimeOffset.UtcNow);
-                    var chain = BuildChain(check.Signer, check.Certificates, time, options);
+                    var chain = BuildChain(check.Signer, check.Certificates, time, options.TrustedCertificates, options);
 
                     chainValid = chain.Valid;
                     errors.AddRange(chain.Errors.Select(e => $"Certificate chain: {e}"));
@@ -411,42 +430,166 @@ namespace DevOnBike.Heimdall.PdfSigning
             };
         }
 
-        private static string WeakAlgorithm(CmsCheck check)
-        {
-            var digest = check.DigestAlgorithmOid switch
-            {
-                "1.3.14.3.2.26" => "SHA-1",
-                "1.2.840.113549.2.5" => "MD5",
-                "1.2.840.113549.2.4" => "MD4",
-                "1.2.840.113549.2.2" => "MD2",
-                _ => null
-            };
+        private static string WeakAlgorithm(CmsCheck check) =>
+            WeakDigest(check.DigestAlgorithmOid, "The signature")
+            ?? (check.Signer is null ? null : WeakKey(check.Signer, "The signer's"));
 
-            if (digest is not null)
+        /// <summary>
+        /// What makes the time stamp <paramref name="stamp"/>, whose signature and imprint are in order, unfit to move the
+        /// time of the signer's check; null when nothing does.
+        /// </summary>
+        private static string TimestampPolicyError(TimestampCheck stamp, DateTimeOffset now, PdfValidationOptions options)
+        {
+            // A token of the future would make a certificate valid that is not valid yet, and with it a signature that
+            // nobody can have made at the time of this check.
+            if (stamp.Time > now + MaxTimestampClockSkew)
             {
-                return $"The signature uses the weak digest algorithm {digest}.";
+                return FormattableString.Invariant(
+                    $"The timestamp states the time {stamp.Time.UtcDateTime:yyyy-MM-dd HH:mm:ss}Z, which is after the time of verification.");
             }
 
-            if (check.Signer is null)
+            try
+            {
+                if (stamp.Certificate is not null && TimestampPurposeError(stamp.Certificate) is { } purpose)
+                {
+                    return purpose;
+                }
+
+                if (options.AllowWeakAlgorithms)
+                {
+                    return null;
+                }
+
+                return WeakDigest(stamp.DigestAlgorithmOid, "The timestamp token")
+                    ?? WeakDigest(stamp.ImprintAlgorithmOid, "The message imprint of the timestamp")
+                    ?? (stamp.Certificate is null ? null : WeakKey(stamp.Certificate, "The timestamp authority's"));
+            }
+            catch (CryptographicException exception)
+            {
+                // a malformed certificate extension or key: fail closed, and the same way for both validators
+                return $"The timestamp authority certificate could not be evaluated: {exception.Message}";
+            }
+        }
+
+        /// <summary>Tolerance for the clock of a time-stamping authority that runs ahead of the clock of this machine.</summary>
+        private static readonly TimeSpan MaxTimestampClockSkew = TimeSpan.FromMinutes(5);
+
+        /// <summary>
+        /// RFC 3161, section 2.3: the certificate of a time-stamping authority has one extended key usage,
+        /// id-kp-timeStamping, and nothing else. A key that may also sign code or documents is not a time-stamping key.
+        /// </summary>
+        private static string TimestampPurposeError(X509Certificate2 certificate)
+        {
+            var usages = certificate.Extensions.OfType<X509EnhancedKeyUsageExtension>().ToList();
+
+            return usages.Count == 1 && usages[0].EnhancedKeyUsages.Count == 1 && usages[0].EnhancedKeyUsages[0].Value == "1.3.6.1.5.5.7.3.8"
+                ? null
+                : "The timestamp authority certificate does not have time stamping as its one extended key usage.";
+        }
+
+        /// <param name="oid">The digest algorithm that <paramref name="what"/> names.</param>
+        /// <param name="what">Start of the sentence, for example "The signature".</param>
+        internal static string WeakDigest(string oid, string what)
+        {
+            // A list of what is accepted, not of what is refused. The digestAlgorithm field of a SignerInfo is not covered
+            // by the signature, and both CMS libraries also read a weak digest under other names there (for example
+            // sha1WithRSAEncryption for SHA-1 and md5WithRSAEncryption for MD5), so a list of weak names is never complete.
+            if (AcceptedDigests.Contains(oid))
             {
                 return null;
             }
 
-            using var rsa = check.Signer.GetRSAPublicKey();
-
-            if (rsa is { KeySize: < 2048 })
+            var digest = oid switch
             {
-                return $"The signer's RSA key has only {rsa.KeySize} bits (at least 2048 are required).";
+                "1.3.14.3.2.26" or "1.2.840.113549.1.1.5" or "1.3.14.3.2.29" => "SHA-1",
+                "1.2.840.113549.2.5" or "1.2.840.113549.1.1.4" => "MD5",
+                "1.2.840.113549.2.4" or "1.2.840.113549.1.1.3" => "MD4",
+                "1.2.840.113549.2.2" or "1.2.840.113549.1.1.2" => "MD2",
+                _ => null
+            };
+
+            return digest is not null
+                ? $"{what} uses the weak digest algorithm {digest}."
+                : $"{what} names the digest algorithm {oid ?? "(none)"}, which is not one of the " +
+                  "accepted algorithms (SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, SHA3-512).";
+        }
+
+        /// <summary>
+        /// Key policy, also a list of what is accepted: RSA (also under the RSASSA-PSS identifier) from 2048 bits, EC from
+        /// 224 bits, Ed25519, Ed448, ML-DSA and SLH-DSA. A key of a type that the policy does not know (DSA, for example)
+        /// is refused: a size rule that is asked only of the types it knows lets every other type through.
+        /// </summary>
+        /// <param name="certificate">The certificate whose public key is judged.</param>
+        /// <param name="whose">Start of the sentence, for example "The signer's".</param>
+        internal static string WeakKey(X509Certificate2 certificate, string whose)
+        {
+            var type = certificate.PublicKey.Oid.Value;
+
+            switch (type)
+            {
+                case "1.2.840.113549.1.1.1":
+                {
+                    using var rsa = certificate.GetRSAPublicKey();
+
+                    return rsa is { KeySize: >= 2048 }
+                        ? null
+                        : FormattableString.Invariant($"{whose} RSA key has only {rsa?.KeySize ?? 0} bits (at least 2048 are required).");
+                }
+
+                case "1.2.840.113549.1.1.10":
+                {
+                    // GetRSAPublicKey reads only the rsaEncryption identifier, so the modulus is measured here
+                    var bits = RsaModulusBits(certificate.PublicKey.EncodedKeyValue.RawData);
+
+                    return bits >= 2048
+                        ? null
+                        : FormattableString.Invariant($"{whose} RSA key has only {bits} bits (at least 2048 are required).");
+                }
+
+                case "1.2.840.10045.2.1":
+                {
+                    using var ecdsa = certificate.GetECDsaPublicKey();
+
+                    return ecdsa is { KeySize: >= 224 }
+                        ? null
+                        : FormattableString.Invariant($"{whose} EC key has only {ecdsa?.KeySize ?? 0} bits (at least 224 are required).");
+                }
+
+                case "1.3.101.112" or "1.3.101.113": // Ed25519, Ed448
+                    return null;
             }
 
-            using var ecdsa = check.Signer.GetECDsaPublicKey();
+            // ML-DSA-44/65/87 are 2.16.840.1.101.3.4.3.17 to .19, the twelve SLH-DSA parameter sets are .20 to .31
+            const string nist = "2.16.840.1.101.3.4.3.";
 
-            if (ecdsa is { KeySize: < 224 })
+            if (type is not null && type.StartsWith(nist, StringComparison.Ordinal)
+                && int.TryParse(type.AsSpan(nist.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var arc) && arc is >= 17 and <= 31)
             {
-                return $"The signer's EC key has only {ecdsa.KeySize} bits (at least 224 are required).";
+                return null;
             }
 
-            return null;
+            return $"{whose} key is of the type {type ?? "(none)"}, which is not one of the accepted types " +
+                   "(RSA, EC, Ed25519, Ed448, ML-DSA, SLH-DSA).";
+        }
+
+        /// <summary>Bit length of the modulus of an <c>RSAPublicKey</c>; 0 when the structure cannot be read.</summary>
+        private static int RsaModulusBits(byte[] rsaPublicKey)
+        {
+            try
+            {
+                var modulus = new AsnReader(rsaPublicKey, AsnEncodingRules.BER).ReadSequence().ReadIntegerBytes().Span;
+
+                while (modulus.Length > 0 && modulus[0] == 0)
+                {
+                    modulus = modulus[1..];
+                }
+
+                return modulus.Length == 0 ? 0 : (modulus.Length * 8) - System.Numerics.BitOperations.LeadingZeroCount((uint)modulus[0] << 24);
+            }
+            catch (AsnContentException)
+            {
+                return 0;
+            }
         }
 
         /// <summary>Extended key usages under which a certificate may sign documents: e-mail protection, Microsoft and Adobe document signing, any.</summary>
@@ -559,8 +702,15 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
         }
 
+        /// <summary>
+        /// The trust anchors of a time-stamp authority: <see cref="PdfValidationOptions.TrustedTimestampCertificates"/> when
+        /// the caller gave some, otherwise the anchors of the signer.
+        /// </summary>
+        private static X509Certificate2Collection TimestampAnchors(PdfValidationOptions options) =>
+            options.TrustedTimestampCertificates is { Count: > 0 } ? options.TrustedTimestampCertificates : options.TrustedCertificates;
+
         private static (bool? Valid, List<string> Errors) BuildChain(X509Certificate2 certificate, X509Certificate2Collection extra,
-            DateTimeOffset time, PdfValidationOptions options)
+            DateTimeOffset time, X509Certificate2Collection anchors, PdfValidationOptions options)
         {
             // the certificates come out of the document: a crowd of them is an attack on the chain engine, not a signature
             if (extra is { Count: > PdfLimits.MaxChainCertificates })
@@ -582,10 +732,10 @@ namespace DevOnBike.Heimdall.PdfSigning
                     chain.ChainPolicy.ExtraStore.AddRange(extra);
                 }
 
-                if (options.TrustedCertificates is { Count: > 0 })
+                if (anchors is { Count: > 0 })
                 {
                     chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
-                    chain.ChainPolicy.CustomTrustStore.AddRange(options.TrustedCertificates);
+                    chain.ChainPolicy.CustomTrustStore.AddRange(anchors);
                 }
 
                 var valid = chain.Build(certificate);
@@ -696,6 +846,12 @@ namespace DevOnBike.Heimdall.PdfSigning
             public X509Certificate2 Certificate { get; init; }
 
             public X509Certificate2Collection Certificates { get; init; } = new();
+
+            /// <summary>OID of the digest algorithm the authority used over the signed attributes of the token.</summary>
+            public string DigestAlgorithmOid { get; init; }
+
+            /// <summary>OID of the hash algorithm of the message imprint (the digest of the stamped signature value).</summary>
+            public string ImprintAlgorithmOid { get; init; }
         }
     }
 }
