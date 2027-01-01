@@ -22,6 +22,7 @@ cd Sources/Benchmark && ./run.cmd         # BenchmarkDotNet (Release, net10.0)
   - `Randomization/` — `IRandom`; `DefaultRandom` (recommended), `BouncyCastleRandom` (SP 800-90A CTR-DRBG)
 - `Tests/` — xUnit; namespace `DevOnBike.Security.Tests`
 - `Sources/Benchmark/` — BenchmarkDotNet console app
+- `Sources/Analyzers/` — Roslyn analyzers of this repository (`HMD001`–`HMD005`, netstandard2.0); build-time only, not part of the package. Rules and procedure: `Sources/Analyzers/README.md`
 
 ## Conventions and invariants
 
@@ -47,6 +48,7 @@ cd Sources/Benchmark && ./run.cmd         # BenchmarkDotNet (Release, net10.0)
 - **Untrusted input is a threat model, not an afterthought.** Anything that parses or validates data from outside (PDFs, wire formats, password records) gets a threat-model pass and hostile-input tests *while it is written*, and an independent read-only review before it is called done: nesting/recursion limits, allocation and decompression budgets, lying counts/lengths/offsets, integer overflow, malformed encodings, amplification (re-parsing the same object), and only documented exception types escaping (`FormatException`/`NotSupportedException` for PDF). `Tests/PdfSigning/HostileInputTests.cs` is the model, including a seeded random-damage test; a new test there must fail on the code it is meant to protect. Limits live in `PdfLimits`. A validator's `IsValid` must never be true for a document whose bytes are not all accounted for (`ApplyDocumentPolicy`), and a document must not trigger network access (`DisableCertificateDownloads`). **`PdfValidationOptions.ValidateCertificateChain` is on by default since 11.2.0** (a self-signed signer is not valid unless it is in `TrustedCertificates`); integrity-only validation is the explicit opt-out, so tests that sign with the self-signed test certificates pass `TestPdf.IntegrityOnly`. Do not turn the default back off.
 - **`CHANGELOG.md` lists what a caller can see.** A change of a default, a format, an exception type or a public member goes into the section of the version under "Read before you update", in the same commit; `PackageReleaseNotes` in `Sources/Main/Main.csproj` carries the short form.
 - **A document must not trigger network access:** `Tests/PdfSigning/NoNetworkAccessTests.cs` signs with a certificate that names a loopback listener for its issuer, its revocation list and OCSP, and requires zero connections with default options; each of its two "no request" tests has a control that does reach the listener.
+- **The rules of `Sources/Analyzers` are errors in `Sources/Main`** (`WarningsAsErrors` in `Main.csproj`): `async void`, a thread that blocks on a task, an interpolated string that depends on the culture of the machine, a new exception without the caught one, `default` that is not `null` in a nullable value type. Correct the code; a pragma needs the reason in a comment. A new rule gets tests in `Tests/Analyzers/AnalyzersTests.cs` for the shapes that must report and for the correct shapes that must stay silent. The analyzer project must stay out of the package: `ReferenceOutputAssembly="false"` and `PrivateAssets="all"` on the reference. Do not raise `Microsoft.CodeAnalysis.CSharp` above the compiler of the oldest SDK in use (CS9057 makes every rule silent).
 - KATs pinned in tests: HChaCha20 (IETF draft), FF1 (NIST samples), HKDF (RFC 5869), AES-KW (RFC 5649), AES-GCM-SIV (RFC 8452), Ed25519 (RFC 8032).
 
 ## Agent tooling (`.claude/`)
@@ -64,7 +66,10 @@ path and command they name must exist here.
   `fuzz-input` (hostile-input corpus), `mutate` (prove a test can fail), `spec` (plan in `docs/` before code),
   `nuget-update`, and the generic test audits (`assertion-quality`, `test-anti-patterns`, `test-gap-analysis`,
   `coverage-analysis`, with `test-analysis-extensions` as their .NET lookup table and the list of this
-  repository's test conventions).
+  repository's test conventions). These five come from the public `dotnet/skills` repository (MIT); their notice
+  is `skills/THIRD-PARTY-NOTICES.md`, and it must stay with them.
+- `settings.json` — shared settings: it selects the output style below for each clone. Keep permissions and
+  everything of one machine in the local file.
 - `output-styles/` — `asd-ste-100`: replies to the operator in Simplified Technical English (short sentences, active
   voice, one word for one meaning). It governs prose to the operator only, never code, file contents, commit messages
   or quoted output.

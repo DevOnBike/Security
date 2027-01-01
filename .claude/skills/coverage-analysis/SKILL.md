@@ -9,12 +9,10 @@ description: >
   USE FOR: coverage stuck, coverage plateau, can't increase coverage, what's
   blocking coverage, coverage gap, CRAP scores, risk hotspots, where to add
   tests, coverage analysis, coverage report.
-  DO NOT USE FOR: targeted single-method CRAP analysis (use crap-score),
+  DO NOT USE FOR: targeted single-method CRAP analysis,
   writing tests, running tests without coverage, or troubleshooting test
-  execution (use run-tests).
+  execution.
 license: MIT
-model: sonnet
-color: purple
 ---
 
 # Coverage Analysis
@@ -36,7 +34,7 @@ Use this skill when the user mentions test coverage, coverage gaps, code risk, C
 
 ## When Not to Use
 
-- **Targeted single-method CRAP analysis** — use the `crap-score` skill instead
+- **Targeted single-method CRAP analysis** — this skill reads the whole project; no skill of this repository does that
 - **Writing or generating tests** — this skill identifies where tests are needed, not write them
 - **General test execution** unrelated to coverage or CRAP analysis
 - **Coverage reporting without CRAP context** — use `dotnet test` with coverage collection directly

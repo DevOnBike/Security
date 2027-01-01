@@ -14,19 +14,16 @@ description: >
   broad exception types, flakiness (sleep/Date.now/time.sleep), ordering
   dependency, shared global state, duplicated tests, magic values,
   missing await on async assertions.
-  DO NOT USE FOR: writing new tests (use code-testing-agent, or
-  writing-mstest-tests for MSTest); running tests (use run-tests);
+  DO NOT USE FOR: writing new tests; running tests;
   framework migration.
 license: MIT
-model: sonnet
-color: yellow
 ---
 
 # Test Anti-Pattern Detection
 
 Quick, pragmatic analysis of test code in any supported language for anti-patterns and quality issues that undermine test reliability, maintainability, and diagnostic value.
 
-> **Language-specific guidance**: Call the `test-analysis-extensions` skill to discover available extension files, then read the file matching the target codebase (e.g., `extensions/dotnet.md`, `extensions/python.md`, `extensions/typescript.md`, `extensions/go.md`). The extension file tells you which sleep / time / random / skip / setup-teardown / mystery-guest APIs to look for in that language.
+> **Language-specific guidance**: Call the `test-analysis-extensions` skill to discover available extension files, then read the file matching the target codebase (`extensions/dotnet.md`, the only one in this repository). The extension file tells you which sleep / time / random / skip / setup-teardown / mystery-guest APIs to look for in that language.
 
 ## When to Use
 
@@ -38,11 +35,11 @@ Quick, pragmatic analysis of test code in any supported language for anti-patter
 
 ## When Not to Use
 
-- User wants to write new tests from scratch (use `code-testing-agent` for any language, or `writing-mstest-tests` for MSTest specifically)
+- User wants to write new tests from scratch
 - User wants direct implementation fixes rather than a diagnostic review (use the relevant write/edit skill)
-- User asks to fix swapped `Assert.AreEqual` argument order in MSTest (use `writing-mstest-tests`)
-- User asks to convert MSTest `DynamicData` from `IEnumerable<object[]>` to `ValueTuple` (use `writing-mstest-tests`)
-- User wants to run or execute tests (use `run-tests` for .NET)
+- User asks to fix swapped `Assert.AreEqual` argument order in MSTest
+- User asks to convert MSTest `DynamicData` from `IEnumerable<object[]>` to `ValueTuple`
+- User wants to run or execute tests (use the `/check` command of this repository)
 - User wants to migrate between test frameworks or versions (use migration skills)
 - User wants to measure code coverage (out of scope)
 - User wants a deep formal test smell audit with academic taxonomy and extended catalog (use `test-smell-detection`)
