@@ -40,9 +40,9 @@ Quick, pragmatic analysis of test code in any supported language for anti-patter
 - User asks to fix swapped `Assert.AreEqual` argument order in MSTest
 - User asks to convert MSTest `DynamicData` from `IEnumerable<object[]>` to `ValueTuple`
 - User wants to run or execute tests (use the `/check` command of this repository)
-- User wants to migrate between test frameworks or versions (use migration skills)
+- User wants to migrate between test frameworks or versions
 - User wants to measure code coverage (out of scope)
-- User wants a deep formal test smell audit with academic taxonomy and extended catalog (use `test-smell-detection`)
+- User wants a deep formal test smell audit with academic taxonomy and extended catalog
 
 ## Inputs
 
