@@ -10,9 +10,15 @@ namespace DevOnBike.Security.Tests.PdfSigning
         public static readonly TimeSpan SafetyNet = TimeSpan.FromSeconds(20);
 
         private readonly ManualResetEventSlim _disposed = new(false);
+        private readonly Action<Func<bool>> _holds;
 
-        /// <summary>True when a read ran into <see cref="SafetyNet"/>: nobody stopped it.</summary>
-        public bool GaveUp { get; private set; }
+        /// <param name="holds">
+        /// Gets a call when a read begins to wait, with a function that says whether the reader was stopped since then.
+        /// </param>
+        public StallingStream(Action<Func<bool>> holds)
+        {
+            _holds = holds;
+        }
 
         public override bool CanRead => true;
 
@@ -26,18 +32,20 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
         public override int Read(byte[] buffer, int offset, int count)
         {
+            _holds(() => _disposed.IsSet);
+
             if (_disposed.Wait(SafetyNet))
             {
                 throw new ObjectDisposedException(nameof(StallingStream));
             }
-
-            GaveUp = true;
 
             return 0;
         }
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
+            _holds(() => _disposed.IsSet || cancellationToken.IsCancellationRequested);
+
             try
             {
                 await Task.Delay(SafetyNet, cancellationToken);
@@ -46,8 +54,6 @@ namespace DevOnBike.Security.Tests.PdfSigning
             {
                 throw new ObjectDisposedException(nameof(StallingStream));
             }
-
-            GaveUp = true;
 
             return 0;
         }

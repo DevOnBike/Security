@@ -14,6 +14,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
     public sealed class FakeTimestampAuthority : HttpMessageHandler
     {
         private readonly TimeStampResponseGenerator _generator;
+        private TaskCompletionSource<Func<bool>> _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _serial;
 
         public FakeTimestampAuthority() : this(TestCertificates.CreateTimestampAuthority("CN=Heimdall Test TSA"))
@@ -71,18 +72,30 @@ namespace DevOnBike.Security.Tests.PdfSigning
         /// <summary>Applied to every granted answer before it is sent; the identity by default.</summary>
         public Func<byte[], byte[]> Mutate { get; set; } = answer => answer;
 
-        /// <summary>The body of the last <see cref="TimestampAuthorityBehavior.StallingBody"/> answer.</summary>
-        public StallingStream LastStallingBody { get; private set; }
-
         /// <summary>Every request body received, decoded.</summary>
         public List<TimeStampRequest> Requests { get; } = [];
 
         public HttpClient CreateClient() => new(this, disposeHandler: false);
 
+        /// <summary>
+        /// Ends when the authority holds the next client: the client waits for the answer or for its body, so its deadline
+        /// runs. The result says whether the client was stopped since then. Ask for it before the call of the client.
+        /// </summary>
+        public Task<Func<bool>> NextHeldClient()
+        {
+            _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            return _held.Task.WaitAsync(StallingStream.SafetyNet);
+        }
+
+        private void Hold(Func<bool> isStopped) => _held.TrySetResult(isStopped);
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (Mode == TimestampAuthorityBehavior.NoAnswer)
             {
+                Hold(() => cancellationToken.IsCancellationRequested);
+
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             }
 
@@ -93,6 +106,8 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             if (Mode == TimestampAuthorityBehavior.NoAnswer)
             {
+                Hold(() => cancellationToken.IsCancellationRequested);
+
                 cancellationToken.WaitHandle.WaitOne();
                 cancellationToken.ThrowIfCancellationRequested();
             }
@@ -115,11 +130,9 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             if (Mode == TimestampAuthorityBehavior.StallingBody)
             {
-                LastStallingBody = new StallingStream();
-
                 return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
                 {
-                    Content = new StreamContent(LastStallingBody) { Headers = { ContentType = new("application/timestamp-reply") } }
+                    Content = new StreamContent(new StallingStream(Hold)) { Headers = { ContentType = new("application/timestamp-reply") } }
                 };
             }
 

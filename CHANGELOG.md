@@ -314,6 +314,17 @@ first one stops a build, and the second and the third one can.
   (`InvalidPfxException`), and PBMAC1 and protection by a public key (`UnsupportedAlgorithmException`). Measurements and limits:
   `Sources/Main/Primitives/README.md`, "Two PDF keys in a console application".
 - `PdfValidationOptions.TrustedTimestampCertificates`.
+- **`IClock`**, in the namespace `DevOnBike.Heimdall.Timing` (owner's order of 2027-01-02), with one property, `Now`. PDF signing
+  and validation read it through `Clock` in `PdfSigningOptions` and `PdfValidationOptions`, when `SigningTime` or
+  `VerificationTime` is not set. The default is `SystemClock`, so nothing changes for a caller that sets no clock.
+  `new SystemClock(timeProvider)` takes the time of a `TimeProvider`, also of a `FakeTimeProvider` in a test:
+
+  ```csharp
+  services.AddSingleton<IClock, SystemClock>();
+
+  var options = new PdfValidationOptions { TrustedCertificates = roots, Clock = clock }; // lives as long as the application
+  ```
+
 - `RequestTimeout` on the time-stamp clients (`AbstractTimestampClient`).
 - `AbstractStreamingAesGcm.MinKeySizeInBytes`.
 - `AbstractFormatPreservingEncryption.DefaultMaxLength` and the protected `MaxLength`.

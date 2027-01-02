@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace DevOnBike.Security.Tests.PdfSigning
 {
@@ -44,9 +45,9 @@ namespace DevOnBike.Security.Tests.PdfSigning
         public static TheoryData<IPdfSignatureValidator> Validators() =>
             new() { new MicrosoftPdfSignatureValidator(), new BouncyCastlePdfSignatureValidator() };
 
-        private static ITimestampClient CreateClient(bool bouncyCastle, FakeTimestampAuthority authority, string policy = null, TimeSpan? timeout = null) => bouncyCastle
-            ? new BouncyCastleTimestampClient(Authority, authority.CreateClient()) { PolicyOid = policy, RequestTimeout = timeout ?? TimeSpan.FromSeconds(30) }
-            : new MicrosoftTimestampClient(Authority, authority.CreateClient()) { PolicyOid = policy, RequestTimeout = timeout ?? TimeSpan.FromSeconds(30) };
+        private static ITimestampClient CreateClient(bool bouncyCastle, FakeTimestampAuthority authority, string policy = null, TimeProvider clock = null) => bouncyCastle
+            ? new BouncyCastleTimestampClient(Authority, authority.CreateClient()) { PolicyOid = policy, TimeProvider = clock ?? TimeProvider.System }
+            : new MicrosoftTimestampClient(Authority, authority.CreateClient()) { PolicyOid = policy, TimeProvider = clock ?? TimeProvider.System };
 
         private static PdfSigningOptions Options(ITimestampClient client = null, PdfSignatureFormat format = PdfSignatureFormat.Pkcs7Detached) => new()
         {
@@ -481,43 +482,77 @@ namespace DevOnBike.Security.Tests.PdfSigning
         [InlineData(true, TimestampAuthorityBehavior.NoAnswer)]
         public async Task Client_Should_GiveUp_WhenTheAuthorityDoesNotAnswerWithinTheRequestTimeout(bool bouncyCastle, TimestampAuthorityBehavior behavior)
         {
+            var clock = new FakeTimeProvider();
             var authority = NewAuthority();
 
             authority.Mode = behavior;
 
-            var client = CreateClient(bouncyCastle, authority, timeout: TimeSpan.FromMilliseconds(300));
+            var client = CreateClient(bouncyCastle, authority, clock: clock);
             var imprint = SHA256.HashData("x"u8);
-            // the limit is 300 ms; five seconds is room for a machine under load and far below the 20 s of the safety net
-            var bound = TimeSpan.FromSeconds(5);
-            var stopwatch = Stopwatch.StartNew();
 
-            var synchronous = Assert.Throws<TimestampTimeoutException>(() => client.GetTimestampToken(imprint, HashAlgorithmName.SHA256));
+            // one after the other on one clock, so the second call shows that each exchange has 30 seconds of its own
+            await AssertStopsAtTheTimeout(authority, clock, () => Task.Run(() => client.GetTimestampToken(imprint, HashAlgorithmName.SHA256)));
+            await AssertStopsAtTheTimeout(authority, clock, () => client.GetTimestampTokenAsync(imprint, HashAlgorithmName.SHA256));
+        }
 
-            Assert.True(stopwatch.Elapsed < bound, $"the synchronous call took {stopwatch.Elapsed}");
-            Assert.IsType<TimeoutException>(synchronous.InnerException);
-            Assert.False(authority.LastStallingBody?.GaveUp ?? false, "nobody stopped the synchronous read");
+        /// <summary>Runs <paramref name="call"/> against an authority that does not answer, and moves the clock over the 30 seconds.</summary>
+        private static async Task AssertStopsAtTheTimeout(FakeTimestampAuthority authority, FakeTimeProvider clock, Func<Task> call)
+        {
+            var held = authority.NextHeldClient();
+            var running = call();
+            var isStopped = await held;
 
-            stopwatch.Restart();
+            clock.Advance(TimeSpan.FromSeconds(30) - TimeSpan.FromTicks(1));
 
-            var asynchronous = await Assert.ThrowsAsync<TimestampTimeoutException>(() => client.GetTimestampTokenAsync(imprint, HashAlgorithmName.SHA256));
+            Assert.False(isStopped(), "the client was stopped before its time");
 
-            Assert.True(stopwatch.Elapsed < bound, $"the asynchronous call took {stopwatch.Elapsed}");
-            Assert.IsType<TimeoutException>(asynchronous.InnerException);
-            Assert.False(authority.LastStallingBody?.GaveUp ?? false, "nobody stopped the asynchronous read");
+            clock.Advance(TimeSpan.FromTicks(1));
+
+            Assert.True(isStopped(), "the client still waits after its time");
+            Assert.IsType<TimeoutException>((await Assert.ThrowsAsync<TimestampTimeoutException>(() => running)).InnerException);
         }
 
         [Theory]
         [MemberData(nameof(Clients))]
-        public void Sign_Should_GiveUp_WhenTheAuthorityDoesNotFinishItsAnswer(bool bouncyCastle)
+        public async Task Sign_Should_GiveUp_WhenTheAuthorityDoesNotFinishItsAnswer(bool bouncyCastle)
         {
+            var clock = new FakeTimeProvider();
             var authority = NewAuthority();
 
             authority.Mode = TimestampAuthorityBehavior.StallingBody;
 
-            var options = Options(CreateClient(bouncyCastle, authority, timeout: TimeSpan.FromMilliseconds(300)));
+            var options = Options(CreateClient(bouncyCastle, authority, clock: clock));
 
-            Assert.Throws<TimestampTimeoutException>(() => new MicrosoftPdfSigner().Sign(TestPdf.Create(), options));
-            Assert.False(authority.LastStallingBody.GaveUp);
+            await AssertStopsAtTheTimeout(authority, clock, () => Task.Run(() => new MicrosoftPdfSigner().Sign(TestPdf.Create(), options)));
+        }
+
+        [Theory]
+        [MemberData(nameof(Clients))]
+        public async Task Client_Should_WaitForEver_WhenTheLimitIsOff(bool bouncyCastle)
+        {
+            var clock = new FakeTimeProvider();
+            var authority = NewAuthority();
+
+            authority.Mode = TimestampAuthorityBehavior.NoAnswer;
+
+            using var caller = new CancellationTokenSource();
+
+            ITimestampClient client = bouncyCastle
+                ? new BouncyCastleTimestampClient(Authority, authority.CreateClient()) { TimeProvider = clock, RequestTimeout = Timeout.InfiniteTimeSpan }
+                : new MicrosoftTimestampClient(Authority, authority.CreateClient()) { TimeProvider = clock, RequestTimeout = Timeout.InfiniteTimeSpan };
+
+            var held = authority.NextHeldClient();
+            var running = client.GetTimestampTokenAsync(SHA256.HashData("x"u8), HashAlgorithmName.SHA256, caller.Token);
+            var isStopped = await held;
+
+            clock.Advance(TimeSpan.FromDays(365));
+
+            Assert.False(isStopped());
+
+            await caller.CancelAsync();
+
+            Assert.True(isStopped());
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
         }
 
         [Theory]
@@ -530,12 +565,29 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             var client = CreateClient(bouncyCastle, authority);
 
-            using var caller = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+            using var caller = new CancellationTokenSource();
 
-            var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(
-                () => client.GetTimestampTokenAsync(SHA256.HashData("x"u8), HashAlgorithmName.SHA256, caller.Token));
+            var held = authority.NextHeldClient();
+            var running = client.GetTimestampTokenAsync(SHA256.HashData("x"u8), HashAlgorithmName.SHA256, caller.Token);
+            var isStopped = await held;
 
+            await caller.CancelAsync();
+
+            Assert.True(isStopped());
+
+            var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+
+            Assert.IsNotType<TimestampTimeoutException>(exception);
             Assert.IsNotType<TimeoutException>(exception.InnerException);
+        }
+
+        [Fact]
+        public void Client_Should_UseTheClockOfTheSystem_AndRefuseNone()
+        {
+            Assert.Same(TimeProvider.System, new MicrosoftTimestampClient(Authority).TimeProvider);
+            Assert.Same(TimeProvider.System, new BouncyCastleTimestampClient(Authority).TimeProvider);
+
+            Assert.Throws<ArgumentNullException>(() => new MicrosoftTimestampClient(Authority) { TimeProvider = null });
         }
 
         [Fact]

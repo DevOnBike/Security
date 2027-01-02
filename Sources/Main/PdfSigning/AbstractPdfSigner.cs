@@ -269,7 +269,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
 
             // 3. signature dictionary
-            var signingTime = options.SigningTime ?? DateTimeOffset.UtcNow;
+            var signingTime = options.SigningTime ?? options.Clock.Now;
             var signerName = options.Name ?? options.Certificate.GetNameInfo(X509NameType.SimpleName, false);
             var contentsPlaceholder = "<" + new string('0', options.SignatureSize * 2) + ">";
 

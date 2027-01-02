@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 using DevOnBike.Heimdall.Exceptions;
+using DevOnBike.Heimdall.Timing;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
@@ -8,6 +9,8 @@ namespace DevOnBike.Heimdall.PdfSigning
     /// </summary>
     public sealed class PdfValidationOptions
     {
+        private readonly IClock _clock = new SystemClock();
+
         /// <summary>
         /// Build the signer certificate's chain (and the timestamp authority's) to a trusted root. On by default since
         /// 11.2.0: a signature whose certificate does not chain to <see cref="TrustedCertificates"/> (or, when that is empty,
@@ -66,6 +69,21 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// expired is reported invalid unless this property names a time at which it was valid.
         /// </summary>
         public DateTimeOffset? VerificationTime { get; init; }
+
+        /// <summary>
+        /// Says what "now" is when <see cref="VerificationTime"/> is not set; the clock of the system by default. Options with a
+        /// clock can live as long as the application: each validation reads it again.
+        /// </summary>
+        public IClock Clock
+        {
+            get => _clock;
+            init
+            {
+                ArgumentNullException.ThrowIfNull(value);
+
+                _clock = value;
+            }
+        }
 
         /// <summary>
         /// Accept signatures made with a weak algorithm: a digest other than SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
+using DevOnBike.Heimdall.Timing;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.PdfSigning
@@ -16,6 +17,8 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         /// <summary>Largest accepted <see cref="SignatureSize"/>.</summary>
         public const int MaxSignatureSize = 1024 * 1024;
+
+        private readonly IClock _clock = new SystemClock();
 
         /// <summary>
         /// Signing certificate, with an RSA or an EC key. It must have an accessible private key, or
@@ -69,8 +72,23 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>Contact information of the signer (<c>/ContactInfo</c>).</summary>
         public string? ContactInfo { get; init; }
 
-        /// <summary>Signing time stored in <c>/M</c>. Defaults to the current time.</summary>
+        /// <summary>Signing time stored in <c>/M</c>. Defaults to the time of <see cref="Clock"/>.</summary>
         public DateTimeOffset? SigningTime { get; init; }
+
+        /// <summary>
+        /// Gives the signing time when <see cref="SigningTime"/> is not set; the clock of the system by default. It is the
+        /// statement of the signer and no proof: a time stamp (<see cref="TimestampClient"/>) is one.
+        /// </summary>
+        public IClock Clock
+        {
+            get => _clock;
+            init
+            {
+                ArgumentNullException.ThrowIfNull(value);
+
+                _clock = value;
+            }
+        }
 
         /// <summary>
         /// Name of the signature form field. When null (default) the first free name of the form

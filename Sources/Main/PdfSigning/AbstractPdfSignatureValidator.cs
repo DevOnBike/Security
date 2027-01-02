@@ -377,6 +377,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
 
             PdfTimestampInfo? timestamp = null;
+            var now = options.VerificationTime ?? options.Clock.Now; // read once, so both chains are checked at one time
 
             if (check.Timestamp is { } stamp)
             {
@@ -384,7 +385,6 @@ namespace DevOnBike.Heimdall.PdfSigning
                 // proves a time only while its authority is trusted now: otherwise whoever holds the key of an expired
                 // authority (or of an expired issuer, who can make one) writes any past time into a token, and with it
                 // makes an expired signer certificate valid again.
-                var now = options.VerificationTime ?? DateTimeOffset.UtcNow;
                 var stampChain = options.ValidateCertificateChain && stamp.Valid && stamp.Certificate is not null
                     ? BuildChain(stamp.Certificate, stamp.Certificates, now, TimestampAnchors(options), options)
                     : (Valid: (bool?)null, Errors: new List<string>());
@@ -419,7 +419,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 }
                 else
                 {
-                    var time = options.VerificationTime ?? (timestamp is { IsValid: true } ? timestamp.Time : DateTimeOffset.UtcNow);
+                    var time = options.VerificationTime ?? (timestamp is { IsValid: true } ? timestamp.Time : now);
                     var chain = BuildChain(check.Signer, check.Certificates, time, options.TrustedCertificates, options);
 
                     chainValid = chain.Valid;

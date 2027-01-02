@@ -23,6 +23,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         private readonly HttpClient _httpClient;
         private readonly TimeSpan _requestTimeout = TimeSpan.FromSeconds(30);
+        private readonly TimeProvider _timeProvider = TimeProvider.System;
 
         /// <param name="authority">URL of the time-stamping authority (http or https).</param>
         /// <param name="httpClient">Client to use; a shared client with a 30 second timeout when null.</param>
@@ -76,6 +77,21 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
         }
 
+        /// <summary>
+        /// Measures <see cref="RequestTimeout"/>. A limit needs a timer, which <see cref="Timing.IClock"/> does not have. Our tests
+        /// give a <c>FakeTimeProvider</c> and move the time themselves, so they do not wait.
+        /// </summary>
+        internal TimeProvider TimeProvider
+        {
+            get => _timeProvider;
+            init
+            {
+                ArgumentNullException.ThrowIfNull(value);
+
+                _timeProvider = value;
+            }
+        }
+
         /// <summary>Encodes a <c>TimeStampReq</c> that asks for the authority's certificate to be included.</summary>
         private protected abstract byte[] EncodeRequest(byte[] imprint, HashAlgorithmName hashAlgorithm, byte[] nonce);
 
@@ -92,7 +108,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             var encoded = EncodeRequest(messageImprint, hashAlgorithm, nonce);
             byte[] answer;
 
-            using var deadline = new CancellationTokenSource(RequestTimeout);
+            using var deadline = new CancellationTokenSource(RequestTimeout, TimeProvider);
 
             try
             {
@@ -130,22 +146,22 @@ namespace DevOnBike.Heimdall.PdfSigning
             var encoded = EncodeRequest(messageImprint, hashAlgorithm, nonce);
             byte[] answer;
 
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-
-            deadline.CancelAfter(RequestTimeout);
+            // two sources: a linked one cannot take the clock
+            using var deadline = new CancellationTokenSource(RequestTimeout, TimeProvider);
+            using var either = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, cancellationToken);
 
             try
             {
                 using var request = CreateMessage(encoded);
-                using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+                using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, either.Token).ConfigureAwait(false);
 
                 response.EnsureSuccessStatusCode();
 
-                await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
+                await using var stream = await response.Content.ReadAsStreamAsync(either.Token).ConfigureAwait(false);
 
                 using var buffer = new MemoryStream();
 
-                await CopyLimitedAsync(stream, buffer, deadline.Token).ConfigureAwait(false);
+                await CopyLimitedAsync(stream, buffer, either.Token).ConfigureAwait(false);
 
                 answer = buffer.ToArray();
             }
