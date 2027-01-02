@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using DevOnBike.Heimdall.PdfSigning;
 
@@ -127,5 +128,40 @@ namespace DevOnBike.Security.Tests.PdfSigning
         [InlineData(new byte[] { 0xFF, 0xFF }, 16)]
         public void Bits_Should_CountFromTheFirstSetBit(byte[] integer, int expected) =>
             Assert.Equal(expected, PublicKeyBounds.Bits(integer));
+
+        // The key of the authority is refused before the token is verified, and the content of the token is not yet
+        // read then: a token whose content cannot be read must get the same answer about its key, without a time.
+        [Fact]
+        public void UnfitSignerOf_Should_ReportTheKey_AlsoWhenTheContentOfTheTokenCannotBeRead()
+        {
+            const string sha256 = "2.16.840.1.101.3.4.2.1";
+
+            var authority = TestCertificates.CreateTimestampAuthority("CN=Unfit Key TSA");
+            var presented = CmsForge.CertificateWithKey(authority, HostileInputTests.CostlyKey(HostileInputTests.CostlyKeyNames[0]), timestamping: true);
+            var time = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+            var token = CmsForge.TimestampToken(authority, SHA256.HashData("signature value"u8), sha256, sha256, time, presented);
+
+            using var loaded = X509CertificateLoader.LoadCertificate(presented);
+
+            var expected = PublicKeyBounds.Error(loaded, "The authority's");
+
+            Assert.NotNull(expected);
+
+            // control: the token of the authority with its own certificate has a key that passes
+            Assert.Null(PublicKeyBounds.UnfitSignerOf(CmsForge.TimestampToken(authority, SHA256.HashData("signature value"u8), sha256, sha256, time), "The authority's"));
+
+            var readable = PublicKeyBounds.UnfitSignerOf(token, "The authority's");
+            var unreadable = PublicKeyBounds.UnfitSignerOf(CmsForge.WithContent(token, [0x30, 0x03, 0x02, 0x01]), "The authority's");
+
+            Assert.NotNull(readable);
+            Assert.Equal(expected, readable.Error);
+            Assert.Equal(time, readable.Time);
+            Assert.Equal(presented, readable.Certificate.RawData);
+
+            Assert.NotNull(unreadable);
+            Assert.Equal(expected, unreadable.Error);
+            Assert.Equal(default, unreadable.Time);
+            Assert.Equal(presented, unreadable.Certificate.RawData);
+        }
     }
 }

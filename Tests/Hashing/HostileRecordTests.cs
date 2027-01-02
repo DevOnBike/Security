@@ -146,6 +146,31 @@ namespace DevOnBike.Security.Tests.Hashing
             Assert.True(Pbkdf2().Verify(Password, record.Replace(iterations, "1000")));
         }
 
+        // A record states its three costs, and a record that lacks one of them is not a record with a default:
+        // the field that is missing here has the value that the hasher would use, so only the parser can refuse it.
+        [Theory]
+        [InlineData("m")]
+        [InlineData("t")]
+        [InlineData("p")]
+        public void Argon2_Should_RefuseARecordThatLacksOneOfItsCosts(string field)
+        {
+            var hasher = Argon2();
+            var record = hasher.Hash(Password);
+            var costs = System.Text.RegularExpressions.Regex.Match(record, @"m=\d+,t=\d+,p=\d+").Value;
+            var parts = costs.Split(',');
+
+            Assert.Equal(3, parts.Length);
+            Assert.True(hasher.Verify(Password, record));
+
+            var without = string.Join(",", parts.Where(x => !x.StartsWith(field + "=", StringComparison.Ordinal)));
+            var renamed = costs.Replace(field + "=", "x=", StringComparison.Ordinal);
+            var empty = string.Join(",", parts.Select(x => x.StartsWith(field + "=", StringComparison.Ordinal) ? field + "=" : x));
+
+            Assert.False(hasher.Verify(Password, record.Replace(costs, without, StringComparison.Ordinal)));
+            Assert.False(hasher.Verify(Password, record.Replace(costs, renamed, StringComparison.Ordinal)));
+            Assert.False(hasher.Verify(Password, record.Replace(costs, empty, StringComparison.Ordinal)));
+        }
+
         [Fact]
         public void Options_Should_BeCheckedAgainWhenHashing()
         {

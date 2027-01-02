@@ -106,6 +106,26 @@ namespace DevOnBike.Security.Tests.PdfSigning
             }
         }
 
+        // The walk goes by the page count that a node states: a node that states no pages is not entered. The page
+        // tree of this document states 0 for the node with the pages 5 and 6, so its one page is object 4.
+        [Theory]
+        [MemberData(nameof(Signers))]
+        public void Sign_Should_SkipANodeOfThePageTree_ThatStatesNoPages(IPdfSigner signer)
+        {
+            const string node = "/Kids [5 0 R 6 0 R] /Count 2";
+
+            var genuine = Encoding.Latin1.GetString(TestPdf.CreateNestedPages());
+
+            Assert.Contains(node, genuine);
+
+            var pdf = Encoding.Latin1.GetBytes(genuine.Replace(node, "/Kids [5 0 R 6 0 R] /Count 0", StringComparison.Ordinal));
+            var signed = signer.Sign(pdf, Options(new PdfSignatureAppearance { PageNumber = 1 }));
+            var structure = PdfStructure.Parse(signed);
+
+            Assert.Contains("/P 4 0 R", structure.ReadObject(new(structure.Size - 2, 0)).Dictionary.Text());
+            Assert.Throws<ArgumentOutOfRangeException>(() => signer.Sign(pdf, Options(new PdfSignatureAppearance { PageNumber = 2 })));
+        }
+
         [Theory]
         [MemberData(nameof(Signers))]
         public void Sign_Should_RejectPageBeyondTheDocument(IPdfSigner signer)

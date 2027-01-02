@@ -219,6 +219,58 @@ namespace DevOnBike.Security.Tests.PdfSigning
             return generator.Generate(new CmsProcessableByteArray(content), false).GetEncoded("DER");
         }
 
+        /// <summary>
+        /// A genuine detached RSA signature over <paramref name="content"/> with one <c>signingCertificate</c> attribute
+        /// among its signed attributes: version 2 or version 1, with <paramref name="certificateHash"/> as the hash of
+        /// the certificate. <paramref name="hashOid"/> is the algorithm that version 2 states; without it the attribute
+        /// states none, which means SHA-256. Without a hash the attribute is an empty sequence.
+        /// </summary>
+        public static byte[] SignWithSigningCertificate(byte[] content, X509Certificate2 signer, bool version2, byte[] certificateHash, string hashOid = null)
+        {
+            var certificate = new X509CertificateParser().ReadCertificate(signer.RawData);
+
+            using var rsa = signer.GetRSAPrivateKey()!;
+
+            var identifier = new Asn1EncodableVector();
+
+            if (hashOid is not null)
+            {
+                identifier.Add(new DerSequence(new DerObjectIdentifier(hashOid)));
+            }
+
+            // SigningCertificate ::= SEQUENCE { certs SEQUENCE OF ESSCertID }, ESSCertID ::= SEQUENCE { [hashAlgorithm,] certHash }
+            Asn1Encodable value = new DerSequence();
+
+            if (certificateHash is not null)
+            {
+                identifier.Add(new DerOctetString(certificateHash));
+
+                value = new DerSequence(new DerSequence(new DerSequence(identifier)));
+            }
+
+            var type = new DerObjectIdentifier(version2 ? "1.2.840.113549.1.9.16.2.47" : "1.2.840.113549.1.9.16.2.12");
+            var generator = new CmsSignedDataGenerator();
+
+            generator.AddSigner(PrivateKeyFactory.CreateKey(rsa.ExportPkcs8PrivateKey()), certificate, CmsSignedGenerator.DigestSha256,
+                new SignedAttributesWithOneMore(type, value), null);
+            generator.AddCertificates(CollectionUtilities.CreateStore(new[] { certificate }));
+
+            return generator.Generate(new CmsProcessableByteArray(content), false).GetEncoded("DER");
+        }
+
+        /// <summary>
+        /// The structure <paramref name="cms"/> with <paramref name="content"/> in the place of the content that it
+        /// carries. Its signature no longer verifies: it is for a reader that looks at the structure before it verifies.
+        /// </summary>
+        public static byte[] WithContent(byte[] cms, byte[] content)
+        {
+            var data = SignedData.GetInstance(ContentInfo.GetInstance(Asn1Object.FromByteArray(cms)).Content);
+            var rebuilt = new SignedData(data.DigestAlgorithms, new ContentInfo(data.EncapContentInfo.ContentType, new DerOctetString(content)),
+                data.Certificates, data.CRLs, data.SignerInfos);
+
+            return new ContentInfo(CmsObjectIdentifiers.SignedData, rebuilt).GetEncoded("DER");
+        }
+
         /// <summary>A genuine detached SHA-256 signature over <paramref name="content"/> under a new DSA key of 1024 bits.</summary>
         public static byte[] SignWithDsa(byte[] content)
         {

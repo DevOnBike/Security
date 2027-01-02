@@ -1068,6 +1068,124 @@ namespace DevOnBike.Security.Tests.PdfSigning
         /// Replaces the signature of an already signed document with the CMS that <paramref name="createCms"/> makes over the
         /// signed bytes, optionally switching the sub-filter (same length, so the byte ranges stay valid).
         /// </summary>
+        // The signingCertificate attribute is signed, and it names the certificate that the signer meant. A signature
+        // whose attribute names another certificate, or cannot be read, is not the signature of the certificate that
+        // verified it. Each row is a genuine signature with one such attribute, and the control is the same signature
+        // with the right hash: nothing but the check of the attribute can tell the two apart.
+        [Theory]
+        [InlineData(true, "another certificate", null, "The signingCertificate attribute does not match the certificate the signature was verified with.")]
+        [InlineData(false, "another certificate", null, "The signingCertificate attribute does not match the certificate the signature was verified with.")]
+        [InlineData(true, "version 2 under SHA-1", "1.3.14.3.2.26", "The signingCertificate attribute could not be checked:")]
+        [InlineData(true, "no certificate at all", null, "The signingCertificate attribute could not be checked:")]
+        [InlineData(false, "no certificate at all", null, "The signingCertificate attribute could not be checked:")]
+        public void Validate_Should_RefuseASignatureWhoseSigningCertificateAttributeDoesNotNameItsSigner(bool version2, string what, string hashOid, string expected)
+        {
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), new PdfSigningOptions { Certificate = signer, SignatureSize = 65536 });
+            var right = version2 ? SHA256.HashData(signer.RawData) : SHA1.HashData(signer.RawData);
+
+            var named = what switch
+            {
+                "another certificate" => right.Select((b, i) => i == 0 ? (byte)(b ^ 1) : b).ToArray(),
+                "version 2 under SHA-1" => SHA1.HashData(signer.RawData),
+                _ => null
+            };
+
+            var control = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithSigningCertificate(content, signer, version2, right));
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithSigningCertificate(content, signer, version2, named, hashOid));
+
+            foreach (var validator in BothValidators())
+            {
+                Assert.True(Assert.Single(validator.Validate(control, TestPdf.IntegrityOnly)).IsValid, validator.GetType().Name);
+
+                var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.False(result.IsValid, validator.GetType().Name);
+                Assert.False(result.IntegrityValid);
+                Assert.Contains(result.Errors, e => e.StartsWith(expected, StringComparison.Ordinal));
+            }
+        }
+
+        // The scanner gives "not there" as null, and then it has not moved: the caller reads the same bytes as
+        // something else. A reference is no direct integer, and an integer before "obj" is no reference.
+        [Fact]
+        public void Scanner_Should_NotMove_WhenTheValueIsNotThere()
+        {
+            var reference = new PdfScanner(Latin1("12 0 R 7"), 0);
+
+            Assert.Null(reference.ReadDirectInt());
+            Assert.Equal(0, reference.Position);
+            Assert.True(reference.ReadRef() is { Number: 12, Generation: 0 });
+            Assert.Equal(7, reference.ReadDirectInt());
+
+            var header = new PdfScanner(Latin1("12 0 obj"), 0);
+
+            Assert.Null(header.ReadRef());
+            Assert.Equal(0, header.Position);
+            Assert.Equal(12, header.ReadDirectInt());
+            Assert.Equal(0, header.ReadDirectInt());
+            Assert.Null(header.ReadInt());
+
+            var name = new PdfScanner(Latin1("/Name 3"), 0);
+
+            Assert.Null(name.ReadInt());
+            Assert.Null(name.ReadDirectInt());
+            Assert.Null(name.ReadRef());
+            Assert.Equal(0, name.Position);
+        }
+
+        // An entry that is there and is no offset is an error of the document, not an entry that is absent.
+        [Theory]
+        [InlineData("/Prev null")]
+        [InlineData("/Prev 1 0 R")]
+        [InlineData("/Prev 0")]
+        [InlineData("/Prev (12)")]
+        public void Parser_Should_RefuseAPrevEntryThatIsNoOffset(string entry)
+        {
+            var updated = Encoding.Latin1.GetString(TestPdf.WithUpdatedPage(TestPdf.Create(), "/Rotate 90"));
+            var genuine = Assert.Single(Regex.Matches(updated, @"/Prev \d+"));
+
+            // control: the chain of the document is read
+            Assert.Contains("/Rotate 90", PdfStructure.Parse(Latin1(updated)).FindFirstPage(new PdfRef(2, 0)).Dictionary.Text());
+
+            var forged = Latin1(updated.Remove(genuine.Index, genuine.Length).Insert(genuine.Index, entry));
+
+            Assert.Equal("Malformed PDF: invalid /Prev offset.", Assert.Throws<FormatException>(() => PdfStructure.Parse(forged)).Message);
+        }
+
+        [Fact]
+        public void Parser_Should_RefuseAnXRefStmEntryOfZero()
+        {
+            var hybrid = Encoding.Latin1.GetString(TestPdf.CreateHybrid());
+            var genuine = Assert.Single(Regex.Matches(hybrid, @"/XRefStm \d+"));
+            var forged = Latin1(hybrid.Remove(genuine.Index, genuine.Length).Insert(genuine.Index, "/XRefStm 0"));
+
+            Assert.Equal("Malformed PDF: invalid /XRefStm offset.", Assert.Throws<FormatException>(() => PdfStructure.Parse(forged)).Message);
+        }
+
+        // /Colors, /BitsPerComponent and /Columns with the value 0 are read as their defaults (1, 8 and 1), as an
+        // entry that is absent: the table of such a document is the table of the genuine one.
+        [Fact]
+        public void Parser_Should_ReadAZeroInTheDecodeParameters_AsTheDefault()
+        {
+            const string parameters = "/Predictor 12 /Columns 7 >>";
+
+            var genuine = Encoding.Latin1.GetString(TestPdf.CreateWithXrefStream());
+
+            Assert.Single(Regex.Matches(genuine, Regex.Escape(parameters)));
+
+            var expected = PdfStructure.Parse(Latin1(genuine));
+            var actual = PdfStructure.Parse(Latin1(genuine.Replace(parameters, "/Predictor 12 /Columns 7 /Colors 0 /BitsPerComponent 0 >>", StringComparison.Ordinal)));
+
+            Assert.Equal(expected.Size, actual.Size);
+            Assert.Equal(expected.Root, actual.Root);
+
+            for (var number = 1; number < expected.Size - 1; number++)
+            {
+                Assert.Equal(expected.ReadObject(new PdfRef(number, 0)).Dictionary.Text(), actual.ReadObject(new PdfRef(number, 0)).Dictionary.Text());
+            }
+        }
+
         private static byte[] ReplaceSignature(byte[] signed, string subFilter, Func<byte[], byte[]> createCms)
         {
             Assert.Equal("/adbe.pkcs7.detached".Length, subFilter.Length);
