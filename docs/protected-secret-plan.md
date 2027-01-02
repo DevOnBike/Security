@@ -304,7 +304,7 @@ internal. None of these types was in a release before that day, so nobody has to
 | The way in | `SecretVault` only. `ProtectedSecret` is internal | The vault gives the same protection for any number of secrets. What a user loses: a use of 0.7 to 1.5 microseconds instead of 17 to 29. A public `ProtectedSecret` can come back later without a break; to take it away after a release would be one |
 | The read | `SealedSecret.Open()` in a `using`. `SealedSecret` has no `Expose`. What `ISecret` gives (`WriteSecretIntoBuffer`, and the extensions `Fill` and `GetBytes`) stays: the ciphers read their keys with it | Two forms of one read are a choice that a user must understand first. With a sealed secret the mistakes that `Open()` allows are mild: a forgotten `using` leaves one copy that is not wiped, and a span that is read too late holds zeros. Over pages (`ProtectedSecret`) the same mistakes leave the pages open or stop the process, so that class has `Expose` and no `Open()` |
 | Members that only the tests called | Deleted on 2027-01-02: `SealedSecret.Expose` (both forms), `ProtectedSecret.Expose` without a result, and `ProtectedSecret.Open()` with its tickets and its static set of secrets with an open read | Code without a caller in the class that holds the master key must still be correct and reviewed. The tickets and the set existed for that one member |
-| The delegate form of `Seal` | Internal | `SafeByteArray.Create`, a read into its span and `Seal(buffer)` do the same with types that a user knows |
+| The delegate form of `Seal` | Deleted on 2027-01-02 (owner's order); it was internal before, and `SealRandom` was its one caller | `SafeByteArray.Create`, a read into its span and `Seal(buffer)` do the same with types that a user knows |
 | Weak protection | `Create()` throws when the system does not give `SystemPages` and `NoAccessAtRest`. Before, it made the vault and only `Protection` showed it | A user of the simple form does not read `Protection`, and the promise is "not in a dump" |
 | Options | One property, `SecretVaultOptions.Required`. The form of the pages follows from it | With `NoAccessAtRest` as a second option a caller could require a protection and turn it off |
 | The name | "Master key" in the code and in the guide; "pre-key" is the word of OpenSSH and stays where this file speaks about it | A user knows the first word |
@@ -361,7 +361,7 @@ counter and no nonce limit exist.
 
 | Type | Kind | Task |
 |---|---|---|
-| `SecretVault` | public, sealed, `IDisposable` | `Create(SecretVaultOptions)`, `Seal(ReadOnlySpan<byte>)`, `SealRandom(length)`, `Protection` (of the master key), `Dispose`; internal: `Seal<TState>(length, state, initializer)`, `MasterKeySizeInBytes`, `MaxSecretLength` |
+| `SecretVault` | public, sealed, `IDisposable` | `Create(SecretVaultOptions)`, `Seal(ReadOnlySpan<byte>)`, `SealRandom(length)`, `Protection` (of the master key), `Dispose`; internal: `MasterKeySizeInBytes`, `MaxSecretLength` |
 | `SealedSecret` | public, sealed, `ISecret` | `Length`, `Open`, `WriteSecretIntoBuffer`, `Dispose` |
 
 Both are in `Sources/Main/Primitives` and in the namespace `DevOnBike.Heimdall.Primitives`. A record is
@@ -374,7 +374,7 @@ length. It takes four pages of the lock limit, once. The secret of the caller is
 `SecretVault.MaxSecretLength` (the longest array of the runtime less the 48 bytes that a record adds).
 
 Exceptions: `ArgumentException` (an empty span, a span that is too long, a buffer of another length),
-`ArgumentOutOfRangeException` (a length below 1 or above the maximum), `ArgumentNullException` (a delegate),
+`ArgumentOutOfRangeException` (a length below 1 or above the maximum),
 `ObjectDisposedException` (the secret or the vault), `DamagedSecretException` (a damaged record or pre-key),
 `SecretProtectionException` (`Create`: a required protection is missing), `UnsupportedPlatformException` (`Create`:
 no AES-GCM).
@@ -433,7 +433,7 @@ times are from a loop of 20 000 uses on one thread of a machine that did other w
 | It is the private key of a KEM and of the hybrid scheme (`IKeyDecapsulator.Decapsulate(ISecret, …)`, `IHybridDecryptor.Decrypt(…, ISecret, ISecret)`, added on 2027-01-02) | `DecapsulationWithSecretTests`, `HybridDecryptionWithSecretsTests`, and the rows `… with a secret` and `… with two secrets` of `SecretWipeTests` |
 | 20 000 secrets, one protected region, no pages per secret | `AVault_Should_HoldManySecrets_WithOneProtectedRegion` |
 | Several threads; `Dispose` of the secret or of the vault during reads gives the secret or `ObjectDisposedException` | `ManyThreads_Should_ReadTheirOwnSecrets`, `Dispose_DuringReads_Should_GiveTheSecretOrObjectDisposed` |
-| No use after `Dispose`; the error names the vault; the delegate does not run for a disposed vault | `ADisposedSecretOrVault_Should_RefuseEveryUse` |
+| No use after `Dispose`; the error names the vault; `SealRandom` makes no secret for a disposed vault | `ADisposedSecretOrVault_Should_RefuseEveryUse` |
 | Wrong arguments | `TheVault_Should_RefuseWrongArguments` |
 | The pre-key is one `ProtectedSecret` of 16 384 bytes with the options of the caller, and goes back with zeros | `TheMasterKey_Should_BeOneProtectedSecret_WithTheOptionsOfTheCaller` |
 | The derived key and the secret of each use are wiped, also after a failure | the rows of `SecretWipeTests` whose name starts with `vault` |

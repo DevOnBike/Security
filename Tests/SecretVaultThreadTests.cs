@@ -63,9 +63,7 @@ namespace DevOnBike.Security.Tests
                 {
                     var slot = (thread * perThread) + i;
 
-                    var secret = i % 2 == 0
-                        ? vault.Seal(Length, slot, static (bytes, seed) => TestThreads.Fill(bytes, seed))
-                        : vault.Seal(TestThreads.Pattern(Length, slot));
+                    var secret = vault.Seal(TestThreads.Pattern(Length, slot));
 
                     Volatile.Write(ref secrets[slot], secret);
 
@@ -126,9 +124,7 @@ namespace DevOnBike.Security.Tests
 
                             try
                             {
-                                var secret = i % 2 == 0
-                                    ? vault.Seal(expected)
-                                    : vault.Seal(Length, thread, static (bytes, seed) => TestThreads.Fill(bytes, seed));
+                                var secret = vault.Seal(expected);
 
                                 made.Add(secret);
 

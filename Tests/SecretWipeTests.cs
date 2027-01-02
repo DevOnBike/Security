@@ -429,31 +429,27 @@ namespace DevOnBike.Security.Tests
             yield return new("vault (master key in an array): the default options refuse it", true, () => Do(() =>
                 SecretVault.Create(new SecretVaultOptions { WithoutSystemPages = true })));
 
-            yield return new("vault: seal with a delegate, read", false, () =>
+            yield return new("vault: seal a random secret, read", false, () =>
             {
                 var vault = SecretVault.Create();
 
                 return Do(() =>
                 {
-                    using var secret = vault.Seal(64, 0, static (bytes, _) => bytes.Fill(7));
+                    using var secret = vault.SealRandom(64);
 
                     using var open = secret.Open();
 
                     Assert.Equal(64, open.Length);
-                    Assert.Equal(7, open.Span[63]);
                 });
             });
 
-            yield return new("vault: the initializer fails after it wrote", true, () =>
+            // the random bytes exist already when the vault reads its master key
+            yield return new("vault: a random secret, and the master key does not open", true, () =>
             {
-                var vault = SecretVault.Create();
+                var store = new CountingSecretStore(new byte[SecretVault.MasterKeySizeInBytes]) { FailTheNextOpenWith = new InvalidOperationException("the system refused") };
+                var vault = new SecretVault(new ProtectedSecret(store, SecretVault.MasterKeySizeInBytes));
 
-                return Do(() => vault.Seal(64, 0, static (bytes, _) =>
-                {
-                    bytes.Fill(7);
-
-                    throw new InvalidOperationException("the initializer failed");
-                }));
+                return Do(() => vault.SealRandom(64));
             });
 
             yield return new("vault: a read", false, () =>
@@ -490,17 +486,6 @@ namespace DevOnBike.Security.Tests
                 secret.Record[60] ^= 1;
 
                 return Do(() => { using var open = secret.Open(); });
-            });
-
-            yield return new("vault: the vault is disposed between the delegate and the encryption", true, () =>
-            {
-                var vault = SecretVault.Create();
-
-                return Do(() => vault.Seal(64, vault, static (bytes, it) =>
-                {
-                    bytes.Fill(7);
-                    it.Dispose();
-                }));
             });
 
             yield return new("vault: a sealed secret as the key of an AEAD", false, () =>

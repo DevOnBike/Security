@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Exceptions;
@@ -159,16 +158,12 @@ namespace DevOnBike.Heimdall.Primitives
             return new SealedSecret(this, Encrypt(secret), secret.Length);
         }
 
-        /// <summary>
-        /// Lets the delegate write the secret into a buffer that never moves, encrypts it and wipes the buffer,
-        /// also when the delegate throws.
-        /// </summary>
-        /// <exception cref="ArgumentOutOfRangeException">The length is below 1 or above <see cref="MaxSecretLength"/>.</exception>
+        /// <summary>Makes a random secret of the given length, for example a new symmetric key.</summary>
+        /// <exception cref="ArgumentOutOfRangeException">The length is below 1, or so long that no array holds it with its 48 bytes of salt and tag.</exception>
         /// <exception cref="ObjectDisposedException">The vault is disposed.</exception>
         /// <exception cref="SecretProtectionException">The system refused to open the pages of the master key.</exception>
-        internal SealedSecret Seal<TState>(int length, TState state, SpanAction<byte, TState> initializer)
+        public SealedSecret SealRandom(int length)
         {
-            ArgumentNullException.ThrowIfNull(initializer);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
 
             if (!IsPossibleLength(length))
@@ -180,18 +175,9 @@ namespace DevOnBike.Heimdall.Primitives
 
             using var plain = SafeByteArray.Create(length);
 
-            initializer(plain.Span, state);
+            RandomNumberGenerator.Fill(plain.Span);
 
             return new SealedSecret(this, Encrypt(plain.ReadOnlySpan), length);
-        }
-
-        /// <summary>Makes a random secret of the given length, for example a new symmetric key.</summary>
-        /// <exception cref="ArgumentOutOfRangeException">The length is below 1, or so long that no array holds it with its 48 bytes of salt and tag.</exception>
-        /// <exception cref="ObjectDisposedException">The vault is disposed.</exception>
-        /// <exception cref="SecretProtectionException">The system refused to open the pages of the master key.</exception>
-        public SealedSecret SealRandom(int length)
-        {
-            return Seal(length, 0, static (bytes, _) => RandomNumberGenerator.Fill(bytes));
         }
 
         /// <summary>

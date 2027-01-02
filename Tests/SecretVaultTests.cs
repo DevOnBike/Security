@@ -28,18 +28,15 @@ namespace DevOnBike.Security.Tests
             using var vault = SecretVault.Create();
 
             // Act
-            using var fromSpan = vault.Seal(expected);
-            using var fromDelegate = vault.Seal(length, expected, static (bytes, source) => source.CopyTo(bytes));
+            using var secret = vault.Seal(expected);
             var copy = new byte[length];
 
-            fromSpan.WriteSecretIntoBuffer(new ArraySegment<byte>(copy));
+            secret.WriteSecretIntoBuffer(new ArraySegment<byte>(copy));
 
             // Assert
-            Assert.Equal(length, fromSpan.Length);
-            Assert.Equal(length, fromDelegate.Length);
+            Assert.Equal(length, secret.Length);
             Assert.Equal(expected, copy);
-            Assert.True(fromSpan.Holds(expected));
-            Assert.True(fromDelegate.Holds(expected));
+            Assert.True(secret.Holds(expected));
         }
 
         [Fact]
@@ -220,7 +217,7 @@ namespace DevOnBike.Security.Tests
             // Act
             for (var i = 0; i < Count; i++)
             {
-                secrets[i] = vault.Seal(32, i, static (bytes, seed) => Fill(bytes, seed));
+                secrets[i] = vault.Seal(Pattern(32, i));
             }
 
             // Assert
@@ -247,7 +244,7 @@ namespace DevOnBike.Security.Tests
         {
             // Arrange
             using var vault = SecretVault.Create();
-            var secrets = Enumerable.Range(0, 64).Select(i => vault.Seal(48, i, static (bytes, seed) => Fill(bytes, seed))).ToArray();
+            var secrets = Enumerable.Range(0, 64).Select(i => vault.Seal(Pattern(48, i))).ToArray();
             var wrong = 0;
 
             // Act
@@ -283,7 +280,7 @@ namespace DevOnBike.Security.Tests
             {
                 // Arrange
                 var vault = SecretVault.Create();
-                var secret = vault.Seal(48, 7, static (bytes, seed) => Fill(bytes, seed));
+                var secret = vault.Seal(Pattern(48, 7));
                 var expected = new byte[48];
                 var failures = new System.Collections.Concurrent.ConcurrentQueue<string>();
                 var read = 0;
@@ -393,12 +390,7 @@ namespace DevOnBike.Security.Tests
             Assert.Throws<ObjectDisposedException>(() => secret.WriteSecretIntoBuffer(new ArraySegment<byte>(buffer)));
             Assert.All(buffer, b => Assert.Equal(0xAA, b));
             Assert.EndsWith(nameof(SecretVault), Assert.Throws<ObjectDisposedException>(() => vault.Seal(new byte[] { 1 })).ObjectName);
-            Assert.Throws<ObjectDisposedException>(() => vault.SealRandom(32));
-
-            var called = false;
-
-            Assert.Throws<ObjectDisposedException>(() => vault.Seal(32, 0, (_, _) => called = true));
-            Assert.False(called, "the delegate wrote a secret for a vault that is disposed");
+            Assert.EndsWith(nameof(SecretVault), Assert.Throws<ObjectDisposedException>(() => vault.SealRandom(32)).ObjectName);
         }
 
         [Fact]
@@ -408,14 +400,12 @@ namespace DevOnBike.Security.Tests
             using var secret = vault.SealRandom(32);
 
             Assert.Throws<ArgumentException>(() => vault.Seal(ReadOnlySpan<byte>.Empty));
-            Assert.Throws<ArgumentOutOfRangeException>(() => vault.Seal(0, 0, static (_, _) => { }));
-            Assert.Throws<ArgumentOutOfRangeException>(() => vault.Seal(-1, 0, static (_, _) => { }));
             Assert.Throws<ArgumentOutOfRangeException>(() => vault.SealRandom(0));
-            Assert.Throws<ArgumentNullException>(() => vault.Seal<int>(32, 0, null));
+            Assert.Throws<ArgumentOutOfRangeException>(() => vault.SealRandom(-1));
 
             // a length that no record can have is refused before a buffer of that length exists
             Assert.Equal(Array.MaxLength - 48, SecretVault.MaxSecretLength);
-            Assert.Throws<ArgumentOutOfRangeException>(() => vault.Seal(SecretVault.MaxSecretLength + 1, 0, static (_, _) => { }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => vault.SealRandom(SecretVault.MaxSecretLength + 1));
             Assert.Throws<ArgumentOutOfRangeException>(() => vault.SealRandom(int.MaxValue));
 
             // the parameter name shows that the class refused the buffer, not the cipher behind it
@@ -473,6 +463,15 @@ namespace DevOnBike.Security.Tests
 
             readable.Dispose();
             inAnArray.Dispose();
+        }
+
+        private static byte[] Pattern(int length, int seed)
+        {
+            var bytes = new byte[length];
+
+            Fill(bytes, seed);
+
+            return bytes;
         }
 
         private static void Fill(Span<byte> bytes, int seed)

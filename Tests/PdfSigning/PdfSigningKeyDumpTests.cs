@@ -61,13 +61,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var masked = Convert.FromBase64String(MaskedKey);
             using var vault = SecretVault.Create();
             using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(Certificate));
-            using var key = vault.Seal(masked.Length, masked, static (bytes, source) =>
-            {
-                for (var i = 0; i < bytes.Length; i++)
-                {
-                    bytes[i] = (byte)(source[i] ^ Mask);
-                }
-            });
+            using var key = Unmasked(vault, masked);
             using var another = X509CertificateLoader.LoadCertificate(TestCertificates.Rsa.RawData);
             var options = new PdfSigningOptions { Certificate = certificate, PrivateKey = key };
             var refused = new PdfSigningOptions { Certificate = another, PrivateKey = key };

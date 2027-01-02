@@ -24,7 +24,11 @@ namespace DevOnBike.Security.Tests
 
             for (var i = 0; i < secrets.Length; i++)
             {
-                secrets[i] = vault.Seal(48, (ulong)(100 + i), static (bytes, seed) => Fill(bytes, seed));
+                using var plain = SafeByteArray.Create(48);
+
+                Fill(plain.Span, (ulong)(100 + i));
+
+                secrets[i] = vault.Seal(plain.ReadOnlySpan);
             }
 
             // a use before the dump: the buffers of a use are wiped, and the pages of the master key are closed again. The
