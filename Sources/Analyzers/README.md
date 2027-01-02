@@ -24,9 +24,10 @@ and it does not appear in the SBOM of the package.
 | `HMD012` | an `out` parameter in a declaration of this repository: a method, a constructor, an operator, a local function, a delegate type | the variable holds a default also after a failure, and nothing makes the caller read the answer of the call first. A value that can be absent is a nullable return type; several results are one type |
 | `HMD013` | a method or a local function with the name `Try...` that does not return `bool` (or a task of `bool`) | the name is the Try pattern of the platform: the caller writes `if (TryX(...))`. A method that returns an object or `null` under that name is read wrongly |
 | `HMD014` | a method, an accessor or a local function that returns `null` (the literal, or `default` of a reference type, also in a branch of `?:`, an arm of a `switch` expression and the right side of `??`) and whose return type is not nullable | the caller reads the type and not the body. `T?` makes the compiler ask the caller for the check |
+| `HMD015` | a class, a record or a struct whose `[DebuggerDisplay]` holds something else than the name of one private property or field of the type itself (`"{DebuggerDisplay,nq}"`) | the compiler does not read that text: a changed name fails in the debugger only. A private property is ordinary code, and it is the one place to read for what a debugger shows of an object with a secret |
 
-All fourteen are errors in `Sources/Main` (`WarningsAsErrors` in `Sources/Main/Main.csproj`). `HMD012` and `HMD013` are
-the rules for the form of a method, and they are errors in the tests and in the benchmark project too. The other
+All fifteen are errors in `Sources/Main` (`WarningsAsErrors` in `Sources/Main/Main.csproj`). `HMD012` and `HMD013` (the
+form of a method) and `HMD015` are errors in the tests and in the benchmark project too. The other
 twelve are switched off there (`NoWarn`): test code blocks on tasks, holds keys in ordinary arrays and does not turn
 nullable reference types on.
 
@@ -126,3 +127,6 @@ only: a user of the package does not get them.
 - `HMD014` reads the `return` statements of one function. It does not follow a variable (`string text = null; return
   text;`); the nullable analysis of the compiler does, where it is on. It does not read a lambda, a value type, a
   `yield return`, or a member whose base declaration is in another assembly.
+- `HMD015` reads the attribute on a class, a record and a struct. It does not read it on an enum, a delegate or an
+  assembly, which cannot declare the member, or on a property or a field. It does not read what the private member
+  gives: that it shows no secret is for the review.

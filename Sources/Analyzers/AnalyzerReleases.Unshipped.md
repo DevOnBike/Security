@@ -19,3 +19,4 @@ HMD011 | Security | Warning | copy of an exposed secret
 HMD012 | Design | Warning | out parameter
 HMD013 | Design | Warning | Try method that does not return bool
 HMD014 | Design | Warning | null from a method whose return type is not nullable
+HMD015 | Design | Warning | DebuggerDisplay without a private member

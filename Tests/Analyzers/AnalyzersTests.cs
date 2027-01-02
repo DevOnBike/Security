@@ -5,8 +5,9 @@ namespace DevOnBike.Security.Tests.Analyzers
 {
     /// <summary>
     /// The rules of <c>Sources/Analyzers</c> (HMD001 - HMD006; HMD007 - HMD011 are in
-    /// <see cref="PrimitivesAnalyzersTests"/>, HMD012 and HMD013 in <see cref="MethodFormAnalyzersTests"/>) against small snippets: each rule must report the
-    /// wrong shape, and must stay silent on the correct shape that looks like it.
+    /// <see cref="PrimitivesAnalyzersTests"/>, HMD012 - HMD014 in <see cref="MethodFormAnalyzersTests"/>, HMD015 in
+    /// <see cref="DebuggerDisplayAnalyzerTests"/>) against small snippets: each rule must report the wrong
+    /// shape, and must stay silent on the correct shape that looks like it.
     /// </summary>
     public sealed class AnalyzersTests
     {
@@ -455,7 +456,8 @@ public class Outcome { public int Result { get; set; } }
                 new SecretCopyInReaderAnalyzer(),
                 new OutParameterAnalyzer(),
                 new TryWithoutBoolAnalyzer(),
-                new NullWithoutNullableReturnAnalyzer()
+                new NullWithoutNullableReturnAnalyzer(),
+                new DebuggerDisplayAnalyzer()
             ];
 
             // Act

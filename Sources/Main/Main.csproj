@@ -26,7 +26,7 @@
     <PackageIcon>logo.png</PackageIcon>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- The rules of Sources/Analyzers stop the build of the library. -->
-    <WarningsAsErrors>$(WarningsAsErrors);HMD001;HMD002;HMD003;HMD004;HMD005;HMD006;HMD007;HMD008;HMD009;HMD010;HMD011;HMD012;HMD013;HMD014</WarningsAsErrors>
+    <WarningsAsErrors>$(WarningsAsErrors);HMD001;HMD002;HMD003;HMD004;HMD005;HMD006;HMD007;HMD008;HMD009;HMD010;HMD011;HMD012;HMD013;HMD014;HMD015</WarningsAsErrors>
     <!-- Nullable reference types are on for the library (Nullable above), and a warning of that analysis stops the build:
          a null for a type that does not allow one, and a use of a value that can be null. -->
     <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>

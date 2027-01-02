@@ -14,7 +14,7 @@ namespace DevOnBike.Heimdall.Primitives
     /// readable secret, but until the vault is disposed or the memory is used again, whoever has the master key and a
     /// copy of the memory opens it. The class is safe for use from several threads.
     /// </remarks>
-    [DebuggerDisplay("Length = {Length}")]
+    [DebuggerDisplay("{DebuggerDisplay,nq}")]
     public sealed class SealedSecret : ISecret
     {
         private readonly SecretVault _vault;
@@ -32,6 +32,8 @@ namespace DevOnBike.Heimdall.Primitives
 
         // Internal for the tests: the encrypted record, salt (32) || tag (16) || ciphertext.
         internal byte[]? Record => Volatile.Read(ref _record);
+
+        private string DebuggerDisplay => $"Length = {Length}"; // never the secret
 
         /// <summary>
         /// Opens the secret for a read. Hold the result in a <c>using</c>: its <see cref="SecretAccess.Dispose"/> wipes

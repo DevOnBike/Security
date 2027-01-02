@@ -63,7 +63,7 @@ namespace DevOnBike.Heimdall.Primitives
     /// It is for secrets that are used some thousand times per second or less.
     /// </para>
     /// </remarks>
-    [DebuggerDisplay("Protection = {Protection}")]
+    [DebuggerDisplay("{DebuggerDisplay,nq}")]
     public sealed class SecretVault : IDisposable
     {
         /// <summary>
@@ -110,6 +110,8 @@ namespace DevOnBike.Heimdall.Primitives
         /// <see cref="SecretProtection.NoAccessAtRest"/> until a later use closes them.
         /// </summary>
         public SecretProtection Protection => _masterKey.Protection;
+
+        private string DebuggerDisplay => $"Protection = {Protection}"; // never a secret
 
         /// <summary>Makes a vault with a new random master key.</summary>
         /// <param name="options">

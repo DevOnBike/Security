@@ -41,7 +41,7 @@ namespace DevOnBike.Heimdall.Primitives
     /// freed when the last reader returns.
     /// </para>
     /// </remarks>
-    [DebuggerDisplay("Length = {Length}, Protection = {Protection}")]
+    [DebuggerDisplay("{DebuggerDisplay,nq}")]
     internal sealed class ProtectedSecret : ISecret
     {
         private readonly Lock _gate = new();
@@ -67,6 +67,8 @@ namespace DevOnBike.Heimdall.Primitives
 
         /// <summary>The address of the first byte of the secret, or zero for an array. For the tests.</summary>
         internal nint Address => _store.Address;
+
+        private string DebuggerDisplay => $"Length = {Length}, Protection = {Protection}"; // never the secret
 
         /// <summary>
         /// Makes a secret of <paramref name="length"/> bytes that <paramref name="initializer"/> writes in its final
