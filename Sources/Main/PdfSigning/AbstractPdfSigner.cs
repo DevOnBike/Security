@@ -36,6 +36,10 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// byte ranges (everything but the <c>/Contents</c> value). The signer must not need the content itself, which
         /// is what lets documents be signed without holding them in memory.
         /// The signed attributes must contain <c>signingCertificateV2</c> and no signing time.
+        /// <para>
+        /// When <see cref="PdfSigningOptions.PrivateKey"/> is set, the implementation must sign with that key. The
+        /// certificate can then be without a private key, and one that it has must not be used.
+        /// </para>
         /// </summary>
         protected abstract byte[] CreateDetachedSignature(byte[] digest, PdfSigningOptions options);
 

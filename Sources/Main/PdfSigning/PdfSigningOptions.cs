@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
@@ -16,9 +17,35 @@ namespace DevOnBike.Heimdall.PdfSigning
         public const int MaxSignatureSize = 1024 * 1024;
 
         /// <summary>
-        /// Signing certificate. Must have an accessible RSA or ECDSA private key.
+        /// Signing certificate, with an RSA or an EC key. It must have an accessible private key, or
+        /// <see cref="PrivateKey"/> must supply it.
         /// </summary>
         public required X509Certificate2 Certificate { get; init; }
+
+        /// <summary>
+        /// The private key of <see cref="Certificate"/> as a secret, for example a <see cref="Primitives.SealedSecret"/>:
+        /// an unencrypted PKCS#8 PrivateKeyInfo (DER), RSA or EC. Null (default) takes the private key of the certificate.
+        /// <para>
+        /// Use it when the application keeps the key between two signatures and a dump of the process must not hold it.
+        /// The certificate then needs its public part only, and a private key that it has is not used. The key is read one
+        /// time for each signature, and not while a time-stamping authority is asked. During the signature the key is in
+        /// the memory of the platform.
+        /// </para>
+        /// <para>
+        /// The purpose holds for an RSA key with <see cref="MicrosoftPdfSigner"/> on Windows. On Linux, OpenSSL leaves
+        /// copies in the memory that it releases, unless a setting of glibc overwrites that memory. An EC key can leave a
+        /// copy on Windows too, and <see cref="BouncyCastlePdfSigner"/> leaves copies of each key in objects of Bouncy
+        /// Castle, which nobody wipes. The guide of the library has the measurements and the setting.
+        /// </para>
+        /// <para>
+        /// A secret that is not the private key of the certificate raises <see cref="ArgumentException"/>, after the
+        /// signer has started to write its output. An EC key must name its curve; curve parameters in place of the name
+        /// are refused. A certificate whose key is neither RSA nor ECDSA raises <see cref="NotSupportedException"/>, and a
+        /// secret that cannot be read keeps its own exception, for example <see cref="ObjectDisposedException"/>. A key in
+        /// the key store of the system or in a hardware token cannot be given here: use the certificate alone.
+        /// </para>
+        /// </summary>
+        public ISecret? PrivateKey { get; init; }
 
         /// <summary>
         /// Extra certificates (intermediates, optionally the root) embedded in the signature so
@@ -82,9 +109,9 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new ArgumentException("A signing certificate is required.", nameof(Certificate));
             }
 
-            if (!Certificate.HasPrivateKey)
+            if (PrivateKey is null && !Certificate.HasPrivateKey)
             {
-                throw new ArgumentException("The signing certificate has no private key.", nameof(Certificate));
+                throw new ArgumentException("The signing certificate has no private key, and PrivateKey is not set.", nameof(Certificate));
             }
 
             Appearance?.Validate();

@@ -194,6 +194,16 @@ first one stops a build, and the second and the third one can.
   make in their own objects. `data` or a key that is `null` is an `ArgumentNullException`. The interface supplies the
   method for an implementation that has only the earlier overloads, so such an implementation in C# or F# still
   compiles. `IStatefulSigner` (HSS/LMS) does not have it: each signature changes that private key.
+- `PdfSigningOptions.PrivateKey`: the private key of a PDF signature as `ISecret` (an unencrypted PKCS#8 key in DER, RSA
+  or EC), for example a `SealedSecret` (below). The certificate then needs its public part only; a private key that it
+  has is not used. Null, the default, takes the key of the certificate, as before. A secret that is not the key of the
+  certificate is an `ArgumentException`. The key is read one time for each signature, and its buffer is wiped before a
+  time-stamping authority is asked. The reason for the option: `CopyWithPrivateKey` of .NET leaves copies of the key in
+  ordinary memory. With `MicrosoftPdfSigner` and an RSA key on Windows no dump after a signature held the key. On Linux
+  OpenSSL leaves copies in the memory that it releases, unless a setting of glibc overwrites that memory, and an EC key
+  can leave a copy on Windows too. `BouncyCastlePdfSigner` takes the option too, and Bouncy Castle keeps copies that
+  nobody wipes. The guide has the measurements and the setting. A class of your own that derives from
+  `AbstractPdfSigner` must read the option itself: when it is set, the certificate can be without a private key.
 - `SecretVault`, `SealedSecret` and `SecretAccess` (namespace `DevOnBike.Heimdall.Primitives`): any number of secrets
   in the memory of the process, so that a dump between two uses does not hold them.
 
@@ -250,8 +260,9 @@ first one stops a build, and the second and the third one can.
   without `AllowUnsafeBlocks`. Nothing changes for a caller; it is stated here because a reviewer of the package may
   look for it.
 - `Sources/Main/Primitives/README.md` is the guide for these types: a start in ten lines, the problem, when to use
-  which type, examples (an ASP.NET Core application with two secrets from its start to its stop, and an API key that
-  `HttpClient` sends and that a dump between two requests does not show) and limits.
+  which type, examples (an ASP.NET Core application with two secrets from its start to its stop, an API key that
+  `HttpClient` sends and that a dump between two requests does not show, and two PDF keys in a console application) and
+  limits.
 
 ### Key material in memory
 

@@ -1,10 +1,12 @@
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using DevOnBike.Heimdall;
 using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.FormatPreservingEncryption;
 using DevOnBike.Heimdall.Hashing;
 using DevOnBike.Heimdall.PdfSigning;
+using DevOnBike.Heimdall.PdfSigning.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
@@ -790,6 +792,11 @@ namespace DevOnBike.Security.Tests
                 return () => [HChaCha20.DeriveSubKey(key, nonce)];
             });
 
+            foreach (var row in PdfSignersWithASecret())
+            {
+                yield return row;
+            }
+
             // the signer of Bouncy Castle exports the private key of the certificate to give it to Bouncy Castle
             foreach (var algorithm in new[] { "rsa", "ecdsa" })
             {
@@ -800,6 +807,30 @@ namespace DevOnBike.Security.Tests
 
                     return Do(() => new BouncyCastlePdfSigner().Sign(pdf, new PdfSigningOptions { Certificate = certificate }));
                 });
+            }
+        }
+
+        // the private key of a PDF signature that comes from a secret: the import, and the two ways in which it fails
+        private static IEnumerable<Case> PdfSignersWithASecret()
+        {
+            foreach (var name in new[] { "microsoft", "bouncy castle" })
+            {
+                foreach (var algorithm in new[] { "rsa", "ecdsa" })
+                {
+                    Func<byte[][]> Sign(byte[] key)
+                    {
+                        IPdfSigner signer = name == "microsoft" ? new MicrosoftPdfSigner() : new BouncyCastlePdfSigner();
+                        var certificate = X509CertificateLoader.LoadCertificate((algorithm == "rsa" ? TestCertificates.Rsa : TestCertificates.Ecdsa).RawData);
+                        var options = new PdfSigningOptions { Certificate = certificate, PrivateKey = new Secret(key) };
+                        var pdf = TestPdf.Create();
+
+                        return Do(() => signer.Sign(pdf, options));
+                    }
+
+                    yield return new($"pdf signer of {name} ({algorithm}): sign with a secret", false, () => Sign(PdfSigningWithSecretTests.Pkcs8(algorithm == "rsa" ? TestCertificates.Rsa : TestCertificates.Ecdsa)));
+                    yield return new($"pdf signer of {name} ({algorithm}): sign with a secret that is no key", true, () => Sign(PdfSigningWithSecretTests.WrongKey(algorithm, "no key")));
+                    yield return new($"pdf signer of {name} ({algorithm}): sign with the key of another certificate", true, () => Sign(PdfSigningWithSecretTests.WrongKey(algorithm, "another key of the type")));
+                }
             }
         }
 

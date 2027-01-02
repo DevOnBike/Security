@@ -1,14 +1,14 @@
 using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
-using System.Security.Cryptography.X509Certificates;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
     /// <summary>
     /// PDF signer whose CMS signature is produced by the platform (<see cref="SignedCms"/>).
     /// Works with certificates whose private key lives in the OS key store or a hardware token,
-    /// because the key never has to be exported.
+    /// because the key never has to be exported, and with a key that the application keeps in a vault
+    /// (<see cref="PdfSigningOptions.PrivateKey"/>).
     /// Byte-for-byte equivalent in structure to <see cref="BouncyCastlePdfSigner"/>.
     /// </summary>
     public sealed class MicrosoftPdfSigner : AbstractPdfSigner
@@ -17,7 +17,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <remarks>
         /// <see cref="SignedCms"/> insists on digesting the content itself, which would force the whole document into memory,
         /// so the <c>SignedData</c> is assembled here (RFC 5652) and only the signature over the signed attributes is
-        /// delegated to the certificate's key (<see cref="RSA"/> or <see cref="ECDsa"/>, so non-exportable and hardware-backed keys work).
+        /// delegated to the key (<see cref="RSA"/> or <see cref="ECDsa"/>, so non-exportable and hardware-backed keys work).
         /// </remarks>
         protected override byte[] CreateDetachedSignature(byte[] digest, PdfSigningOptions options)
         {
@@ -35,7 +35,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             attributes.PopSetOf();
 
             var signedAttributes = attributes.Encode(); // the signature covers this encoding with its SET tag (0x31)
-            var (signature, signatureAlgorithm, nullParameters) = SignAttributes(certificate, options.HashAlgorithm, signedAttributes);
+            var (signature, signatureAlgorithm, nullParameters) = SignAttributes(options, signedAttributes);
 
             var cms = new AsnWriter(AsnEncodingRules.DER);
 
@@ -95,9 +95,11 @@ namespace DevOnBike.Heimdall.PdfSigning
         private const string DataOid = "1.2.840.113549.1.7.1";
 
         private static (byte[] Signature, string Algorithm, bool NullParameters) SignAttributes(
-            X509Certificate2 certificate, HashAlgorithmName hash, byte[] signedAttributes)
+            PdfSigningOptions options, byte[] signedAttributes)
         {
-            if (certificate.GetRSAPrivateKey() is { } rsa)
+            var hash = options.HashAlgorithm;
+
+            if (CertificateKey.Rsa(options) is { } rsa)
             {
                 using (rsa)
                 {
@@ -106,7 +108,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 }
             }
 
-            if (certificate.GetECDsaPrivateKey() is { } ecdsa)
+            if (CertificateKey.Ecdsa(options) is { } ecdsa)
             {
                 using (ecdsa)
                 {

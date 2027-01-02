@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using DevOnBike.Heimdall.Primitives;
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Cms;
@@ -16,7 +15,9 @@ namespace DevOnBike.Heimdall.PdfSigning
     /// <summary>
     /// PDF signer whose CMS signature is produced by Bouncy Castle.
     /// Needs an exportable private key (it is exported once to PKCS#8 into a wiped buffer),
-    /// so use <see cref="MicrosoftPdfSigner"/> for non-exportable or hardware-backed keys.
+    /// so use <see cref="MicrosoftPdfSigner"/> for non-exportable or hardware-backed keys. Bouncy Castle keeps the key
+    /// in objects that nobody wipes, so use <see cref="MicrosoftPdfSigner"/> also where a dump of the process must not
+    /// hold a key that came from <see cref="PdfSigningOptions.PrivateKey"/>.
     /// </summary>
     public sealed class BouncyCastlePdfSigner : AbstractPdfSigner
     {
@@ -29,7 +30,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             AsymmetricKeyParameter privateKey;
             string algorithm;
 
-            if (certificate.GetRSAPrivateKey() is { } rsa)
+            if (CertificateKey.Rsa(options) is { } rsa)
             {
                 using (rsa)
                 {
@@ -38,7 +39,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 algorithm = options.HashAlgorithm.Name + "withRSA";
             }
-            else if (certificate.GetECDsaPrivateKey() is { } ecdsa)
+            else if (CertificateKey.Ecdsa(options) is { } ecdsa)
             {
                 using (ecdsa)
                 {

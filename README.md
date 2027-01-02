@@ -57,7 +57,7 @@ var signer = new MicrosoftPdfSigner(); // or new BouncyCastlePdfSigner()
 
 signer.Sign("report.pdf", "report.signed.pdf", new PdfSigningOptions
 {
-    Certificate = certificate,                 // X509Certificate2 with a private key
+    Certificate = certificate,                 // X509Certificate2 with a private key, or its public part and PrivateKey
     AdditionalCertificates = intermediates,    // optional chain embedded for offline validation
     Reason = "Approved",
     Location = "Warsaw",
@@ -66,6 +66,7 @@ signer.Sign("report.pdf", "report.signed.pdf", new PdfSigningOptions
 });
 ```
 
+- **A key from a vault:** `PdfSigningOptions.PrivateKey` takes the private key as `ISecret` (PKCS#8), for example a `SealedSecret`, so the application does not keep a readable key between two signatures. What a dump still shows after a signature depends on the system: nothing of an RSA key with `MicrosoftPdfSigner` on Windows, and copies of OpenSSL on Linux without a setting of glibc (the measurements: [two PDF keys in a console application](Sources/Main/Primitives/README.md#two-pdf-keys-in-a-console-application)).
 - **Visible signature:** set `PdfSigningOptions.Appearance` (`PdfSignatureAppearance`: page, rectangle in points, optional text, font size, border) to draw a box with who/when/why. The text uses the standard font Helvetica, so Central European letters are folded to their base letter (`ł` → `l`) and the appearance is not PDF/A-conformant; the signature itself is unaffected. Invisible by default.
 - **Timestamps (PAdES-B-T):** set `PdfSigningOptions.TimestampClient` to an RFC 3161 client — `MicrosoftTimestampClient` or `BouncyCastleTimestampClient` (both send the same request over HTTP; credentials/proxy are configured on the `HttpClient` you pass) — and the signature is stamped by the authority. `Format = PdfSignatureFormat.CadesDetached` writes `ETSI.CAdES.detached`, the sub-filter PAdES asks for. The token enlarges the signature: raise `SignatureSize` if it does not fit.
 - **Validation** behind `IPdfSignatureValidator` (`MicrosoftPdfSignatureValidator`, `BouncyCastlePdfSignatureValidator`; both give the same verdicts): checks every signature of a document — signed bytes vs. signature, the `signingCertificate(V2)` binding, whether the signature covers the whole file, and the certificate chain.

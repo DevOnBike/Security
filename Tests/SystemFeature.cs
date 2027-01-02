@@ -10,6 +10,12 @@ namespace DevOnBike.Security.Tests
         FullDump,
 
         /// <summary>The test needs Linux, and a system that locks a page for this process (a lock limit above zero).</summary>
-        MemoryLockOnLinux
+        MemoryLockOnLinux,
+
+        /// <summary>
+        /// <see cref="FullDump"/>, on a system where the import of an RSA key leaves nothing in released memory: Windows, or
+        /// Linux with glibc and <c>GLIBC_TUNABLES=glibc.malloc.perturb=165:glibc.malloc.tcache_count=0</c>.
+        /// </summary>
+        FullDumpAndNoKeyInReleasedMemory
     }
 }

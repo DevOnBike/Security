@@ -48,6 +48,7 @@ For a user of the library:
 - [`SecretVault` and `SealedSecret`](#secretvault-and-sealedsecret): any number of secrets under one protected master key
 - [Two secrets in an ASP.NET Core application](#two-secrets-in-an-aspnet-core-application): the start, a request, the stop
 - [An API key for another system](#an-api-key-for-another-system): a key that `HttpClient` sends, and that a dump between two requests does not show
+- [Two PDF keys in a console application](#two-pdf-keys-in-a-console-application): signatures with a key from the vault
 - [`SafeByteSpan`](#safebytespan): a secret on the stack, for one method
 - [`SafeByteArray`](#safebytearray): a secret in an array that never moves, for one method
 - [`SafeByteSpan` or `SafeByteArray`](#safebytespan-or-safebytearray): the differences, side by side
@@ -511,6 +512,116 @@ Measured on 2027-01-02 on Windows (.NET 10 and 11) and on Linux (.NET 11), by ha
 - Where the stream does not find the placeholder, the placeholder goes out, and the other system refuses the request. The key does
   not go out by mistake.
 - The file holds the key and nothing else. A line break at its end would become a part of the header.
+
+## Two PDF keys in a console application
+
+The program holds two private keys from its start to its end: one signs invoices, the other signs contracts. It waits
+for commands for hours, and it uses a key for some milliseconds at each command. `PdfSigningOptions.PrivateKey` takes
+the key from the vault, and the certificate has its public part only:
+
+```csharp
+using System.Security.Cryptography.X509Certificates;
+using DevOnBike.Heimdall.PdfSigning;
+using DevOnBike.Heimdall.Primitives;
+
+// the start: the two keys go into the vault
+using var vault = SecretVault.Create();
+using var invoiceKey = SealFile(vault, "invoice.key"); // PKCS#8, DER, not encrypted
+using var contractKey = SealFile(vault, "contract.key");
+using var invoiceCertificate = X509CertificateLoader.LoadCertificateFromFile("invoice.cer"); // public, not a secret
+using var contractCertificate = X509CertificateLoader.LoadCertificateFromFile("contract.cer");
+
+var signer = new MicrosoftPdfSigner();
+var invoices = new PdfSigningOptions { Certificate = invoiceCertificate, PrivateKey = invoiceKey };
+var contracts = new PdfSigningOptions { Certificate = contractCertificate, PrivateKey = contractKey };
+
+Console.WriteLine("invoice <file> | contract <file> | an empty line ends the program");
+
+// the work: between two commands the keys are encrypted
+while (Console.ReadLine() is { Length: > 0 } line)
+{
+    switch (line.Split(' ', 2))
+    {
+        case ["invoice", var file]:
+            Sign(file, invoices);
+            break;
+
+        case ["contract", var file]:
+            Sign(file, contracts);
+            break;
+
+        default:
+            Console.WriteLine("unknown command");
+            break;
+    }
+}
+
+// the end: each using runs, and the vault wipes its master key
+
+void Sign(string file, PdfSigningOptions options)
+{
+    try
+    {
+        signer.Sign(file, file + ".signed.pdf", options); // the signer opens the key, signs, and releases it
+
+        Console.WriteLine($"{file}.signed.pdf");
+    }
+    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException or NotSupportedException)
+    {
+        Console.WriteLine($"{file}: {exception.Message}"); // a wrong file does not end the program
+    }
+}
+
+static SealedSecret SealFile(SecretVault vault, string path)
+{
+    using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0);
+    using var buffer = SafeByteArray.Create((int)file.Length);
+
+    file.ReadExactly(buffer.Span);
+
+    return vault.Seal(buffer);
+}
+```
+
+The two files of a key come from a PFX file with OpenSSL. The key file is not encrypted, so its access rights protect it:
+
+```bash
+openssl pkcs12 -in invoice.pfx -nocerts -nodes | openssl pkcs8 -topk8 -nocrypt -outform DER -out invoice.key
+openssl pkcs12 -in invoice.pfx -clcerts -nokeys | openssl x509 -outform DER -out invoice.cer
+```
+
+The key files are not needed when the key can stay in the key store of the system or in a hardware token: give the
+signer the certificate alone, and the key never comes into the memory of the program as bytes.
+
+Why not `CopyWithPrivateKey`, which joins a certificate and a key? It leaves copies of an RSA key in ordinary memory on
+each system that was measured. What `PrivateKey` gives depends on the system. In how many full dumps a search found the
+private key, after 1 to 40 signatures (one process per dump):
+
+| The key goes to the signer as | Windows | Linux, glibc | Linux, glibc, with the setting below | Linux, musl (Alpine) |
+|---|---|---|---|---|
+| `PrivateKey`, RSA, `MicrosoftPdfSigner` | 0 of 32 | 25 of 28 | 0 of 24 | 16 of 16 |
+| `PrivateKey`, EC, `MicrosoftPdfSigner` | 5 of 24 | 0 of 20 | 0 of 12 | 7 of 8 |
+| a certificate from `CopyWithPrivateKey`, RSA | 6 of 6 | 8 of 8 | 8 of 8 | 8 of 8 |
+
+Measured on 2027-01-02 by hand, with programs that are not in this repository: Windows with .NET 10 and 11, Linux with
+.NET 11 (glibc 2.43). The Linux processes, and half of the Windows ones for `PrivateKey`, did other work at the same
+time, as a server does. On Linux a small process that only signs did not show the RSA key (0 of 52), probably because it
+used the released memory again at once: do not take such a measurement as proof.
+`Tests/PdfSigning/PdfSigningKeyDumpTests.cs` repeats the first row on Windows, and on glibc with the setting.
+
+- **On Windows use an RSA key and `MicrosoftPdfSigner`.** The import of an EC key by .NET sometimes leaves a copy, and
+  the library cannot wipe it.
+- **On Linux take an image with glibc and start the program with this variable:**
+  `GLIBC_TUNABLES=glibc.malloc.perturb=165:glibc.malloc.tcache_count=0`. OpenSSL releases memory with the key in it, and
+  the first part makes glibc overwrite memory when it is released. The second part turns off the cache of each thread,
+  which takes blocks up to 1032 bytes before they are overwritten. Each allocation of native memory then costs more time;
+  measure your program. The 0 of 20 for an EC key without the setting is not a property to rely on: an import and a
+  signature with no other call of the signer left that key in 12 of 12 dumps. musl ignores the variable.
+- `BouncyCastlePdfSigner` takes the option too, and Bouncy Castle keeps the key in objects that nobody wipes: a dump
+  holds it on each system.
+- During a signature the key is in the memory of the platform, and a dump of that moment holds it.
+- Ctrl+C ends a console program without the `using` statements: the vault does not wipe its master key, and the system
+  takes the memory back.
 
 ## `SafeByteSpan`
 
