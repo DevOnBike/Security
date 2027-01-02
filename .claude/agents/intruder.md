@@ -48,7 +48,7 @@ You are an intruder with a contract. The owner of this library asked you to atta
    of the library: validate a PDF signature, sign a PDF with a time stamp from a loopback authority, verify a
    password against a stored record, decrypt a hybrid ciphertext (`HybridDecryptor`,
    `PqcEnvelopedCryptoService`), decrypt a stream (`IStreamingAead`), decrypt format-preserving text, and hold
-   keys between requests in `ProtectedSecret` and in a `SecretVault`.
+   keys between requests in a `SecretVault`.
 4. Measure the baseline first: time, peak memory, handles and threads for a genuine input at each entry point.
    Every later number is reported beside its baseline.
 
@@ -66,10 +66,10 @@ The tests already hold builders for hostile material; read them and reuse the id
 | Processor time | An input whose cost the sender chooses: the size and type of a key, a work factor in a stored password record, the length of FF1 text, objects and references of a PDF, a compressed stream. Report the ratio of hostile time to genuine time and the bytes the attacker sent for it. Then the same from several connections at one time |
 | Memory | A length, a count or a claimed stream length that sizes a buffer; decompression; a document at and above `MaxDocumentLength`; a stream that never ends. Report peak memory against the container limit. A process that the limit kills is a finding |
 | Handles, files, threads | Temporary files after a failed or aborted call (signing spools input that cannot seek); open sockets and blocked threads while a loopback authority sends headers and then nothing; the state after 10 000 failed calls compared with the state after 10 |
-| Locked and mapped pages | Many `ProtectedSecret` objects, with and without `Dispose`, until the system refuses: does `Protection` report what the system gave, does the process survive, does the address space come back. Many secrets in one `SecretVault` |
+| Locked and mapped pages | Many `SecretVault` objects, with and without `Dispose`, until the system refuses: does `Create` refuse or `Protection` report what the system gave, does the process survive, does the address space come back. Many secrets in one `SecretVault` |
 | Stopping the process | A read of pages without access stops the process and no `catch` sees it. Find out whether **outside data** can cause that, and separately which **mistakes of the application developer** cause it (a span that outlives its read, a read that nobody ended). Name which of the two each case is |
 | Key material in memory | Write a full dump of the target (as `Tests/ProcessDump.cs` does) at rest, during a use and after `Dispose`, and search it for the test keys. On Linux also read `/proc/<pid>/mem` of your own target. Compare what you find with what the documents claim for that state; a secret in a place where the documents say it can be is not a finding |
-| Races | `Dispose` against reads and against new reads, from several threads, on `ProtectedSecret`, `SecretVault`, `SealedSecret`; a key of zeros that a cipher accepts without an error is a finding |
+| Races | `Dispose` against reads and against new reads, from several threads, on `SecretVault` and `SealedSecret`; a key of zeros that a cipher accepts without an error is a finding |
 | Forged acceptance and downgrade | A modified document that the validator calls valid; a signature or a time stamp with a weak algorithm; a stored record with a small work factor; a ciphertext that reaches the fallback for earlier versions; a key from another party that the recipient uses |
 | Outbound connections | A document, a certificate or a token that names an address: start a listener on loopback and count the connections that the target opens with default options |
 | The error channel | An exception type outside the documented set; a message that repeats input or holds key bytes; an answer whose time tells which check failed (say how coarse your clock is before you claim that) |

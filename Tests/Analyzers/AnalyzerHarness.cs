@@ -73,8 +73,10 @@ namespace DevOnBike.Security.Tests.Analyzers
                 references.Add(MetadataReference.CreateFromFile(typeof(Microsoft.AspNetCore.DataProtection.ISecret).Assembly.Location));
             }
 
+            // The rules read internal types of the library too (ProtectedSecret), as in the library itself. A snippet
+            // can name them because the library shows its internals to an assembly with the name of the tests.
             var compilation = CSharpCompilation.Create(
-                "AnalyzerHarness",
+                withLibrary ? typeof(AnalyzerHarness).Assembly.GetName().Name : "AnalyzerHarness",
                 [tree],
                 references,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));

@@ -5,21 +5,21 @@ namespace DevOnBike.Security.Tests
 {
     /// <summary>
     /// The claim of <see cref="SecretVault"/>, asked of another process that writes a full dump of this one: between
-    /// two uses the dump holds the encrypted records, and it holds neither a sealed secret nor the pre-key.
+    /// two uses the dump holds the encrypted records, and it holds neither a sealed secret nor the master key.
     /// </summary>
     [Collection(TimingSensitiveCollection.Name)]
     public sealed class SecretVaultDumpTests
     {
         [RequiresSystemFact(SystemFeature.FullDump)]
-        public void AFullDump_Should_HoldTheRecords_AndNeitherASealedSecretNorThePreKey()
+        public void AFullDump_Should_HoldTheRecords_AndNeitherASealedSecretNorTheMasterKey()
         {
             // Arrange: each pattern is computed in its final place, so the process holds it once
             var control = GC.AllocateArray<byte>(48, pinned: true);
 
             Fill(control, 1);
 
-            using var preKey = ProtectedSecret.Create(SecretVault.PreKeySizeInBytes, 2UL, static (bytes, seed) => Fill(bytes, seed));
-            using var vault = new SecretVault(preKey);
+            using var masterKey = ProtectedSecret.Create(SecretVault.MasterKeySizeInBytes, 2UL, static (bytes, seed) => Fill(bytes, seed));
+            using var vault = new SecretVault(masterKey);
             var secrets = new SealedSecret[100];
 
             for (var i = 0; i < secrets.Length; i++)
@@ -27,9 +27,9 @@ namespace DevOnBike.Security.Tests
                 secrets[i] = vault.Seal(48, (ulong)(100 + i), static (bytes, seed) => Fill(bytes, seed));
             }
 
-            // a use before the dump: the buffers of a use are wiped, and the pages of the pre-key are closed again
+            // a use before the dump: the buffers of a use are wiped, and the pages of the master key are closed again
             Assert.True(secrets[0].Expose(0, static (bytes, _) => bytes.Length == 48));
-            Assert.True(vault.Protection.HasFlag(SecretProtection.NoAccessAtRest), "this system gave no pages without access, so the dump holds the pre-key: " + vault.Protection);
+            Assert.True(vault.Protection.HasFlag(SecretProtection.NoAccessAtRest), "this system gave no pages without access, so the dump holds the master key: " + vault.Protection);
 
             var path = ProcessDump.NewFile();
 
@@ -40,8 +40,8 @@ namespace DevOnBike.Security.Tests
 
                 // the ciphertext of one record, copied only now: before the dump the record is its one copy
                 var record = secrets[99].Record.AsSpan(48).ToArray();
-                // three windows of the pre-key: its start (Pattern(2)), its middle and its end
-                var whole = new byte[SecretVault.PreKeySizeInBytes];
+                // three windows of the master key: its start (Pattern(2)), its middle and its end
+                var whole = new byte[SecretVault.MasterKeySizeInBytes];
 
                 Fill(whole, 2);
 
@@ -51,9 +51,9 @@ namespace DevOnBike.Security.Tests
                 Assert.True(found[0], "the dump does not hold the control in a pinned array: the search proves nothing");
                 Assert.False(found[2], "the dump holds a pattern that the process never had: the search proves nothing");
                 Assert.True(found[5], "the dump does not hold an encrypted record, which is on the ordinary heap");
-                Assert.False(found[1], "the dump holds the start of the pre-key of the vault");
-                Assert.False(found[6], "the dump holds the middle of the pre-key of the vault");
-                Assert.False(found[7], "the dump holds the end of the pre-key of the vault");
+                Assert.False(found[1], "the dump holds the start of the master key of the vault");
+                Assert.False(found[6], "the dump holds the middle of the master key of the vault");
+                Assert.False(found[7], "the dump holds the end of the master key of the vault");
                 Assert.False(found[3], "the dump holds the first sealed secret, which was also used before the dump");
                 Assert.False(found[4], "the dump holds the last sealed secret");
             }
@@ -75,7 +75,7 @@ namespace DevOnBike.Security.Tests
             return pattern;
         }
 
-        // The first 48 bytes do not depend on the length, so Pattern(2) is the start of the pre-key. The constants are
+        // The first 48 bytes do not depend on the length, so Pattern(2) is the start of the master key. The constants are
         // of this class only: the other test classes leave their patterns on the heap of the same process.
         private static void Fill(Span<byte> bytes, ulong seed)
         {

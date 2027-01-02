@@ -36,9 +36,10 @@ Status of this file:
     change. The user reads it in `CHANGELOG.md`, section 11.3.0, first point
     of "Read before you update", and in the release notes of the package
     (item 8(c) below).
-  - Three new public classes that hold a key between two uses:
-    `ProtectedSecret`, and `SecretVault` with `SealedSecret`. Each has
-    limits that the user must read before relying on it. They are in the
+  - New public classes that hold a key between two uses: `SecretVault` with
+    `SealedSecret` (`ProtectedSecret` was the third until the owner made it
+    internal later on 2027-01-02). They have
+    limits that the user must read before relying on them. They are in the
     comments of the classes, in `CHANGELOG.md`, section 11.3.0, "Added", and
     in `Sources/Main/Primitives/README.md`. Item 5 has no point for them.
 - State later on 2027-01-02 for 11.3.0, also in the working tree and
@@ -535,7 +536,7 @@ section 2). For 11.2.0 they are at
   11.3.0, which is not released (see "Status of this file"). Also not in
   the items, since 2027-01-02: the change of namespace of `SafeByteArray`
   and `SafeByteSpan` in 11.3.0 (item 8 has it only as a dated note under
-  8(c)), and the limits of the new classes `ProtectedSecret`, `SecretVault`
+  8(c)), and the limits of the new classes `SecretVault`
   and `SealedSecret` (item 5 has no point for them; point 17 describes
   11.2.0). Also not in the items, since later that day: the key bounds,
   the content type rule and the rule on the ephemeral key that the fixes of

@@ -412,15 +412,19 @@ namespace DevOnBike.Security.Tests
                 return Do(() => aesGcmMicrosoft.Encrypt(key, Data));
             });
 
-            // ---- a vault: the pre-key (here in an array, so that the ledger sees it), the derived key of each use and
+            // ---- a vault: the master key (here in an array, so that the ledger sees it), the derived key of each use and
             // the secret during a use
-            yield return new("vault (pre-key in an array): create, seal, read, dispose", false, () => Do(() =>
+            yield return new("vault (master key in an array): create, seal, read, dispose", false, () => Do(() =>
             {
-                using var vault = SecretVault.Create(withoutPages);
+                using var vault = SecretVault.CreateWith(withoutPages);
                 using var secret = vault.Seal(Data);
 
                 Assert.True(secret.Expose(Data, static (bytes, data) => bytes.SequenceEqual(data)));
             }));
+
+            // the master key is written before the vault sees that the system gave no pages for it
+            yield return new("vault (master key in an array): the default options refuse it", true, () => Do(() =>
+                SecretVault.Create(new SecretVaultOptions { WithoutSystemPages = true })));
 
             yield return new("vault: seal with a delegate, read with and without a result", false, () =>
             {

@@ -9,10 +9,15 @@ namespace DevOnBike.Heimdall.Primitives
     /// system: outside the managed heap, between two pages without access, and by default without access for any code
     /// between two uses. Linux also locks such a secret in physical memory, as far as its limit allows. Windows and
     /// macOS lock only a secret that stays readable between two uses
-    /// (<see cref="ProtectedSecretOptions.NoAccessAtRest"/>). It is an <see cref="ISecret"/>, so every primitive of
-    /// this library takes it as a key.
+    /// (<see cref="ProtectedSecretOptions.NoAccessAtRest"/>). The library holds the master key of a
+    /// <see cref="SecretVault"/> in it.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// Internal since 2027-01-02 (owner's decision, before the first release that has it): a user of the library
+    /// takes a <see cref="SecretVault"/>, which holds any number of secrets with one object of this class. A span over
+    /// pages that closed stops the process, and a user of the vault never gets such a span.
+    /// </para>
     /// <para>
     /// What the system gave is in <see cref="Protection"/>. It is less where the system limits locked memory (a
     /// container, and Windows with its default working set). Where the platform has no such pages, or the system
@@ -37,7 +42,7 @@ namespace DevOnBike.Heimdall.Primitives
     /// </para>
     /// </remarks>
     [DebuggerDisplay("Length = {Length}, Protection = {Protection}")]
-    public sealed class ProtectedSecret : ISecret
+    internal sealed class ProtectedSecret : ISecret
     {
         // The secrets with a read of Open that nobody ended yet. A SecretAccess that is never disposed does not keep
         // its secret alive: the span over the pages is an address and no reference. Without this set the finalizer

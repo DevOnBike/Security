@@ -94,8 +94,21 @@ foreach (var signature in validator.Validate("report.signed.pdf", new PdfValidat
 - `IRandom` abstraction with a recommended default (`DefaultRandom`, wrapping `RandomNumberGenerator`) and a Bouncy Castle SP 800-90A CTR-DRBG alternative.
 
 ### Key material in memory
-- **`ProtectedSecret`** — an `ISecret` for a key that an application keeps between two operations: pages of the operating system outside the managed heap, a page without access on each side, no access between two uses by default. `Protection` says what the system gave, and `ProtectedSecretOptions.Required` refuses less. It does not stop code that runs in the process, a debugger or an administrator; limits and measurements are in `CHANGELOG.md` and `docs/protected-secret-plan.md`.
-- **`SecretVault`** and **`SealedSecret`** — any number of keys, each encrypted on the heap (an `ISecret`), under one pre-key of 16 KB in a `ProtectedSecret`; for a key per tenant or per user, where one `ProtectedSecret` per key spends the lock limit of the system after some tens of keys. Where the pre-key has no access at rest (the default on Windows, Linux and macOS; measured on Windows and Linux), a dump between two uses holds the encrypted records only. Read the limits in the guide below: on Windows and macOS such a pre-key has no memory lock.
+- **`SecretVault`** — any number of secrets in the memory of the process, so that a dump between two uses does not hold them. Each secret is encrypted; the one master key is in memory pages without access between two uses.
+
+  ```csharp
+  using var vault = SecretVault.Create();          // once, for the application
+
+  using SealedSecret key = vault.Seal(keyBytes);   // encrypts a copy; wipe keyBytes after it
+  using SealedSecret fresh = vault.SealRandom(32); // or a new random key
+
+  byte[] box = aes.Encrypt(key, data);             // every cipher takes it as a key (ISecret)
+
+  using var open = key.Open();                     // or read the bytes; the end of the using wipes them
+  byte[] tag = HMACSHA256.HashData(open.Span, message);
+  ```
+
+  `Create()` throws where the system cannot keep the master key out of a dump. It does not protect a secret during a use, and it does not stop code that runs in the process, a debugger or an administrator; on Windows and macOS the master key has no memory lock by default. Read the limits in the guide below.
 - `SafeByteArray` / `SafeByteSpan` — buffers for a key inside one operation, zeroed on dispose. `SafeByteSpan` is stack memory (a small constant size, no `await`, no allocation); `SafeByteArray` is an array that never moves (a size from run time, `async` methods, an API that takes `byte[]`). The two side by side: [SafeByteSpan or SafeByteArray](Sources/Main/Primitives/README.md#safebytespan-or-safebytearray).
 
 All of them are in the namespace `DevOnBike.Heimdall.Primitives`. Problem, architecture, examples and limits of each: [Sources/Main/Primitives/README.md](Sources/Main/Primitives/README.md).

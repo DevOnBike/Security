@@ -2,7 +2,8 @@
 
 Status on 2027-01-01: stage 1 is on branch `cra-file` (commit `05d9712` and the corrections after it); it is not merged
 and not released. Status on 2027-01-02: stage 3 (`SecretVault`) is done on the same branch; stages 2 and 4 to 6 are
-not started. The origin is the owner's
+not started. Later that day the owner made the public part smaller: see "What a user sees". Where a section above it
+says that `ProtectedSecret` or `Expose` is for a caller, that caller is now the library. The origin is the owner's
 architecture note of 2027-01-01 on key material in process memory, and the study of the same day whose level 1 is in
 the library already (`SafeByteArray.Create`, `SecretBytes`, the compiler rule `HMD006`).
 
@@ -127,10 +128,10 @@ One type in one file.
 
 | Type | Visibility | Role |
 |---|---|---|
-| `ProtectedSecret` | public, sealed, `ISecret` | Owner: `Create` (delegate), `Create` (span), `CreateRandom`, `Expose` (with and without a result), `WriteSecretIntoBuffer`, `Length`, `Protection`, `Dispose`. Holds the reader count and the lock. |
+| `ProtectedSecret` | internal since 2027-01-02, sealed, `ISecret` | Owner: `Create` (delegate), `Create` (span), `CreateRandom`, `Expose` (with and without a result), `WriteSecretIntoBuffer`, `Length`, `Protection`, `Dispose`. Holds the reader count and the lock. |
 | `SecretProtection` | public flags | What the system gave: `None`, `SystemPages`, `GuardPages`, `NoAccessAtRest`, `LockedInMemory`, `ExcludedFromCoreDump`. |
-| `ProtectedSecretOptions` | public | `Required` (flags, default none) and `NoAccessAtRest` (default true). |
-| `SecretReader<TState, TResult>` | public delegate | The reader of `Expose` that returns a result. The state argument makes a static lambda possible, so no closure holds the secret. |
+| `ProtectedSecretOptions` | internal since 2027-01-02 | `Required` (flags, default none) and `NoAccessAtRest` (default true). |
+| `SecretReader<TState, TResult>` | internal delegate since 2027-01-02 | The reader of `Expose` that returns a result. The state argument makes a static lambda possible, so no closure holds the secret. |
 | `SecretStore` | internal, abstract | Where the bytes are, and the choice between the two stores. |
 | `PageSecretStore` | internal | The store on pages: the state at rest, the flags of `Protection`. |
 | `ArraySecretStore` | internal | The store in an array of `SecretBytes`, where the platform has no pages for this class or the system refuses them. |
@@ -288,6 +289,26 @@ dump is a file in a directory of its own under the temporary directory, and the 
 6. **Further marks of the system**, each with a measurement first: `memfd_secret` (Linux 5.14), `MADV_WIPEONFORK`,
    `CryptProtectMemory`, `WerRegisterExcludedMemoryBlock`. Not started.
 
+## What a user sees
+
+Owner's order of 2027-01-02: the API for a user who starts with the package is simple, and what a user does not need is
+internal. None of these types was in a release before that day, so nobody has to change code for it.
+
+| Point | Decision | Why |
+|---|---|---|
+| The way in | `SecretVault` only. `ProtectedSecret` is internal | The vault gives the same protection for any number of secrets. What a user loses: a use of 0.7 to 1.5 microseconds instead of 17 to 24. A public `ProtectedSecret` can come back later without a break; to take it away after a release would be one |
+| The read | `SealedSecret.Open()` in a `using`. `Expose` is internal. What `ISecret` gives (`WriteSecretIntoBuffer`, and the extensions `Fill` and `GetBytes`) stays: the ciphers read their keys with it | Two forms of one read are a choice that a user must understand first. With a sealed secret the mistakes that `Open()` allows are mild: a forgotten `using` leaves one copy that is not wiped, and a span that is read too late holds zeros. Over pages (`ProtectedSecret`) the same mistakes leave the pages open or stop the process |
+| The delegate form of `Seal` | Internal | `SafeByteArray.Create`, a read into its span and `Seal(buffer)` do the same with types that a user knows |
+| Weak protection | `Create()` throws when the system does not give `SystemPages` and `NoAccessAtRest`. Before, it made the vault and only `Protection` showed it | A user of the simple form does not read `Protection`, and the promise is "not in a dump" |
+| Options | One property, `SecretVaultOptions.Required`. The form of the pages follows from it | With `NoAccessAtRest` as a second option a caller could require a protection and turn it off |
+| The name | "Master key" in the code and in the guide; "pre-key" is the word of OpenSSH and stays where this file speaks about it | A user knows the first word |
+
+`Tests/PrimitivesPublicApiTests.cs` lists every public member, and `Tests/SecretVaultOptionsTests.cs` pins the default
+and what each value of `Required` makes of the pages. 15 defects were tried on 2027-01-02 (a weaker default, options
+that are ignored, each member public again, a setter in place of `init`, a public event, a refused vault that does not wipe its master
+key, a lock that the vault never asks for), and each made a test fail. The setter, the
+event and the lock passed the first form of the tests; an independent review found them.
+
 ## Stage 3: `SecretVault` and `SealedSecret`
 
 Owner's decision of 2027-01-02: any number of secrets, encrypted in memory under one master key in a protected page,
@@ -313,7 +334,7 @@ load in full on 2027-01-02, so that sentence is also from knowledge.
 
 | Point | OpenSSH | `SecretVault` |
 |---|---|---|
-| Pre-key | 16 KB, one per key | 16 KB (`SecretVault.PreKeySizeInBytes`, a constant), one per vault |
+| Pre-key | 16 KB, one per key | 16 KB (`SecretVault.MasterKeySizeInBytes`, a constant), one per vault |
 | Where the pre-key is | Memory that is left out of core dumps | One `ProtectedSecret`: no access between two uses, lock and dump mark as the system gives them |
 | Key of the cipher | Hash of the pre-key | HKDF-SHA-512: extract over the whole pre-key with the salt of the record (32 random bytes), expand to 44 bytes with the label `DevOnBike.Heimdall.SecretVault.v1`; 32 bytes are the key, 12 the nonce |
 | Cipher | AES-256-CTR, no authentication | AES-256-GCM, tag of 16 bytes |
@@ -330,8 +351,8 @@ counter and no nonce limit exist.
 
 | Type | Kind | Task |
 |---|---|---|
-| `SecretVault` | public, sealed, `IDisposable` | `Create(ProtectedSecretOptions)`, `Seal(ReadOnlySpan<byte>)`, `Seal<TState>(length, state, initializer)`, `SealRandom(length)`, `Protection` (of the pre-key), `PreKeySizeInBytes`, `MaxSecretLength`, `Dispose` |
-| `SealedSecret` | public, sealed, `ISecret` | `Length`, `Expose` (with and without a result), `WriteSecretIntoBuffer`, `Dispose` |
+| `SecretVault` | public, sealed, `IDisposable` | `Create(SecretVaultOptions)`, `Seal(ReadOnlySpan<byte>)`, `SealRandom(length)`, `Protection` (of the master key), `Dispose`; internal: `Seal<TState>(length, state, initializer)`, `MasterKeySizeInBytes`, `MaxSecretLength` |
+| `SealedSecret` | public, sealed, `ISecret` | `Length`, `Open`, `WriteSecretIntoBuffer`, `Dispose`; internal: `Expose` (with and without a result) |
 
 Both are in `Sources/Main/Primitives` and in the namespace `DevOnBike.Heimdall.Primitives`. A record is
 `salt (32) || tag (16) || ciphertext`, in an ordinary array: it holds no readable secret. The derived bytes and the
@@ -389,17 +410,17 @@ times are from a loop of 20 000 uses on one thread of a machine that did other w
 |---|---|
 | The bytes come back, for both `Seal` forms, both `Expose` forms and `WriteSecretIntoBuffer`, lengths 1 to 70 000 | `ASealedSecret_Should_GiveBackTheBytesThatWereSealed`, `WriteSecretIntoBuffer_Should_WriteIntoTheSegment_AndNotBesideIt` |
 | The record does not hold the secret; two seals of one secret differ | `TheRecord_Should_NotHoldTheSecret_AndDifferForEachSeal` |
-| The record is HKDF-SHA-512 over the pre-key, then AES-256-GCM (label, layout, split of the derived bytes, pre-key of 16 384 bytes) | `TheRecord_Should_BeHkdfSha512OverThePreKey_ThenAes256Gcm`: HKDF from its definition with HMAC |
+| The record is HKDF-SHA-512 over the pre-key, then AES-256-GCM (label, layout, split of the derived bytes, pre-key of 16 384 bytes) | `TheRecord_Should_BeHkdfSha512OverTheMasterKey_ThenAes256Gcm`: HKDF from its definition with HMAC |
 | Every damaged bit of a record is an error, and the buffer of the caller holds zeros | `EveryDamagedBitOfARecord_Should_BeAnError_AndNeverAnotherSecret` |
-| Another pre-key does not open a record; two vaults have different pre-keys | `ARecord_Should_NotOpenWithThePreKeyOfAnotherVault` |
+| Another pre-key does not open a record; two vaults have different pre-keys | `ARecord_Should_NotOpenWithTheMasterKeyOfAnotherVault` |
 | It is a key for a primitive | `ASealedSecret_Should_BeAKeyForAPrimitive` |
 | 20 000 secrets, one protected region, no pages per secret | `AVault_Should_HoldManySecrets_WithOneProtectedRegion` |
 | Several threads; `Dispose` of the secret or of the vault during reads gives the secret or `ObjectDisposedException` | `ManyThreads_Should_ReadTheirOwnSecrets`, `Dispose_DuringReads_Should_GiveTheSecretOrObjectDisposed` |
 | No use after `Dispose`; the error names the vault; the delegate does not run for a disposed vault | `ADisposedSecretOrVault_Should_RefuseEveryUse` |
 | Wrong arguments | `TheVault_Should_RefuseWrongArguments` |
-| The pre-key is one `ProtectedSecret` of 16 384 bytes with the options of the caller, and goes back with zeros | `ThePreKey_Should_BeOneProtectedSecret_WithTheOptionsOfTheCaller` |
-| The derived key and the secret of each use are wiped, also after a failure | the eight rows of `SecretWipeTests` whose name starts with `vault` |
-| A full dump holds a record, and neither a sealed secret nor the pre-key | `SecretVaultDumpTests.AFullDump_Should_HoldTheRecords_AndNeitherASealedSecretNorThePreKey` |
+| The pre-key is one `ProtectedSecret` of 16 384 bytes with the options of the caller, and goes back with zeros | `TheMasterKey_Should_BeOneProtectedSecret_WithTheOptionsOfTheCaller` |
+| The derived key and the secret of each use are wiped, also after a failure | the rows of `SecretWipeTests` whose name starts with `vault` |
+| A full dump holds a record, and neither a sealed secret nor the pre-key | `SecretVaultDumpTests.AFullDump_Should_HoldTheRecords_AndNeitherASealedSecretNorTheMasterKey` |
 
 Mutations on Windows, `net11.0`: 32 were tried, each one change of `SecretVault.cs` or `SealedSecret.cs`. 30 made a
 test fail. Two did not, and cannot: without the explicit clear of the destination after a failed decryption the

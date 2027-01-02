@@ -1,7 +1,7 @@
 namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>Options of <see cref="ProtectedSecret"/>.</summary>
-    public sealed class ProtectedSecretOptions
+    internal sealed class ProtectedSecretOptions
     {
         internal static readonly ProtectedSecretOptions Default = new();
 

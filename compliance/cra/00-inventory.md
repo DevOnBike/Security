@@ -105,6 +105,15 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
     `IsAotCompatible`. What was measured and what was not run is in root
     `README.md`, section "Native AOT"; this file repeats no number of it
     and adds no build setting to section 2.5 for it.
+  - Corrected later on 2027-01-02: `ProtectedSecret`,
+    `ProtectedSecretOptions` and `SecretReader` are internal (owner's order
+    of that day), so a user of 11.3.0 does not see them. The new public
+    types are `SecretVault`, `SealedSecret`, `SecretAccess`,
+    `SecretVaultOptions` and `SecretProtection`;
+    `Tests/PrimitivesPublicApiTests.cs` lists their members. The pre-key
+    of the point above is called the master key in the code since then.
+    `SecretVault.Create()` refuses a system that cannot keep the master key
+    out of a dump of the process (`Tests/SecretVaultOptionsTests.cs`).
   - What the operating systems give a `ProtectedSecret` (the number of
     secrets that get a memory lock, the swap space, the two kinds of dump on
     Linux, the fault for a read of a closed page) was measured by the main

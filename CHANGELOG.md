@@ -10,7 +10,7 @@ HEIM-2027-003 in `compliance/cra/registers/vulnerabilities.md`), and for four fi
 release with what the review of those fixes found (HEIM-2027-004 to HEIM-2027-006, and the PDF entry on the content
 type under "Security", which has no register entry). No data format changed: 11.3.0 reads what 11.2.0
 wrote, and 11.2.0 reads what 11.3.0 writes. The version is a minor one because it also adds public classes:
-`ProtectedSecret`, and `SecretVault` with `SealedSecret` (under "Added"). No version 11.2.1 exists.
+`SecretVault` with `SealedSecret` (under "Added"). No version 11.2.1 exists.
 
 ### Read before you update
 
@@ -177,78 +177,63 @@ first one stops a build, and the second one can.
 - `IKeyDerivationFunction.DeriveKey(ikm, destination, label, context)`: derives into a buffer of the caller. The
   interface supplies it for an implementation that has only the earlier overload, so such an implementation still
   compiles and gives the same key.
-- `ProtectedSecret` (with `SecretProtection`, `ProtectedSecretOptions`, `SecretReader`; namespace
-  `DevOnBike.Heimdall.Primitives`, as all types of this entry and the next): a holder for a key that an
-  application keeps between two operations. It is an `ISecret`, so every primitive takes it as a key. The secret is
-  in pages that the object gets from the operating system (Windows, Linux and macOS on 64 bits): outside the managed
-  heap, between two pages without access, and by default without access for any code between two uses. `Protection`
-  says what the system gave, and `ProtectedSecretOptions.Required` refuses less. Read these limits before you rely on
-  it (measurements: `docs/protected-secret-plan.md`):
-  - It protects a key between two uses, not during one. A primitive that takes the key copies it, as before.
+- `SecretVault`, `SealedSecret` and `SecretAccess` (namespace `DevOnBike.Heimdall.Primitives`): any number of secrets
+  in the memory of the process, so that a dump between two uses does not hold them.
+
+  ```csharp
+  using var vault = SecretVault.Create();          // once, for the application
+
+  using SealedSecret key = vault.Seal(keyBytes);   // encrypts a copy; wipe keyBytes after it
+  using SealedSecret fresh = vault.SealRandom(32); // or a new random key
+
+  byte[] box = aes.Encrypt(key, data);             // every cipher takes it as a key (ISecret)
+
+  using var open = key.Open();                     // or read the bytes; the end of the using wipes them
+  byte[] tag = HMACSHA256.HashData(open.Span, message);
+  ```
+
+  Each secret is encrypted (AES-256-GCM, with a key that HKDF-SHA-512 derives for this one secret) and lies on the
+  ordinary heap. The only key that is not encrypted is the master key of the vault: 16 KB of random bytes in pages of
+  the operating system, outside the managed heap, between two pages without access, and without access for any code
+  between two uses. The model is the key shielding of OpenSSH, with one master key for all secrets and with
+  authenticated encryption. Read these limits before you rely on it:
+  - `SecretVault.Create()` throws `InvalidOperationException` where the system cannot keep the master key out of a dump
+    (a 32-bit process, a platform that is not Windows, Linux or macOS). `SecretVaultOptions.Required` changes what the
+    vault requires: with `SecretProtection.None` it takes what the system gives, and `SecretVault.Protection` says what
+    that is.
+  - It protects a secret between two uses, not during one. In the tests a full dump between two uses held neither a
+    sealed secret nor the master key (Windows, Linux). While a secret is sealed or opened (some tens of microseconds)
+    the master key is readable, and a dump of that moment opens every secret of the vault. A secret that you opened is
+    readable until its `Dispose`.
+  - Linux has two kinds of dump. `createdump` and `dotnet-dump` leave out a page without access. A core dump that the
+    kernel writes leaves out a page with the mark `SecretProtection.ExcludedFromCoreDump`: the vault asks for the mark,
+    and `Protection` says whether the kernel accepted it. On Linux, add it to `Required` where such a dump matters;
+    Windows and macOS do not have it and refuse it.
+  - On Windows and macOS the master key of a default vault has no memory lock, so under memory pressure it can go to
+    the page file, as the encrypted secrets can. `Required = SecretProtection.LockedInMemory` gives the lock there, and
+    a dump then holds the master key: these systems give one of the two (macOS was not measured). Linux gives both
+    while its limit on locked memory allows 16 KB (`RLIMIT_MEMLOCK` or the capability `CAP_IPC_LOCK` raises it; on
+    Windows `SetProcessWorkingSetSize` does).
+  - Without `Dispose` of an open read the decrypted copy is never wiped, and no error shows it: write `using` in front
+    of `Open()`. After `Dispose` its `Span` reads zeros.
+  - The bytes that you gave to `Seal` are yours to wipe. A `string` cannot be wiped.
   - Code in the process, a debugger and a process that may trace this one are not stopped. On Linux such a process
     reads a page without access through `/proc/<pid>/mem`.
-  - Windows does not keep the memory lock of a page without access, and macOS was not measured. On both a secret is
-    either without access at rest (the default; on Windows a full dump of the process did not hold it in the tests)
-    or locked in physical memory (`NoAccessAtRest = false`; it does not go to the page file, and a dump holds it).
-  - Every system limits locked memory, and each secret takes one page of that limit. In the measurements Windows
-    with its default working set locked 44 secrets (`SetProcessWorkingSetSize` raises the limit), and Linux with the
-    usual limit of 64 KB locked 16 (`RLIMIT_MEMLOCK` or the capability `CAP_IPC_LOCK` raises it). The secrets after
-    those have no lock, and `Protection` shows it. Without a lock the page of a secret went to the swap space under
-    memory pressure, also with no access at rest.
-  - `SecretProtection.ExcludedFromCoreDump` (Linux) is for a core dump of the kernel: such a dump did not hold a
-    secret with the mark, and it did hold a page without access that had no mark. `createdump` and `dotnet-dump` do
-    not obey the mark; they left out a page without access. The default has both.
-  - Code that touches the pages outside a use stops the process (`AccessViolationException`, which no `catch` sees).
-    That is the purpose of the pages, and it is also what a defect in a reader does.
-  - One use costs about 0.7 microseconds on Linux and 1.5 on Windows with no access at rest (measured). Each secret
-    takes at least one page.
-  - On other platforms, in a 32-bit process, and where the system refuses the pages, the secret is in an array that
-    never moves, and `Protection` is `None`.
-  - macOS: the class uses `mmap` there as on Linux, and its tests of behaviour passed in a CI job on macOS. No test
-    asks macOS for the state of the pages or writes a dump there, and that job runs only when it is started by hand.
-- The library now has `unsafe` code, in two files: the declarations of the system calls that `ProtectedSecret` needs
-  (`LibraryImport`, in the form of Microsoft's own code) and the span over its pages. Before this version it compiled
-  without `AllowUnsafeBlocks`. Nothing changes for a caller; it is stated here because a reviewer of the package may
-  look for it.
-- `SecretVault` and `SealedSecret`: any number of keys under one protected pre-key. A `SealedSecret` is a key that
-  is encrypted (AES-256-GCM, with a key that HKDF-SHA-512 derives for this one secret) and lies on the ordinary heap;
-  it is an `ISecret`. The only key that is not encrypted is the pre-key of the vault, 16 KB of random bytes in one
-  `ProtectedSecret`, so the lock limit of the system (16 to 44 secrets in the measurements) does not limit the
-  number of keys. The model is the key shielding of OpenSSH, with one pre-key for all secrets of a vault and with
-  authenticated encryption. Read these limits before you rely on it:
-  - Between two uses a dump of the process holds the encrypted records, and in the tests it held neither a sealed
-    secret nor the pre-key (Windows, Linux). During a use the pre-key is in readable pages and the secret is in a
-    wiped buffer; a dump of that moment that holds the pre-key opens every secret of the vault.
-  - A dump holds the pre-key where `SecretVault.Protection` does not have `NoAccessAtRest`: with
-    `NoAccessAtRest = false`, and where the platform has no pages for it (`Protection` is `None`).
-    `ProtectedSecretOptions.Required` refuses such a vault.
-  - On Windows and macOS the pre-key of a default vault has no memory lock (there a secret is without access at rest
-    or locked, not both), so under memory pressure it can go to the page file, as the records can.
-  - `SealedSecret.Dispose` does not wipe the record. Until the vault is disposed or the memory is used again,
-    whoever has the pre-key and a copy of the memory opens it.
-  - A record is not a format: it cannot be stored, and no other process reads it. The vault does not change its
-    pre-key while it lives.
+  - `SealedSecret.Dispose` does not wipe the encrypted record. Until the vault is disposed or the memory is used again,
+    whoever has the master key and a copy of the memory opens it.
+  - A sealed secret cannot be stored, and no other process reads it. The vault does not change its master key while it
+    lives.
   - One use costs one SHA-512 pass over 16 KB, two changes of page protection and one decryption: about 17
     microseconds on Linux and 24 on Windows for a key of 32 bytes (measured).
-  - The platform must have AES-GCM.
-- `ProtectedSecret.Open()` and `SealedSecret.Open()`, with the new type `SecretAccess`: the read of `Expose` in the
-  form of a `using`, for code where a delegate is awkward (two secrets at one time, an early `return`).
-  `SecretAccess` is a `ref struct` with `Span`, `Length` and `Dispose`. `Expose` stays the form to prefer: there
-  the library ends the read. Read these limits before you use `Open`:
-  - Without `Dispose` the read never ends, and no error shows it: the pages of a `ProtectedSecret` stay readable
-    and its own `Dispose` wipes nothing while the read is open; the decrypted copy of a `SealedSecret` is never
-    wiped. Write `using`.
-  - `Span` is valid until `Dispose`. A read of it after that stops the process for a `ProtectedSecret` without
-    access at rest (`AccessViolationException`, which no `catch` sees), and gives zeros for a `SealedSecret`. Where
-    the pages of a `ProtectedSecret` stay readable between two uses, the read still gives the secret until the
-    secret is disposed.
-  - A second `Dispose` does nothing. A copy of the value is the same read: the `Dispose` of one copy ends the read
-    for all of them, and it cannot end another read of the same secret.
-  - The library keeps a `ProtectedSecret` alive while one of its reads is open, so a read that nobody ends also
-    keeps the pages of that secret until the process ends.
-  - The compiler rules that check these points in the code of this library are not part of the package.
-- `Sources/Main/Primitives/README.md` describes each type that holds key material: the problem, the architecture,
-  when to use it, examples and limits.
+  - The platform must have AES-GCM (`PlatformNotSupportedException`).
+  - macOS: no test asks macOS for the state of the pages or writes a dump there, and the CI job on macOS runs only
+    when it is started by hand.
+- The library now has `unsafe` code, in two files: the declarations of the system calls for these pages
+  (`LibraryImport`, in the form of Microsoft's own code) and the span over the pages. Before this version it compiled
+  without `AllowUnsafeBlocks`. Nothing changes for a caller; it is stated here because a reviewer of the package may
+  look for it.
+- `Sources/Main/Primitives/README.md` is the guide for these types: a start in ten lines, the problem, when to use
+  which type, examples and limits.
 
 ### Key material in memory
 

@@ -6,7 +6,7 @@ namespace DevOnBike.Security.Tests
     /// <summary>
     /// <see cref="SecretVault"/> and <see cref="SealedSecret"/> under several threads: threads that seal and read at
     /// one time, <c>Dispose</c> of the vault during seals, and the end of one secret beside the readers of the others.
-    /// Every seal and every read opens the pages of the one pre-key, so these tests are also a load on the reader
+    /// Every seal and every read opens the pages of the one master key, so these tests are also a load on the reader
     /// count of the <see cref="ProtectedSecret"/> behind the vault, with its real pages.
     /// </summary>
     public sealed class SecretVaultThreadTests
@@ -108,7 +108,7 @@ namespace DevOnBike.Security.Tests
                 var sealedAfterDispose = 0;
 
                 // Act: Dispose comes while four threads seal. CryptographicException, InvalidOperationException or a
-                // record under a pre-key of zeros would be a defect: the helper fails the test for every exception
+                // record under a master key of zeros would be a defect: the helper fails the test for every exception
                 // that leaves a thread.
                 TestThreads.Run(
                     4,

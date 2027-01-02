@@ -4,15 +4,14 @@ using Microsoft.AspNetCore.DataProtection;
 namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>
-    /// A secret that is encrypted under the pre-key of a <see cref="SecretVault"/> and lies on the ordinary heap.
-    /// Between two uses this class holds no readable copy of it; a use decrypts it into a buffer that never moves
-    /// and wipes that buffer when the reader returns. It is an <see cref="ISecret"/>, so every primitive of this
-    /// library takes it as a key. Make one with <see cref="SecretVault.Seal(ReadOnlySpan{byte})"/>.
+    /// One secret of a <see cref="SecretVault"/>, encrypted in memory. Give it to a cipher of this library as its
+    /// key (it is an <see cref="ISecret"/>), or read its bytes with <see cref="Open"/>. Make one with
+    /// <see cref="SecretVault.Seal(ReadOnlySpan{byte})"/> or <see cref="SecretVault.SealRandom"/>.
     /// </summary>
     /// <remarks>
     /// Limits, and what a copy of the memory holds: see <see cref="SecretVault"/>. The object needs its vault for
     /// every use. <see cref="Dispose"/> lets the encrypted record go and does not wipe it: the record holds no
-    /// readable secret, but until the vault is disposed or the memory is used again, whoever has the pre-key and a
+    /// readable secret, but until the vault is disposed or the memory is used again, whoever has the master key and a
     /// copy of the memory opens it. The class is safe for use from several threads.
     /// </remarks>
     [DebuggerDisplay("Length = {Length}")]
@@ -39,9 +38,9 @@ namespace DevOnBike.Heimdall.Primitives
         /// throws. Do not keep the span, and do not copy it to memory that is not wiped.
         /// </summary>
         /// <exception cref="ObjectDisposedException">The secret or its vault is disposed.</exception>
-        /// <exception cref="System.Security.Cryptography.CryptographicException">The record or the pre-key is damaged.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the pre-key.</exception>
-        public TResult Expose<TState, TResult>(TState state, SecretReader<TState, TResult> reader)
+        /// <exception cref="System.Security.Cryptography.CryptographicException">The record or the master key is damaged.</exception>
+        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
+        internal TResult Expose<TState, TResult>(TState state, SecretReader<TState, TResult> reader)
         {
             ArgumentNullException.ThrowIfNull(reader);
 
@@ -56,9 +55,9 @@ namespace DevOnBike.Heimdall.Primitives
 
         /// <summary>The same for a reader without a result.</summary>
         /// <exception cref="ObjectDisposedException">The secret or its vault is disposed.</exception>
-        /// <exception cref="System.Security.Cryptography.CryptographicException">The record or the pre-key is damaged.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the pre-key.</exception>
-        public void Expose<TState>(TState state, ReadOnlySpanAction<byte, TState> reader)
+        /// <exception cref="System.Security.Cryptography.CryptographicException">The record or the master key is damaged.</exception>
+        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
+        internal void Expose<TState>(TState state, ReadOnlySpanAction<byte, TState> reader)
         {
             ArgumentNullException.ThrowIfNull(reader);
 
@@ -72,18 +71,17 @@ namespace DevOnBike.Heimdall.Primitives
         }
 
         /// <summary>
-        /// Decrypts the secret into a buffer that the <see cref="SecretAccess.Dispose"/> of the result wipes: the
-        /// same read as <see cref="Expose{TState,TResult}"/>, in the form of a <c>using</c>.
+        /// Opens the secret for a read. Hold the result in a <c>using</c>: its <see cref="SecretAccess.Dispose"/> wipes
+        /// the decrypted copy, and nothing else does.
         /// <code>
-        /// using var access = sealedKey.Open();
+        /// using var open = key.Open();
+        ///
+        /// byte[] tag = HMACSHA256.HashData(open.Span, message);
         /// </code>
-        /// The caller ends this read, and the compiler does not check that: without <c>Dispose</c> the decrypted
-        /// secret is never wiped. Read the remarks of <see cref="SecretAccess"/> before the first use; where a
-        /// delegate fits, prefer <c>Expose</c>.
         /// </summary>
         /// <exception cref="ObjectDisposedException">The secret or its vault is disposed.</exception>
-        /// <exception cref="System.Security.Cryptography.CryptographicException">The record or the pre-key is damaged.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the pre-key.</exception>
+        /// <exception cref="System.Security.Cryptography.CryptographicException">The record or the master key is damaged.</exception>
+        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
         public SecretAccess Open()
         {
             var record = LiveRecord();
@@ -109,8 +107,8 @@ namespace DevOnBike.Heimdall.Primitives
         /// </summary>
         /// <exception cref="ArgumentException">The buffer has another length than the secret.</exception>
         /// <exception cref="ObjectDisposedException">The secret or its vault is disposed.</exception>
-        /// <exception cref="System.Security.Cryptography.CryptographicException">The record or the pre-key is damaged.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the pre-key.</exception>
+        /// <exception cref="System.Security.Cryptography.CryptographicException">The record or the master key is damaged.</exception>
+        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
         public void WriteSecretIntoBuffer(ArraySegment<byte> buffer)
         {
             if (buffer.Count != Length)

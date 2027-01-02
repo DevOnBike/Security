@@ -5,57 +5,72 @@ using System.Security.Cryptography;
 namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>
-    /// Holds any number of secrets with one protected region of memory. Each secret is encrypted
-    /// (<see cref="SealedSecret"/>) and lies on the ordinary heap; the only key that is not encrypted is the pre-key
-    /// of the vault, 16 KB of random bytes in one <see cref="ProtectedSecret"/>. So the limit of the system on locked
-    /// memory, which gives a lock to some tens of <see cref="ProtectedSecret"/> objects, does not limit the number
-    /// of secrets: the vault has one protected region of 16 KB, whatever the number of secrets.
+    /// Keeps any number of secrets in memory so that a dump of the process between two uses does not hold them. Each
+    /// secret is encrypted (<see cref="SealedSecret"/>) and lies on the ordinary heap. The only key that is not
+    /// encrypted is the master key of the vault, in memory pages without access between two uses.
+    /// <code>
+    /// using var vault = SecretVault.Create();          // once per application
+    /// using SealedSecret key = vault.Seal(keyBytes);   // encrypts a copy; wipe keyBytes after it
+    ///
+    /// byte[] box = aes.Encrypt(key, data);             // a sealed secret is an ISecret
+    ///
+    /// using var open = key.Open();                     // or read the bytes
+    /// byte[] tag = HMACSHA256.HashData(open.Span, message);
+    /// </code>
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The model is the key shielding of OpenSSH (a pre-key of 16 KB, hashed to a cipher key at each use), with two
-    /// differences: one pre-key serves all secrets of the vault and lies in pages that have no access between two
-    /// uses, and the encryption is authenticated, so a damaged record is an error and never a wrong key. Each
-    /// secret has its own random salt of 32 bytes. HKDF with SHA-512 over the whole pre-key and that salt gives an
-    /// AES-256-GCM key and nonce that encrypt this one secret and nothing else.
+    /// Make one vault for the application and dispose it last: a sealed secret of a disposed vault cannot be read. The
+    /// class is safe for use from several threads.
     /// </para>
     /// <para>
-    /// What a copy of the memory holds. Between two uses: the encrypted records, and the pre-key unless
-    /// <see cref="Protection"/> has <see cref="SecretProtection.NoAccessAtRest"/> (measured with a full dump on
-    /// Windows and Linux). The swap space or the page file: the records, and the pre-key unless
-    /// <see cref="Protection"/> has <see cref="SecretProtection.LockedInMemory"/>. On Windows and macOS the pre-key
-    /// has one of the two and never both, and the default is no access at rest, so there the pre-key of a default
-    /// vault has no memory lock. During a use, for some tens of microseconds: the pre-key in readable pages, the derived key
-    /// and the secret in buffers that never move and are wiped after the use. A copy of the memory that is made in
-    /// that window and holds the pre-key opens every secret of the vault, not only the one in use. The pages of
-    /// the pre-key are open while a reader of any secret of the vault derives its key, so a vault that is used at a
-    /// high rate is in that window for a large part of the time.
+    /// <b>How it works.</b> The master key is 16 KB of random bytes. Each secret has its own random salt of 32 bytes.
+    /// HKDF with SHA-512 over the whole master key and that salt gives an AES-256-GCM key and nonce that encrypt this
+    /// one secret and nothing else. The system locks or protects memory in pages, and it limits them: a vault needs
+    /// one region of 16 KB, whatever the number of secrets. The model is the key shielding of OpenSSH, with one master
+    /// key for all secrets and with authenticated encryption, so a damaged record is an error and never a wrong key.
     /// </para>
     /// <para>
-    /// What this does not do. Code in the process asks for a secret like every other caller. The pre-key exists
-    /// only in this process: a record is not a format, cannot be stored and cannot be read by another process or
-    /// after a restart. The vault does not change its pre-key while it lives. Where <see cref="Protection"/> is
-    /// <see cref="SecretProtection.None"/> the pre-key is in an ordinary array that never moves, and a dump holds
-    /// it together with the records; pass <see cref="ProtectedSecretOptions.Required"/> to refuse that. The record
-    /// of a disposed <see cref="SealedSecret"/> is not wiped: until the vault is disposed or the memory is used
-    /// again, whoever has the pre-key and a copy of the memory opens it.
+    /// <b>What a copy of the memory holds.</b> Between two uses: the encrypted records, and not the master key
+    /// (measured with a full dump on Windows and Linux). That is so for every vault of <see cref="Create"/> without
+    /// options; a vault whose <see cref="Protection"/> has no <see cref="SecretProtection.NoAccessAtRest"/> leaves its
+    /// master key in every dump. While a secret is sealed or opened, for some tens of microseconds: the master key in
+    /// readable pages. A copy of the memory that is made in that window opens every secret of the vault, and a vault
+    /// that is used at a high rate is in it for a large part of the time. From <see cref="SealedSecret.Open"/> to the
+    /// <c>Dispose</c> of the read: that one secret, in a buffer that never moves and that <c>Dispose</c> wipes.
     /// </para>
     /// <para>
-    /// One use reads 16 KB through SHA-512 and changes the protection of the pre-key pages twice (measured: about
-    /// 17 microseconds on Linux and 24 on Windows for a key of 32 bytes). It is for keys that are used some
-    /// thousand times per second or less; a key that is read at a higher rate belongs in a
-    /// <see cref="ProtectedSecret"/> of its own. The class is safe for use from several threads. Dispose the vault
-    /// last: a sealed secret of a disposed vault cannot be read.
+    /// Linux has two kinds of dump. The tools of .NET (<c>createdump</c>, <c>dotnet-dump</c>) leave out a page without
+    /// access. A core dump that the kernel writes leaves out a page with the mark
+    /// <see cref="SecretProtection.ExcludedFromCoreDump"/>. The vault asks for the mark, and <see cref="Protection"/>
+    /// says whether the kernel accepted it.
+    /// </para>
+    /// <para>
+    /// <b>The page file and the swap space</b> can hold the records, and the master key unless <see cref="Protection"/>
+    /// has <see cref="SecretProtection.LockedInMemory"/>. On Windows and macOS the master key has no access at rest (the
+    /// default) or a memory lock, never both; <see cref="SecretVaultOptions.Required"/> chooses.
+    /// </para>
+    /// <para>
+    /// <b>What this does not do.</b> Code in the process asks for a secret like every other caller. A debugger and a
+    /// process that may read the memory of this one are not stopped. The copies of a secret that existed before
+    /// <c>Seal</c> are the caller's to wipe, and a <see cref="string"/> cannot be wiped. The master key exists only in
+    /// this process: a sealed secret cannot be stored, and nobody can read it after a restart. The record of a disposed
+    /// <see cref="SealedSecret"/> is not wiped: until the vault is disposed or the memory is used again, whoever has the
+    /// master key and a copy of the memory opens it.
+    /// </para>
+    /// <para>
+    /// <b>The cost.</b> One use took about 17 microseconds on Linux and 24 on Windows for a key of 32 bytes (measured).
+    /// It is for secrets that are used some thousand times per second or less.
     /// </para>
     /// </remarks>
     [DebuggerDisplay("Protection = {Protection}")]
     public sealed class SecretVault : IDisposable
     {
         /// <summary>
-        /// The length of the pre-key: 16 384 bytes, the value of OpenSSH. It is fixed; a caller does not choose it.
+        /// The length of the master key: 16 384 bytes, the value of OpenSSH. It is fixed; a caller does not choose it.
         /// An attack that reads memory bit by bit with errors must read all of it, and each wrong bit adds work.
         /// </summary>
-        public const int PreKeySizeInBytes = 16 * 1024;
+        internal const int MasterKeySizeInBytes = 16 * 1024;
 
         internal const int SaltSizeInBytes = 32;
         internal const int TagSizeInBytes = 16;
@@ -74,50 +89,61 @@ namespace DevOnBike.Heimdall.Primitives
         // stored data, because no record outlives its process.
         private static readonly byte[] DerivationInfo = "DevOnBike.Heimdall.SecretVault.v1"u8.ToArray();
 
-        private readonly ProtectedSecret _preKey;
+        private readonly ProtectedSecret _masterKey;
         private bool _disposed;
 
-        // Internal for the tests, which give a pre-key that they know.
-        internal SecretVault(ProtectedSecret preKey)
+        // Internal for the tests, which give a master key that they know.
+        internal SecretVault(ProtectedSecret masterKey)
         {
-            _preKey = preKey;
+            _masterKey = masterKey;
         }
 
         /// <summary>
         /// The longest secret that the vault takes: the longest array of the runtime less the 48 bytes that a
         /// record adds.
         /// </summary>
-        public static int MaxSecretLength => Array.MaxLength - OverheadInBytes;
-
-        /// <summary>What the system gave for the pre-key. The records need no protection of the system.</summary>
-        public SecretProtection Protection => _preKey.Protection;
+        internal static int MaxSecretLength => Array.MaxLength - OverheadInBytes;
 
         /// <summary>
-        /// Makes a vault with a new random pre-key.
+        /// What the system gave to the master key. The encrypted secrets need no protection of the system. It is the
+        /// state of this moment: when the system refuses to close the pages after a use, the value loses
+        /// <see cref="SecretProtection.NoAccessAtRest"/> until a later use closes them.
         /// </summary>
+        public SecretProtection Protection => _masterKey.Protection;
+
+        /// <summary>Makes a vault with a new random master key.</summary>
         /// <param name="options">
-        /// The options of the <see cref="ProtectedSecret"/> that holds the pre-key. <c>null</c> is the default: no
-        /// access between two uses, and nothing required.
+        /// What the vault requires of the system. <c>null</c> is the default: the vault refuses a system that cannot
+        /// keep its master key out of a dump between two uses.
         /// </param>
         /// <exception cref="InvalidOperationException">The system did not give a protection that the options require.</exception>
         /// <exception cref="PlatformNotSupportedException">The platform has no AES-GCM.</exception>
-        public static SecretVault Create(ProtectedSecretOptions? options = null)
+        public static SecretVault Create(SecretVaultOptions? options = null)
+        {
+            options ??= SecretVaultOptions.Default;
+
+            return CreateWith(options.ForTheMasterKey(SecretPages.KeepsItsLockWithoutAccess));
+        }
+
+        // Internal for the tests, which also want the forms of the pages that no option of a vault gives.
+        internal static SecretVault CreateWith(ProtectedSecretOptions options)
         {
             if (!AesGcm.IsSupported)
             {
                 throw new PlatformNotSupportedException("This platform has no AES-GCM, which the vault encrypts its secrets with.");
             }
 
-            return new SecretVault(ProtectedSecret.CreateRandom(PreKeySizeInBytes, options));
+            return new SecretVault(ProtectedSecret.CreateRandom(MasterKeySizeInBytes, options));
         }
 
         /// <summary>
         /// Encrypts a copy of the secret. The bytes of the caller are not changed and not wiped: wipe them when
-        /// the call returns, or use the overload with a delegate, which never has the secret outside a wiped buffer.
+        /// the call returns (<see cref="CryptographicOperations.ZeroMemory"/>), or read the secret from its source into
+        /// a <see cref="SafeByteArray"/>, which its <c>using</c> wipes.
         /// </summary>
-        /// <exception cref="ArgumentException">The secret is empty or longer than <see cref="MaxSecretLength"/>.</exception>
+        /// <exception cref="ArgumentException">The secret is empty, or so long that no array holds it with its 48 bytes of salt and tag.</exception>
         /// <exception cref="ObjectDisposedException">The vault is disposed.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the pre-key.</exception>
+        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
         public SealedSecret Seal(ReadOnlySpan<byte> secret)
         {
             if (secret.IsEmpty)
@@ -139,8 +165,8 @@ namespace DevOnBike.Heimdall.Primitives
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">The length is below 1 or above <see cref="MaxSecretLength"/>.</exception>
         /// <exception cref="ObjectDisposedException">The vault is disposed.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the pre-key.</exception>
-        public SealedSecret Seal<TState>(int length, TState state, SpanAction<byte, TState> initializer)
+        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
+        internal SealedSecret Seal<TState>(int length, TState state, SpanAction<byte, TState> initializer)
         {
             ArgumentNullException.ThrowIfNull(initializer);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
@@ -160,21 +186,21 @@ namespace DevOnBike.Heimdall.Primitives
         }
 
         /// <summary>Makes a random secret of the given length, for example a new symmetric key.</summary>
-        /// <exception cref="ArgumentOutOfRangeException">The length is below 1 or above <see cref="MaxSecretLength"/>.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The length is below 1, or so long that no array holds it with its 48 bytes of salt and tag.</exception>
         /// <exception cref="ObjectDisposedException">The vault is disposed.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the pre-key.</exception>
+        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
         public SealedSecret SealRandom(int length)
         {
             return Seal(length, 0, static (bytes, _) => RandomNumberGenerator.Fill(bytes));
         }
 
         /// <summary>
-        /// Wipes the pre-key and gives its pages back. After it no sealed secret of this vault can be read.
+        /// Wipes the master key and gives its pages back. After it no sealed secret of this vault can be read.
         /// </summary>
         public void Dispose()
         {
             Volatile.Write(ref _disposed, true);
-            _preKey.Dispose(); // a derivation that reads the pre-key now ends first: the release waits for its reader
+            _masterKey.Dispose(); // a derivation that reads the master key now ends first: the release waits for its reader
         }
 
         /// <summary>Decrypts a record into the destination, which has the length of the secret.</summary>
@@ -200,7 +226,7 @@ namespace DevOnBike.Heimdall.Primitives
             {
                 CryptographicOperations.ZeroMemory(destination);
 
-                throw new CryptographicException("The sealed secret, or the pre-key of its vault, is damaged.", e);
+                throw new CryptographicException("The sealed secret, or the master key of its vault, is damaged.", e);
             }
         }
 
@@ -235,7 +261,7 @@ namespace DevOnBike.Heimdall.Primitives
 
         // derived = pseudorandom key (64) || cipher key (32) || nonce (12) || 20 bytes that are not used. The salt is
         // random per record, so the key
-        // and the nonce encrypt one message. Only the extract step reads the pre-key, so its pages are open for one
+        // and the nonce encrypt one message. Only the extract step reads the master key, so its pages are open for one
         // pass of SHA-512 over 16 KB and no longer. Do not join the two steps into HKDF.DeriveKey: on Windows that
         // call gives its input to the system as one key, and the system refuses 16 KB (error 0xC100000D with
         // .NET 11.0.1, measured on 2027-01-02; .NET 10.0.16 took it).
@@ -243,11 +269,11 @@ namespace DevOnBike.Heimdall.Primitives
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
 
-            _preKey.Expose(
+            _masterKey.Expose(
                 (record, derived),
-                static (preKey, buffers) => HKDF.Extract(
+                static (masterKey, buffers) => HKDF.Extract(
                     HashAlgorithmName.SHA512,
-                    preKey,
+                    masterKey,
                     buffers.record.AsSpan(0, SaltSizeInBytes),
                     buffers.derived.AsSpan(0, PseudorandomKeySizeInBytes)));
 

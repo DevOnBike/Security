@@ -9,7 +9,7 @@ namespace DevOnBike.Security.Tests
 {
     /// <summary>
     /// <see cref="SecretVault"/> and <see cref="SealedSecret"/>: any number of secrets as encrypted records on the
-    /// heap, under one pre-key in a <see cref="ProtectedSecret"/>. The dump of a process with a vault is in
+    /// heap, under one master key in a <see cref="ProtectedSecret"/>. The dump of a process with a vault is in
     /// <see cref="SecretVaultDumpTests"/>, and the wipe of the buffers of one use is in <see cref="SecretWipeTests"/>.
     /// </summary>
     public sealed class SecretVaultTests
@@ -101,30 +101,30 @@ namespace DevOnBike.Security.Tests
             Assert.NotEqual(first.Record[48..], second.Record[48..]); // so another key, and another ciphertext
         }
 
-        // Known answer: the record is what HKDF-SHA-512 over the whole pre-key and AES-256-GCM give. HKDF is computed
+        // Known answer: the record is what HKDF-SHA-512 over the whole master key and AES-256-GCM give. HKDF is computed
         // here from its definition (RFC 5869: PRK = HMAC(salt, IKM), T(1) = HMAC(PRK, info || 0x01)), with other calls
         // of the platform than the class uses. It pins the label, the layout of a record and the split of the derived
         // bytes into key and nonce.
         [Fact]
-        public void TheRecord_Should_BeHkdfSha512OverThePreKey_ThenAes256Gcm()
+        public void TheRecord_Should_BeHkdfSha512OverTheMasterKey_ThenAes256Gcm()
         {
             // Arrange
-            var preKey = new byte[SecretVault.PreKeySizeInBytes];
+            var masterKey = new byte[SecretVault.MasterKeySizeInBytes];
 
-            for (var i = 0; i < preKey.Length; i++)
+            for (var i = 0; i < masterKey.Length; i++)
             {
-                preKey[i] = (byte)((i * 31) + (i >> 8));
+                masterKey[i] = (byte)((i * 31) + (i >> 8));
             }
 
             var data = RandomNumberGenerator.GetBytes(100);
-            using var vault = new SecretVault(ProtectedSecret.Create(preKey));
+            using var vault = new SecretVault(ProtectedSecret.Create(masterKey));
 
             // Act
             using var secret = vault.Seal(data);
             var record = secret.Record;
 
             // Assert
-            var pseudorandomKey = HMACSHA512.HashData(record[..32], preKey);
+            var pseudorandomKey = HMACSHA512.HashData(record[..32], masterKey);
             byte[] infoAndCounter = [.. Info, 1];
             var derived = HMACSHA512.HashData(pseudorandomKey, infoAndCounter)[..44];
             var tag = new byte[16];
@@ -135,7 +135,7 @@ namespace DevOnBike.Security.Tests
                 aes.Encrypt(derived[32..], data, ciphertext, tag);
             }
 
-            Assert.Equal(16 * 1024, SecretVault.PreKeySizeInBytes);
+            Assert.Equal(16 * 1024, SecretVault.MasterKeySizeInBytes);
             Assert.Equal(tag, record[32..48]);
             Assert.Equal(ciphertext, record[48..]);
         }
@@ -176,7 +176,7 @@ namespace DevOnBike.Security.Tests
         }
 
         [Fact]
-        public void ARecord_Should_NotOpenWithThePreKeyOfAnotherVault()
+        public void ARecord_Should_NotOpenWithTheMasterKeyOfAnotherVault()
         {
             // Arrange
             var data = RandomNumberGenerator.GetBytes(32);
@@ -210,7 +210,7 @@ namespace DevOnBike.Security.Tests
         }
 
         // More secrets than any system locked in the measurements (44 on Windows, 16 with the usual limit on Linux),
-        // and more than the 16 384 bytes of the pre-key: the vault still has one protected region.
+        // and more than the 16 384 bytes of the master key: the vault still has one protected region.
         [Fact]
         public void AVault_Should_HoldManySecrets_WithOneProtectedRegion()
         {
@@ -390,7 +390,7 @@ namespace DevOnBike.Security.Tests
 
             buffer.AsSpan().Fill(0xAA);
 
-            // without a race the error names the vault, not the object inside it that holds the pre-key (a reader
+            // without a race the error names the vault, not the object inside it that holds the master key (a reader
             // that is past the check of the vault when Dispose comes gets the error of that object)
             Assert.EndsWith(nameof(SecretVault), Assert.Throws<ObjectDisposedException>(() => secret.Expose(0, static (bytes, _) => bytes.Length)).ObjectName);
             Assert.Throws<ObjectDisposedException>(() => secret.WriteSecretIntoBuffer(new ArraySegment<byte>(buffer)));
@@ -429,17 +429,17 @@ namespace DevOnBike.Security.Tests
             Assert.Equal("buffer", Assert.Throws<ArgumentException>(() => secret.WriteSecretIntoBuffer(default)).ParamName);
         }
 
-        // The pre-key is one ProtectedSecret of 16 384 bytes, and the options of the caller are its options.
+        // The master key is one ProtectedSecret of 16 384 bytes, and the options of the caller are its options.
         [Fact]
-        public void ThePreKey_Should_BeOneProtectedSecret_WithTheOptionsOfTheCaller()
+        public void TheMasterKey_Should_BeOneProtectedSecret_WithTheOptionsOfTheCaller()
         {
             // Arrange
             using var pages = SecretPagesLedger.Start();
 
             // Act
             var vault = SecretVault.Create();
-            var readable = SecretVault.Create(new ProtectedSecretOptions { NoAccessAtRest = false });
-            var inAnArray = SecretVault.Create(new ProtectedSecretOptions { WithoutSystemPages = true });
+            var readable = SecretVault.CreateWith(new ProtectedSecretOptions { NoAccessAtRest = false });
+            var inAnArray = SecretVault.CreateWith(new ProtectedSecretOptions { WithoutSystemPages = true });
             var onPages = vault.Protection.HasFlag(SecretProtection.SystemPages);
 
             // Assert
@@ -453,7 +453,7 @@ namespace DevOnBike.Security.Tests
 
             Assert.False(readable.Protection.HasFlag(SecretProtection.NoAccessAtRest));
             Assert.Equal(SecretProtection.None, inAnArray.Protection);
-            Assert.Throws<InvalidOperationException>(() => SecretVault.Create(new ProtectedSecretOptions { WithoutSystemPages = true, Required = SecretProtection.SystemPages }));
+            Assert.Throws<InvalidOperationException>(() => SecretVault.CreateWith(new ProtectedSecretOptions { WithoutSystemPages = true, Required = SecretProtection.SystemPages }));
 
             // each of the three reads its secrets
             foreach (var each in new[] { vault, readable, inAnArray })
@@ -467,13 +467,13 @@ namespace DevOnBike.Security.Tests
 
             vault.Dispose();
 
-            // the pre-key was one region of 16 384 bytes, and it went back with zeros
+            // the master key was one region of 16 384 bytes, and it went back with zeros
             if (onPages)
             {
                 var released = Assert.Single(pages.Released.Skip(before));
 
-                Assert.Equal(SecretVault.PreKeySizeInBytes, released.Length);
-                Assert.True(released.Zeros, "the pre-key was not wiped before its pages went back");
+                Assert.Equal(SecretVault.MasterKeySizeInBytes, released.Length);
+                Assert.True(released.Zeros, "the master key was not wiped before its pages went back");
             }
 
             readable.Dispose();
