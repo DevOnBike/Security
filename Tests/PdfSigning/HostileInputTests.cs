@@ -1064,10 +1064,6 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 return cms.Encode();
             });
 
-        /// <summary>
-        /// Replaces the signature of an already signed document with the CMS that <paramref name="createCms"/> makes over the
-        /// signed bytes, optionally switching the sub-filter (same length, so the byte ranges stay valid).
-        /// </summary>
         // The signingCertificate attribute is signed, and it names the certificate that the signer meant. A signature
         // whose attribute names another certificate, or cannot be read, is not the signature of the certificate that
         // verified it. Each row is a genuine signature with one such attribute, and the control is the same signature
@@ -1186,6 +1182,10 @@ namespace DevOnBike.Security.Tests.PdfSigning
             }
         }
 
+        /// <summary>
+        /// Replaces the signature of an already signed document with the CMS that <paramref name="createCms"/> makes over the
+        /// signed bytes, optionally switching the sub-filter (same length, so the byte ranges stay valid).
+        /// </summary>
         private static byte[] ReplaceSignature(byte[] signed, string subFilter, Func<byte[], byte[]> createCms)
         {
             Assert.Equal("/adbe.pkcs7.detached".Length, subFilter.Length);

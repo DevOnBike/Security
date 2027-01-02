@@ -104,6 +104,8 @@ namespace DevOnBike.Security.Tests
                 var wanted = 4 * (round + 1);
                 var refused = 0;
                 var wrong = 0;
+                var over = 0;
+                var sealedAfterDispose = 0;
 
                 // Act: Dispose comes while four threads seal. CryptographicException, InvalidOperationException or a
                 // record under a pre-key of zeros would be a defect: the helper fails the test for every exception
@@ -114,9 +116,14 @@ namespace DevOnBike.Security.Tests
                     {
                         var expected = TestThreads.Pattern(Length, thread);
 
-                        // the limit ends a thread also when a defect lets it seal for ever
-                        for (var i = 0; i < 100_000; i++)
+                        // A thread seals until the vault refuses it. No count of seals ends it: a count that the
+                        // threads reach before the thread with Dispose runs makes the test fail without a defect.
+                        // A seal that starts after Dispose returned and is not refused is the defect, and it ends
+                        // the thread.
+                        for (var i = 0; ; i++)
                         {
+                            var late = Volatile.Read(ref over) == 1;
+
                             try
                             {
                                 var secret = i % 2 == 0
@@ -130,6 +137,13 @@ namespace DevOnBike.Security.Tests
                                 {
                                     Interlocked.Increment(ref wrong);
                                 }
+
+                                if (late)
+                                {
+                                    Interlocked.Increment(ref sealedAfterDispose);
+
+                                    return;
+                                }
                             }
                             catch (ObjectDisposedException)
                             {
@@ -142,11 +156,20 @@ namespace DevOnBike.Security.Tests
                     () =>
                     {
                         SpinWait.SpinUntil(() => made.Count >= wanted, TimeSpan.FromSeconds(30));
-                        vault.Dispose();
+
+                        try
+                        {
+                            vault.Dispose();
+                        }
+                        finally
+                        {
+                            Volatile.Write(ref over, 1);
+                        }
                     });
 
                 // Assert: each thread sealed until the vault refused it
                 Assert.Equal(0, wrong);
+                Assert.Equal(0, sealedAfterDispose);
                 Assert.Equal(4, refused);
                 Assert.True(made.Count >= wanted, "Dispose came before the threads sealed");
 

@@ -221,6 +221,8 @@ namespace DevOnBike.Security.Tests
                 var read = 0;
                 var refused = 0;
                 var wrong = 0;
+                var over = 0;
+                var readAfterDispose = 0;
 
                 if (address != 0)
                 {
@@ -232,9 +234,13 @@ namespace DevOnBike.Security.Tests
                     4,
                     _ =>
                     {
-                        // the limit ends a thread also when a defect lets it read for ever
-                        for (var i = 0; i < 200_000; i++)
+                        // A thread reads until the secret refuses it. No count of reads ends it: on one processor
+                        // four threads made 200,000 reads each before the thread with Dispose ran once. A read that
+                        // starts after Dispose returned and is not refused is the defect, and it ends the thread.
+                        for (var i = 0; ; i++)
                         {
+                            var late = Volatile.Read(ref over) == 1;
+
                             try
                             {
                                 // one read with a delegate, the next in the form of a using
@@ -257,6 +263,13 @@ namespace DevOnBike.Security.Tests
                                 }
 
                                 Interlocked.Increment(ref read);
+
+                                if (late)
+                                {
+                                    Interlocked.Increment(ref readAfterDispose);
+
+                                    return;
+                                }
                             }
                             catch (ObjectDisposedException)
                             {
@@ -269,11 +282,20 @@ namespace DevOnBike.Security.Tests
                     () =>
                     {
                         SpinWait.SpinUntil(() => Volatile.Read(ref read) >= wanted, TimeSpan.FromSeconds(30));
-                        secret.Dispose();
+
+                        try
+                        {
+                            secret.Dispose();
+                        }
+                        finally
+                        {
+                            Volatile.Write(ref over, 1);
+                        }
                     });
 
                 // Assert: a reader got the secret or the refusal, and after Dispose every reader was refused
                 Assert.Equal(0, wrong);
+                Assert.Equal(0, readAfterDispose);
                 Assert.Equal(4, refused);
                 Assert.Throws<ObjectDisposedException>(() => secret.Expose(0, static (bytes, _) => bytes.Length));
 
