@@ -10,6 +10,7 @@
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <!-- Build-time tooling of this repository only: it is not published and is no dependency of the package. -->
     <IsPackable>false</IsPackable>
+	<DebugType>embedded</DebugType>
   </PropertyGroup>
 
   <ItemGroup>
