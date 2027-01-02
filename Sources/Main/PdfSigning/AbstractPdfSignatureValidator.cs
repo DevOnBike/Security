@@ -29,6 +29,9 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>The CMS attribute <c>content-type</c>.</summary>
         private protected const string ContentTypeAttributeOid = "1.2.840.113549.1.9.3";
 
+        /// <summary>The entries of a signature dictionary whose text goes into the result.</summary>
+        private static readonly string[] TextKeys = ["/SubFilter", "/Name", "/Reason", "/Location", "/M"];
+
         private static readonly string[] SupportedSubFilters = ["/adbe.pkcs7.detached", "/ETSI.CAdES.detached"];
 
         /// <summary>
@@ -221,6 +224,12 @@ namespace DevOnBike.Heimdall.PdfSigning
         private PdfSignatureInfo ValidateOne(byte[] pdf, string fieldName, PdfDictionary signature, PdfValidationOptions options)
         {
             var errors = new List<string>();
+
+            foreach (var key in TextKeys)
+            {
+                MalformedPdfException.ThrowIfTextIsTooLong(signature.Find(key) is PdfEntry text && text.ValueEnd - text.ValueStart > PdfLimits.MaxSignatureText, key);
+            }
+
             var subFilter = signature.GetName("/SubFilter");
 
             var info = new PdfSignatureInfo

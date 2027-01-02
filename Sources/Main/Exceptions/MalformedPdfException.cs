@@ -164,6 +164,22 @@ namespace DevOnBike.Heimdall.Exceptions
             }
         }
 
+        internal static void ThrowIfTooManyEntries([DoesNotReturnIf(true)] bool tooMany)
+        {
+            if (tooMany)
+            {
+                throw new MalformedPdfException($"Malformed PDF: its dictionaries have more than {PdfLimits.MaxDictionaryEntries} entries in total.");
+            }
+        }
+
+        internal static void ThrowIfReadManyTimes([DoesNotReturnIf(true)] bool spent)
+        {
+            if (spent)
+            {
+                throw new MalformedPdfException("Malformed PDF: its objects make the reader read the same bytes many times.");
+            }
+        }
+
         internal static void ThrowIfNoDictionary([DoesNotReturnIf(true)] bool missing, int number)
         {
             if (missing)
@@ -280,6 +296,14 @@ namespace DevOnBike.Heimdall.Exceptions
             if (holdsLess)
             {
                 throw new MalformedPdfException($"Malformed PDF: object stream {stream} declares more objects than it can hold.");
+            }
+        }
+
+        internal static void ThrowIfTextIsTooLong([DoesNotReturnIf(true)] bool tooLong, string key)
+        {
+            if (tooLong)
+            {
+                throw new MalformedPdfException($"Malformed PDF: the {key} of a signature is longer than {PdfLimits.MaxSignatureText} bytes.");
             }
         }
 

@@ -22,16 +22,23 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         public List<PdfEntry> Entries { get; }
 
-        /// <summary>The first entry with the key; null when the dictionary has none.</summary>
+        /// <summary>
+        /// The first entry with the key; null when the dictionary has none. The entries that the search looks at are counted as
+        /// read: a dictionary can have millions of them, and a page tree can name it thousands of times.
+        /// </summary>
         public PdfEntry? Find(string key)
         {
-            foreach (var candidate in Entries)
+            for (var i = 0; i < Entries.Count; i++)
             {
-                if (candidate.Key == key)
+                if (Entries[i].Key == key)
                 {
-                    return candidate;
+                    Data.Budget.Read(i + 1);
+
+                    return Entries[i];
                 }
             }
+
+            Data.Budget.Read(Entries.Count);
 
             return null;
         }
@@ -41,8 +48,13 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>The dictionary's own source text (Latin-1, one char per byte).</summary>
         public string Text() => Data.Latin1(Start, End - Start);
 
-        /// <summary>The source text of one entry's value.</summary>
-        public string Text(PdfEntry entry) => Data.Latin1(entry.ValueStart, entry.ValueEnd - entry.ValueStart);
+        /// <summary>The source text of one entry's value. The copy is counted as read.</summary>
+        public string Text(PdfEntry entry)
+        {
+            Data.Budget.Read(entry.ValueEnd - entry.ValueStart);
+
+            return Data.Latin1(entry.ValueStart, entry.ValueEnd - entry.ValueStart);
+        }
 
         /// <summary>Reads the entry as a direct integer; null when absent or not a plain integer.</summary>
         public int? GetInt(string key) =>

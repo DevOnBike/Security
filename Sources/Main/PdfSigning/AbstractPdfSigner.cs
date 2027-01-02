@@ -62,7 +62,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             ArgumentNullException.ThrowIfNull(pdf);
 
             var plan = Prepare(new PdfBytes(pdf), options);
-            using var output = new MemoryStream(plan.TotalLength);
+            using var output = plan.CreateBuffer();
 
             WriteSigned(plan, output, options);
 
@@ -77,7 +77,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             ArgumentNullException.ThrowIfNull(pdf);
 
             var plan = Prepare(new PdfBytes(pdf), options);
-            using var output = new MemoryStream(plan.TotalLength);
+            using var output = plan.CreateBuffer();
 
             await WriteSignedAsync(plan, output, options, cancellationToken).ConfigureAwait(false);
 
@@ -353,7 +353,10 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             // 6. fix the byte ranges: everything but the /Contents value is signed. All fields have a fixed width,
             //    so the ranges are known before anything is hashed or written.
-            var tail = Encoding.Latin1.GetBytes(update.ToString());
+            // the offsets above are 32-bit numbers: when the signed document is longer, some of them are already wrong
+            UnsupportedPdfException.ThrowIfTooLong((long)baseLength + update.Length > int.MaxValue);
+
+            var tail = Latin1(update);
             var totalLength = baseLength + tail.Length;
             var contentsOffset = contentsStart - baseLength;
             var signedBefore = contentsStart;
@@ -365,6 +368,20 @@ namespace DevOnBike.Heimdall.PdfSigning
             Encoding.ASCII.GetBytes(byteRange, 0, byteRange.Length, tail, byteRangePosition - baseLength + 3);
 
             return new SigningPlan(pdf, newline, tail, contentsOffset, contentsPlaceholder.Length);
+        }
+
+        /// <summary>The bytes of the update, chunk by chunk: one string of it could be longer than a string can be.</summary>
+        private static byte[] Latin1(StringBuilder text)
+        {
+            var bytes = new byte[text.Length];
+            var position = 0;
+
+            foreach (var chunk in text.GetChunks())
+            {
+                position += Encoding.Latin1.GetBytes(chunk.Span, bytes.AsSpan(position));
+            }
+
+            return bytes;
         }
 
         /// <inheritdoc />

@@ -122,6 +122,19 @@ first one stops a build, and the second and the third one can.
   characters into that name), and so is the message of Bouncy Castle in the `CryptographicException` of
   `BouncyCastleTimestampClient`; the exception of the library is still its `InnerException`. Do not compare these
   texts; they are for a person.
+- **PDF signing and validation refuse a document that makes the reader do much more work than its size says.** The
+  parser reads at most 16 MiB plus four times the length of the document (and four times what its structural
+  streams give when they are decoded; each value costs four bytes more than its length), and makes at most 2,000,000
+  dictionary entries. A document above that raises
+  `MalformedPdfException`. So does a document whose structural streams decode to more than 128 MiB together, when
+  the limit is passed while the form is read: before, the validator left out the fields that it had not read, and
+  their signatures were missing in the result. In the tests a form of 9,000 fields that is signed three times
+  passes, as separate objects and in one object stream. Validation also refuses a signature whose `/Name`, `/Reason`,
+  `/Location`, `/M` or `/SubFilter` is longer than 256 KiB in the file.
+- **PDF signing refuses a document whose signed form is longer than 2 GB**, with `UnsupportedPdfException` and before it
+  writes a byte. Before, the stream and path overloads wrote a file with wrong offsets and reported no error. A
+  document of 2,147,418,112 bytes or more (64 KB below 2 GB) is refused from the start; the last 64 KB before 2 GB
+  raised `OverflowException`.
 - **Hybrid decryption reports a missing payload or wrapped key with `CryptographicException`, and a missing
   argument with `ArgumentNullException`.** `HybridDecryptor.Decrypt` for a ciphertext whose `Ciphertext` is `null`,
   and `PqcEnvelopedCryptoService.Decrypt` for an envelope whose `Encrypted` or `WrappedDek` is `null`, raised
@@ -194,6 +207,18 @@ first one stops a build, and the second and the third one can.
   For a time-stamp token that the CMS code of Bouncy Castle refused, `Timestamp.Error` and the message of the
   exception of `BouncyCastleTimestampClient` held that library's exception with its stack trace. No forged "valid"
   answer came from any of the three.
+- Processor time and memory for a small PDF (found by the review of this version on 2027-01-02, in code that 11.2.0 has
+  too; not rated, no register entry). The parser had limits for one object and not for a document. An object stream
+  that the parser refused was decoded again for each field that named it: a file of 69,557 bytes cost 24 seconds.
+  Form fields whose strings never end were each read to the end of the file: 8 MB cost 38 seconds. One array that
+  500 fields name cost 13 seconds for 440 KB. A dictionary of empty keys in a stream took 1.8 GB of memory for
+  62 KB, and a false count of objects took 450 MB. Validation and signing had all of them. An independent review of the
+  correction led to four more, which are corrected too. One long `/Name` that 100 signature fields share took 20 GB of memory in
+  the validator for 62 KB. An array of empty names or empty arrays, object numbers that all fall into one chain of a hash
+  table, and a page tree that names one large node many times had no end within 45 seconds, or took 17 seconds, for files of 65 KB to 710 KB.
+  The worst file below 1 MB that is known for this version costs less than 2 seconds and less than 600 MB.
+- PDF signing of a document just below 2 GB (the same review): see "Read before you update". Nobody can forge a signature
+  with it; the signed file was broken, and the caller did not know.
 - Symmetric encryption and random numbers (HEIM-2027-003): the streaming AEAD accepted an empty or short key;
   FF1 had no useful upper length (4000 digits took several seconds of one processor); the random source of the
   Bouncy Castle based classes read the operating system one time only, so two copies of one process state (a

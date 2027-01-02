@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.PdfSigning
@@ -15,10 +16,10 @@ namespace DevOnBike.Heimdall.PdfSigning
         private const int InUse = 1;
         private const int Compressed = 2;
 
-        private readonly Dictionary<int, XrefEntry> _entries = new();
-        private readonly Dictionary<int, ObjectStream> _objectStreams = new();
-        private readonly Dictionary<int, PdfObject> _objects = new();
-        private long _decodedBytes;
+        private readonly Dictionary<int, XrefEntry> _entries = new(ObjectNumberComparer.Instance);
+        private readonly Dictionary<int, ObjectStream> _objectStreams = new(ObjectNumberComparer.Instance);
+        private readonly Dictionary<int, ExceptionDispatchInfo> _refusedObjectStreams = new(ObjectNumberComparer.Instance);
+        private readonly Dictionary<int, PdfObject> _objects = new(ObjectNumberComparer.Instance);
 
         private PdfStructure(PdfBytes data)
         {
@@ -284,7 +285,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         private void WalkFields(PdfDictionary acroForm, Action<string, PdfDictionary, string?> visit)
         {
             var budget = 10000;
-            var seen = new HashSet<int>(); // each field object once: no cycles, and a huge /Kids array is parsed once, not once per reference
+            var seen = new HashSet<int>(ObjectNumberComparer.Instance); // each field object once: no cycles, and a huge /Kids array is parsed once, not once per reference
 
             void Walk(List<PdfRef> fields, string prefix, string? inheritedType, int depth)
             {
@@ -308,14 +309,14 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                         if (field.Find("/T") is PdfEntry title && PdfText.Decode(field.Text(title)) is { } partial)
                         {
-                            name = prefix.Length == 0 ? partial : prefix + "." + partial;
+                            name = Join(prefix, partial);
                         }
 
                         visit(name, field, type);
 
                         Walk(ReadReferenceArray(field, "/Kids"), name, type, depth + 1);
                     }
-                    catch (Exception exception) when (exception is FormatException or NotSupportedException)
+                    catch (Exception exception) when (CanSkip(exception))
                     {
                         // best effort only
                     }
@@ -326,10 +327,32 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 Walk(ReadReferenceArray(acroForm, "/Fields"), string.Empty, null, 0);
             }
-            catch (Exception exception) when (exception is FormatException or NotSupportedException)
+            catch (Exception exception) when (CanSkip(exception))
             {
                 // an unreadable /Fields array simply yields no fields
             }
+        }
+
+        /// <summary>
+        /// A damaged part is skipped; a document that has no work left is refused. Without the second rule each further
+        /// reference would cost an exception, and the answer "no signatures" would hide that most of the fields were not read.
+        /// </summary>
+        private bool CanSkip(Exception exception) => exception is FormatException or NotSupportedException && !Data.Budget.IsSpent;
+
+        /// <summary>
+        /// The full name of a field. Each kid repeats the name of its parent, so a long name costs its length for each kid:
+        /// the copy is counted as read.
+        /// </summary>
+        private string Join(string prefix, string partial)
+        {
+            if (prefix.Length == 0)
+            {
+                return partial;
+            }
+
+            Data.Budget.Read(prefix.Length);
+
+            return prefix + "." + partial;
         }
 
         private (PdfBytes Data, int Position, PdfRef Reference) LocateBody(PdfRef reference)
@@ -438,9 +461,25 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         private (PdfBytes Data, int Offset) LocateCompressed(PdfRef reference, int streamNumber)
         {
+            // a refused stream is decoded once, and each object in it gives the same answer
+            if (_refusedObjectStreams.TryGetValue(streamNumber, out var refusal))
+            {
+                refusal.Throw();
+            }
+
             if (!_objectStreams.TryGetValue(streamNumber, out var stream))
             {
-                stream = LoadObjectStream(streamNumber);
+                try
+                {
+                    stream = LoadObjectStream(streamNumber);
+                }
+                catch (Exception exception) when (exception is FormatException or NotSupportedException)
+                {
+                    _refusedObjectStreams[streamNumber] = ExceptionDispatchInfo.Capture(exception);
+
+                    throw;
+                }
+
                 _objectStreams[streamNumber] = stream;
             }
 
@@ -464,13 +503,13 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw MalformedPdfException.ObjectStreamWithoutCount(number);
             }
 
-            var data = new PdfBytes(Decode(dictionary, raw));
+            var data = new PdfBytes(PdfStreamDecoder.Decode(dictionary, raw), Data.Budget);
 
-            // every header entry is at least "n o " (4 bytes), so a larger /N is a lie (and would size a huge table)
+            // every header entry is at least "n o " (4 bytes), so a larger /N is a lie
             MalformedPdfException.ThrowIfObjectStreamHoldsLess(count > data.Length / 4 + 1 || first > data.Length, number);
 
             var header = new PdfScanner(data, 0);
-            var offsets = new Dictionary<int, int>(count);
+            var offsets = new Dictionary<int, int>(ObjectNumberComparer.Instance); // not sized by the count, which is a claim of the file
 
             for (var i = 0; i < count; i++)
             {
@@ -479,7 +518,11 @@ namespace DevOnBike.Heimdall.PdfSigning
                     throw MalformedPdfException.DamagedObjectStreamHeader(number);
                 }
 
-                offsets.TryAdd(objectNumber, first + relative);
+                // an object that the cross-reference table does not know is never asked for
+                if (_entries.ContainsKey(objectNumber))
+                {
+                    offsets.TryAdd(objectNumber, first + relative);
+                }
             }
 
             return new ObjectStream(data, offsets);
@@ -549,12 +592,14 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             MalformedPdfException.ThrowIfRawStreamIsTooLarge(length > PdfLimits.MaxRawStream, number);
 
+            Data.Budget.Read(length); // the copy
+
             return (dictionary, Data.ToArray(position, length));
         }
 
         private void ReadXrefChain(int offset)
         {
-            var visited = new HashSet<int>();
+            var visited = new HashSet<int>(ObjectNumberComparer.Instance);
             var newest = true;
 
             while (true)
@@ -613,7 +658,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>Reads the table's subsections; returns the object numbers it lists as free (a hybrid file's stream may redefine those).</summary>
         private HashSet<int> ReadClassicSubsections(PdfScanner scanner)
         {
-            var freed = new HashSet<int>();
+            var freed = new HashSet<int>(ObjectNumberComparer.Instance);
 
             while (true)
             {
@@ -675,7 +720,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             MalformedPdfException.ThrowIfInvalidIndex(index.Length % 2 != 0);
 
-            var data = Decode(dictionary, raw);
+            var data = PdfStreamDecoder.Decode(dictionary, raw);
             var rowLength = widths[0] + widths[1] + widths[2];
             var position = 0;
 
@@ -765,18 +810,6 @@ namespace DevOnBike.Heimdall.PdfSigning
             MalformedPdfException.ThrowIfObjectNumbersAreTooLarge(highest >= int.MaxValue - 16 || Size >= int.MaxValue - 16);
 
             Size = Math.Max(Size, highest + 1);
-        }
-
-        /// <summary>Decodes a structural stream and charges the result against the document's total budget.</summary>
-        private byte[] Decode(PdfDictionary dictionary, byte[] raw)
-        {
-            var decoded = PdfStreamDecoder.Decode(dictionary, raw);
-
-            _decodedBytes += decoded.Length;
-
-            MalformedPdfException.ThrowIfStreamsAreTooLarge(_decodedBytes > PdfLimits.MaxDecodedTotal);
-
-            return decoded;
         }
     }
 }

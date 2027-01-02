@@ -1,3 +1,5 @@
+using DevOnBike.Heimdall.Exceptions;
+
 namespace DevOnBike.Heimdall.PdfSigning
 {
     /// <summary>
@@ -9,5 +11,13 @@ namespace DevOnBike.Heimdall.PdfSigning
     internal sealed record SigningPlan(PdfBytes Input, bool Newline, byte[] Tail, int ContentsOffset, int ContentsLength)
     {
         public int TotalLength => checked(Input.Length + (Newline ? 1 : 0) + Tail.Length);
+
+        /// <summary>A buffer for the whole signed document. An array is a few bytes shorter than 2 GB.</summary>
+        public MemoryStream CreateBuffer()
+        {
+            UnsupportedPdfException.ThrowIfTooLong(TotalLength > Array.MaxLength);
+
+            return new MemoryStream(TotalLength);
+        }
     }
 }

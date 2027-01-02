@@ -309,6 +309,37 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 .Values[0].RawData[2..]; // strip the OCTET STRING header (tag + 1-byte length)
         }
 
+        // the document itself is within the limit and the signed one is not: the offsets in it became negative numbers, the
+        // whole file was written, and the caller got no error
+        [Theory]
+        [MemberData(nameof(Signers))]
+        public async Task Sign_Should_RefuseADocument_WhoseSignedFormIsAbove2Gb_BeforeItWritesAByte(IPdfSigner signer)
+        {
+            using var output = new MemoryStream();
+            using var input = new VirtualPdfStream(PdfBytes.MaxStreamLength, pageExtras: 100_000);
+
+            Assert.Throws<UnsupportedPdfException>(() => signer.Sign(input, output, Options()));
+
+            input.Position = 0;
+
+            await Assert.ThrowsAsync<UnsupportedPdfException>(() => signer.SignAsync(input, output, Options()));
+
+            Assert.Equal(0, output.Length);
+        }
+
+        [Theory]
+        [MemberData(nameof(Signers))]
+        public async Task Sign_Should_RefuseAStreamLongerThanTheLimit_WithTheDocumentedException(IPdfSigner signer)
+        {
+            foreach (var length in new[] { PdfBytes.MaxStreamLength + 1L, int.MaxValue, int.MaxValue + 1L })
+            {
+                using var input = new ClaimedLengthStream(length);
+
+                Assert.Throws<UnsupportedPdfException>(() => signer.Sign(input, Stream.Null, Options()));
+                await Assert.ThrowsAsync<UnsupportedPdfException>(() => signer.SignAsync(input, Stream.Null, Options()));
+            }
+        }
+
         private static (long First, long SecondStart, long SecondLength) ReadByteRange(string path)
         {
             // the signature is the last thing in the file: its /ByteRange is in the final ~40 KB

@@ -19,6 +19,27 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>Decoded bytes of all structural streams of one document together.</summary>
         public const int MaxDecodedTotal = 128 * 1024 * 1024;
 
+        /// <summary>
+        /// How often the scanners may read each byte of a document, on average. One pass reads an object, a second and a
+        /// third one read an array or a dictionary inside it again (<see cref="PdfReadBudget"/>).
+        /// </summary>
+        public const long MaxReadsPerByte = 4;
+
+        /// <summary>
+        /// What one value costs on top of its bytes. It is the length of the longest delimiters (<c>&lt;&lt;&gt;&gt;</c>): without
+        /// it an array of <c>[]</c> or <c>/</c> is free, and a value of one byte takes more time than a byte.
+        /// </summary>
+        public const int ReadsPerValue = 4;
+
+        /// <summary>The bytes that the scanners may read for a small document, on top of <see cref="MaxReadsPerByte"/>.</summary>
+        public const long MinReadBudget = 16 * 1024 * 1024;
+
+        /// <summary>
+        /// Entries of all dictionaries that are read from one document. An entry takes about 60 bytes of memory and as little
+        /// as two bytes of the file, so the size of the file does not bound the memory.
+        /// </summary>
+        public const int MaxDictionaryEntries = 2_000_000;
+
         /// <summary>Raw (encoded) size of one structural stream.</summary>
         public const int MaxRawStream = 64 * 1024 * 1024;
 
@@ -27,6 +48,12 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         /// <summary>Parsed objects kept in the per-document cache.</summary>
         public const int MaxCachedObjects = 20_000;
+
+        /// <summary>
+        /// The bytes of one text of a signature dictionary (<c>/Name</c>, <c>/Reason</c>, <c>/Location</c>, <c>/M</c>, <c>/SubFilter</c>).
+        /// The result holds these texts for each signature, and many fields can share one dictionary.
+        /// </summary>
+        public const int MaxSignatureText = 256 * 1024;
 
         /// <summary>Signatures validated in one document.</summary>
         public const int MaxSignatures = 100;

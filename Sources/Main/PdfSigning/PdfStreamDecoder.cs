@@ -13,12 +13,19 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>Upper bound for a decoded structural stream; protects against decompression bombs.</summary>
         private const int MaxDecodedLength = PdfLimits.MaxDecodedStream;
 
+        /// <summary>
+        /// The decoded bytes of a stream. They are counted in the budget of the document chunk by chunk, so a stream that is
+        /// refused in the middle costs what it gave until then.
+        /// </summary>
         public static byte[] Decode(PdfDictionary dictionary, byte[] raw)
         {
+            var budget = dictionary.Data.Budget;
             var filters = ReadFilters(dictionary);
 
             if (filters.Count == 0)
             {
+                budget.Decode(raw.Length);
+
                 return raw;
             }
 
@@ -37,6 +44,8 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 while ((read = zlib.Read(buffer, 0, buffer.Length)) > 0)
                 {
+                    budget.Decode(read);
+
                     MalformedPdfException.ThrowIfStreamIsTooLarge(sink.Length + read > MaxDecodedLength);
 
                     sink.Write(buffer, 0, read);

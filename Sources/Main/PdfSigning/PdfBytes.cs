@@ -6,13 +6,16 @@ namespace DevOnBike.Heimdall.PdfSigning
 {
     /// <summary>
     /// Read access to the bytes of a PDF: an array held in memory, or a seekable <see cref="Stream"/> read through a small
-    /// page cache, so that the parser can work on a file without loading it. Positions are 32-bit, so a document may
-    /// be at most <see cref="int.MaxValue"/> bytes long.
+    /// page cache, so that the parser can work on a file without loading it. Positions are 32-bit, so a document that is
+    /// read from a stream may be at most <see cref="MaxStreamLength"/> bytes long.
     /// </summary>
     internal sealed class PdfBytes
     {
         private const int PageSize = 64 * 1024;
         private const int MaxCachedPages = 64;
+
+        /// <summary>One page less than 2 GB: no position, no end of a page and no short look past a position leaves the range of <see cref="int"/>.</summary>
+        internal const int MaxStreamLength = int.MaxValue - PageSize;
 
         private readonly byte[]? _array;
         private readonly Stream? _stream;
@@ -20,12 +23,20 @@ namespace DevOnBike.Heimdall.PdfSigning
         private readonly byte[]?[]? _pages;
         private readonly Queue<int> _loaded = new();
 
-        public PdfBytes(byte[] array)
+        public PdfBytes(byte[] array) : this(array, new PdfReadBudget(array?.Length ?? 0))
+        {
+        }
+
+        /// <param name="array">The bytes of a decoded stream.</param>
+        /// <param name="budget">The budget of the document that the stream is in.</param>
+        public PdfBytes(byte[] array, PdfReadBudget budget)
         {
             ArgumentNullException.ThrowIfNull(array);
+            ArgumentNullException.ThrowIfNull(budget);
 
             _array = array;
             Length = array.Length;
+            Budget = budget;
         }
 
         /// <param name="stream">Seekable stream positioned anywhere; reads are absolute from <paramref name="origin"/>.</param>
@@ -40,15 +51,19 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new ArgumentException("The stream must be readable and seekable.", nameof(stream));
             }
 
-            UnsupportedPdfException.ThrowIfTooLong(length > int.MaxValue);
+            UnsupportedPdfException.ThrowIfTooLong(length > MaxStreamLength);
 
             _stream = stream;
             _origin = origin;
-            Length = (int)length;
+            Length = (int)Math.Max(0, length); // the caller can leave a stream behind its end: then there is nothing to read
             _pages = new byte[(Length + PageSize - 1) / PageSize][];
+            Budget = new PdfReadBudget(Length);
         }
 
         public int Length { get; }
+
+        /// <summary>The work that the parser may still do for the document that these bytes belong to.</summary>
+        public PdfReadBudget Budget { get; }
 
         public byte this[int index]
         {
@@ -97,6 +112,15 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw MalformedPdfException.OffsetOutsideTheFile();
             }
 
+            var found = Find(needle, start);
+
+            Budget.Read((found < 0 ? Length : found) - start);
+
+            return found;
+        }
+
+        private int Find(ReadOnlySpan<byte> needle, int start)
+        {
             if (_array is not null)
             {
                 var found = _array.AsSpan(start).IndexOf(needle);

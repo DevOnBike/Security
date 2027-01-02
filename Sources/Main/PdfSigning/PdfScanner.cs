@@ -33,6 +33,8 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         public void SkipWhitespace()
         {
+            var start = Position;
+
             while (Position < _data.Length)
             {
                 var b = _data[Position];
@@ -53,13 +55,38 @@ namespace DevOnBike.Heimdall.PdfSigning
                     break;
                 }
             }
+
+            Charge(start);
         }
+
+        /// <summary>
+        /// Counts the bytes from <paramref name="start"/> to the position as read. Each loop that moves the position ends with it,
+        /// also before an exception that says that the end is missing.
+        /// </summary>
+        private void Charge(int start) => _data.Budget.Read(Position - start);
 
         /// <summary>Reads a run of regular characters (a number, keyword, boolean or null).</summary>
         public string ReadToken()
         {
+            var start = SkipToken();
+
+            return _data.Latin1(start, Position - start);
+        }
+
+        /// <summary>Moves past white space and one run of regular characters. Returns the offset where the run starts.</summary>
+        private int SkipToken()
+        {
             SkipWhitespace();
 
+            var start = Position;
+
+            SkipRegularCharacters();
+
+            return start;
+        }
+
+        private void SkipRegularCharacters()
+        {
             var start = Position;
 
             while (Position < _data.Length && !IsWhitespace(_data[Position]) && !IsDelimiter(_data[Position]))
@@ -67,7 +94,37 @@ namespace DevOnBike.Heimdall.PdfSigning
                 Position++;
             }
 
-            return _data.Latin1(start, Position - start);
+            Charge(start);
+        }
+
+        /// <summary>The bytes from <paramref name="start"/> to <paramref name="end"/> as an integer; null when they are not only digits or exceed <see cref="int"/>.</summary>
+        private int? ParseInt(int start, int end)
+        {
+            if (start == end)
+            {
+                return null;
+            }
+
+            var value = 0L;
+
+            for (var i = start; i < end; i++)
+            {
+                var digit = _data[i] - '0';
+
+                if (digit is < 0 or > 9)
+                {
+                    return null;
+                }
+
+                value = value * 10 + digit;
+
+                if (value > int.MaxValue)
+                {
+                    return null;
+                }
+            }
+
+            return (int)value;
         }
 
         /// <summary>
@@ -77,10 +134,9 @@ namespace DevOnBike.Heimdall.PdfSigning
         public int? ReadInt()
         {
             var saved = Position;
-            var token = ReadToken();
+            var start = SkipToken();
 
-            if (token.Length > 0 && int.TryParse(token, System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out var value))
+            if (ParseInt(start, Position) is int value)
             {
                 return value;
             }
@@ -170,6 +226,8 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// </summary>
         public int SkipValue()
         {
+            _data.Budget.Read(PdfLimits.ReadsPerValue); // the delimiters, which no loop counts, and the step itself
+
             SkipWhitespace();
 
             MalformedPdfException.ThrowIfEndOfFile(AtEnd);
@@ -206,10 +264,14 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             if (b == (byte)'<')
             {
+                var start = Position;
+
                 while (Position < _data.Length && _data[Position] != (byte)'>')
                 {
                     Position++;
                 }
+
+                Charge(start);
 
                 MalformedPdfException.ThrowIfHexStringDoesNotEnd(Position >= _data.Length);
 
@@ -219,6 +281,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             if (b == (byte)'(')
             {
                 var depth = 0;
+                var start = Position;
 
                 while (Position < _data.Length)
                 {
@@ -234,9 +297,13 @@ namespace DevOnBike.Heimdall.PdfSigning
                     }
                     else if (c == (byte)')' && --depth == 0)
                     {
+                        Charge(start);
+
                         return Position;
                     }
                 }
+
+                Charge(start);
 
                 throw MalformedPdfException.StringDoesNotEnd();
             }
@@ -272,19 +339,16 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 Position++;
 
-                while (Position < _data.Length && !IsWhitespace(_data[Position]) && !IsDelimiter(_data[Position]))
-                {
-                    Position++;
-                }
+                SkipRegularCharacters();
 
                 return Position;
             }
 
-            var token = ReadToken();
+            var tokenStart = SkipToken();
 
-            MalformedPdfException.ThrowIfUnexpectedByte(token.Length == 0, Position);
+            MalformedPdfException.ThrowIfUnexpectedByte(tokenStart == Position, Position);
 
-            if (int.TryParse(token, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _))
+            if (ParseInt(tokenStart, Position) is not null)
             {
                 var afterNumber = Position;
 
@@ -355,6 +419,8 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                     var valueStart = Position;
                     var valueEnd = SkipValue();
+
+                    _data.Budget.AddEntry();
 
                     entries.Add(new PdfEntry(key, valueStart, valueEnd));
                 }
