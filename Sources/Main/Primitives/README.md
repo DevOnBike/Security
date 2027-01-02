@@ -47,7 +47,7 @@ For a user of the library:
 - [Which type for which case](#which-type-for-which-case)
 - [`SecretVault` and `SealedSecret`](#secretvault-and-sealedsecret): any number of secrets under one protected master key
 - [Two secrets in an ASP.NET Core application](#two-secrets-in-an-aspnet-core-application): the start, a request, the stop
-- [An API key for another system](#an-api-key-for-another-system): a key that `HttpClient` sends, and that no dump shows
+- [An API key for another system](#an-api-key-for-another-system): a key that `HttpClient` sends, and that a dump between two requests does not show
 - [`SafeByteSpan`](#safebytespan): a secret on the stack, for one method
 - [`SafeByteArray`](#safebytearray): a secret in an array that never moves, for one method
 - [`SafeByteSpan` or `SafeByteArray`](#safebytespan-or-safebytearray): the differences, side by side

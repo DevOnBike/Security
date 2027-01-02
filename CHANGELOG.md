@@ -251,7 +251,7 @@ first one stops a build, and the second and the third one can.
   look for it.
 - `Sources/Main/Primitives/README.md` is the guide for these types: a start in ten lines, the problem, when to use
   which type, examples (an ASP.NET Core application with two secrets from its start to its stop, and an API key that
-  `HttpClient` sends and that no dump shows) and limits.
+  `HttpClient` sends and that a dump between two requests does not show) and limits.
 
 ### Key material in memory
 
