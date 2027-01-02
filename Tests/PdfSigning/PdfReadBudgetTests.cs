@@ -456,7 +456,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Assert.All(made, x => Assert.Contains("(ObjectNumberComparer.Instance);", x, StringComparison.Ordinal));
         }
 
-        // the other side of the budget: a form of the largest size that the parser walks, signed three times
+        // the other side of the budget: a large form, signed three times
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

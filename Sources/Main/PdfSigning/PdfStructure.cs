@@ -245,23 +245,12 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>
-        /// Fully qualified names (<c>parent.child</c>) of the existing form fields, read best-effort:
-        /// unreadable branches are skipped. Used to choose a free signature field name.
+        /// Fully qualified names (<c>parent.child</c>) of the existing form fields, read best-effort: unreadable fields are
+        /// skipped. Used to choose a free signature field name. A name longer than <paramref name="maxLength"/> is left
+        /// out: the caller looks for no name of that length, and a form can make long names out of a few bytes.
         /// </summary>
-        public HashSet<string> ReadFieldNames(PdfDictionary acroForm)
-        {
-            var names = new HashSet<string>(StringComparer.Ordinal);
-
-            WalkFields(acroForm, (name, _, _) =>
-            {
-                if (name.Length > 0)
-                {
-                    names.Add(name);
-                }
-            });
-
-            return names;
-        }
+        public HashSet<string> ReadFieldNames(PdfDictionary acroForm, int maxLength) =>
+            ReadFields(acroForm).Select(field => field.Name).Where(name => name.Length > 0 && name.Length <= maxLength).ToHashSet(StringComparer.Ordinal);
 
         /// <summary>
         /// Signature fields (<c>/FT /Sig</c>, inherited from parents) of the form with their signature
@@ -271,65 +260,79 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             var signatures = new List<(string, PdfDictionary)>();
 
-            WalkFields(acroForm, (name, field, fieldType) =>
+            foreach (var field in ReadFields(acroForm))
             {
-                if (fieldType == "/Sig" && ReadDictionaryValue(field, "/V") is { } signature)
+                if (field.Type == "/Sig" && ReadOrSkip(() => ReadDictionaryValue(field.Dictionary, "/V")) is { } signature)
                 {
-                    signatures.Add((name, signature));
+                    signatures.Add((field.Name, signature));
+
+                    MalformedPdfException.ThrowIfTooManySignatures(signatures.Count > PdfLimits.MaxSignatures);
                 }
-            });
+            }
 
             return signatures;
         }
 
-        private void WalkFields(PdfDictionary acroForm, Action<string, PdfDictionary, string?> visit)
+        /// <summary>
+        /// The fields of the form in document order, each parent before its kids. An unreadable field is skipped. A form with
+        /// more than <see cref="PdfLimits.MaxFormFields"/> fields is refused and never read in part: the answer "no signatures"
+        /// would hide that some fields were not read.
+        /// </summary>
+        private IEnumerable<FormField> ReadFields(PdfDictionary acroForm)
         {
-            var budget = 10000;
             var seen = new HashSet<int>(ObjectNumberComparer.Instance); // each field object once: no cycles, and a huge /Kids array is parsed once, not once per reference
+            var open = new Stack<(PdfRef Field, string Prefix, string? Type)>(); // not recursive, so the depth of a form needs no limit
+            var listed = 0;
 
-            void Walk(List<PdfRef> fields, string prefix, string? inheritedType, int depth)
+            void Open(PdfDictionary owner, string key, string prefix, string? type)
             {
-                foreach (var reference in fields)
+                var fields = ReadOrSkip(() => ReadReferenceArray(owner, key)) ?? [];
+
+                listed += fields.Count;
+
+                MalformedPdfException.ThrowIfTooManyFields(listed > PdfLimits.MaxFormFields);
+
+                for (var i = fields.Count - 1; i >= 0; i--)
                 {
-                    if (--budget < 0 || depth > 16)
-                    {
-                        return;
-                    }
-
-                    if (!seen.Add(reference.Number))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        var field = ReadObject(reference).Dictionary;
-                        var name = prefix;
-                        var type = field.GetName("/FT") ?? inheritedType;
-
-                        if (field.Find("/T") is PdfEntry title && PdfText.Decode(field.Text(title)) is { } partial)
-                        {
-                            name = Join(prefix, partial);
-                        }
-
-                        visit(name, field, type);
-
-                        Walk(ReadReferenceArray(field, "/Kids"), name, type, depth + 1);
-                    }
-                    catch (Exception exception) when (CanSkip(exception))
-                    {
-                        // best effort only
-                    }
+                    open.Push((fields[i], prefix, type));
                 }
             }
 
+            Open(acroForm, "/Fields", string.Empty, null);
+
+            while (open.TryPop(out var next))
+            {
+                if (seen.Add(next.Field.Number) && ReadOrSkip(() => ReadField(next.Field, next.Prefix, next.Type)) is { } field)
+                {
+                    Open(field.Dictionary, "/Kids", field.Name, field.Type);
+
+                    yield return field;
+                }
+            }
+        }
+
+        private FormField ReadField(PdfRef reference, string prefix, string? inheritedType)
+        {
+            var field = ReadObject(reference).Dictionary;
+            var type = field.GetName("/FT") ?? inheritedType;
+
+            return field.Find("/T") is PdfEntry title && PdfText.Decode(field.Text(title)) is { } partial
+                ? new FormField(Join(prefix, partial), type, field)
+                : new FormField(prefix, type, field);
+        }
+
+        /// <summary>What <paramref name="read"/> gives; null when that part of the document is damaged.</summary>
+        private T? ReadOrSkip<T>(Func<T?> read) where T : class
+        {
             try
             {
-                Walk(ReadReferenceArray(acroForm, "/Fields"), string.Empty, null, 0);
+                return read();
             }
             catch (Exception exception) when (CanSkip(exception))
             {
-                // an unreadable /Fields array simply yields no fields
+                Data.Budget.Read(PdfLimits.ReadsPerSkip);
+
+                return null;
             }
         }
 

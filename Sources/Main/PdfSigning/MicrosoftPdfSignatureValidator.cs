@@ -7,13 +7,13 @@ namespace DevOnBike.Heimdall.PdfSigning
     /// <summary>
     /// PDF signature validator whose CMS and RFC 3161 checks are done by the platform
     /// (<see cref="SignedCms"/>, <see cref="Rfc3161TimestampToken"/>).
-    /// Gives the same verdicts as <see cref="BouncyCastlePdfSignatureValidator"/>.
+    /// Made to give the same verdicts as <see cref="BouncyCastlePdfSignatureValidator"/>, which names the one known difference.
     /// </summary>
     public sealed class MicrosoftPdfSignatureValidator : AbstractPdfSignatureValidator
     {
-        private protected override CmsCheck CheckDetachedSignature(byte[] content, byte[] cms)
+        private protected override CmsCheck CheckDetachedSignature(SignedContent content, byte[] cms)
         {
-            var signed = new SignedCms(new ContentInfo(content), detached: true);
+            var signed = new SignedCms(new ContentInfo([]), detached: true);
 
             signed.Decode(cms);
 
@@ -41,18 +41,19 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return new CmsCheck { Signer = common.Signer, Certificates = certificates, Error = unfit };
             }
 
-            try
+            if (common.Signer is not null)
             {
-                signer.CheckSignature(verifySignatureOnly: true);
+                content.Document.CountKey(common.Signer);
             }
-            catch (CryptographicException exception)
+
+            if (SignatureError(content, cms, signer) is { } error)
             {
                 return new CmsCheck
                 {
                     Signer = common.Signer,
                     Certificates = certificates,
                     DigestAlgorithmOid = common.DigestAlgorithmOid,
-                    Error = $"Signature check failed: {LibraryText.Of(exception)}"
+                    Error = $"Signature check failed: {error}"
                 };
             }
 
@@ -64,10 +65,36 @@ namespace DevOnBike.Heimdall.PdfSigning
                 DigestAlgorithmOid = common.DigestAlgorithmOid,
                 SigningCertificateV2 = common.SigningCertificateV2,
                 SigningCertificateV1 = common.SigningCertificateV1,
-                Timestamp = CheckTimestamp(signer),
+                Timestamp = CheckTimestamp(signer, content.Document),
                 SignedContentTypeOids = SignedContentTypes(signer.SignedAttributes),
                 HasSignedAttributes = signer.SignedAttributes.Count > 0
             };
+        }
+
+        /// <summary>
+        /// The reason why the signature value of <paramref name="signer"/> is not valid; null when it is. The digest of the
+        /// document is shared between its signatures where the signature is over signed attributes, as nearly all are.
+        /// </summary>
+        private static string? SignatureError(SignedContent content, byte[] cms, SignerInfo signer)
+        {
+            if (signer.Certificate is { } certificate && signer.SignedAttributes.Count > 0 && content.Digest(signer.DigestAlgorithm.Value) is { } digest)
+            {
+                return SignedAttributes.Error(cms, certificate, digest);
+            }
+
+            var withContent = new SignedCms(new ContentInfo(content.Copy(signer.DigestAlgorithm.Value)), detached: true);
+
+            try
+            {
+                withContent.Decode(cms);
+                withContent.SignerInfos[0].CheckSignature(verifySignatureOnly: true);
+
+                return null;
+            }
+            catch (CryptographicException exception)
+            {
+                return LibraryText.Of(exception);
+            }
         }
 
         private static List<string?> SignedContentTypes(CryptographicAttributeObjectCollection attributes)
@@ -95,7 +122,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             return found;
         }
 
-        private static TimestampCheck? CheckTimestamp(SignerInfo signer)
+        private static TimestampCheck? CheckTimestamp(SignerInfo signer, SignedDocument document)
         {
             var raw = FindAttribute(signer.UnsignedAttributes, SignatureTimeStampOid);
 
@@ -104,9 +131,14 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return null;
             }
 
+            if (StructureError(raw, "The timestamp token", document) is { } refused)
+            {
+                return new TimestampCheck { Error = refused };
+            }
+
             // The same bound as in the Bouncy Castle class, so that one file has one answer. It comes before TryDecode:
             // that call verifies the signature of the token already.
-            if (PublicKeyBounds.UnfitSignerOf(raw, "The timestamp authority's") is { } unfit)
+            if (PublicKeyBounds.UnfitSignerOf(raw, "The timestamp authority's", document.CountKey) is { } unfit)
             {
                 return new TimestampCheck { Time = unfit.Time, Certificate = unfit.Certificate, Certificates = unfit.Certificates, Error = unfit.Error };
             }

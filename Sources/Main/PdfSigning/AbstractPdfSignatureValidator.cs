@@ -48,8 +48,10 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// Validates the detached CMS <paramref name="cms"/> over <paramref name="content"/> against the signer's
         /// own embedded certificate (no chain building) and reports its attributes and timestamp.
         /// Must not throw for a merely invalid signature; report it through <see cref="CmsCheck.SignatureValid"/>.
+        /// An implementation asks for the digest of the content and copies the content only when there is none, and it counts the
+        /// key of each certificate (<see cref="SignedDocument.CountKey"/>) before a library gets it.
         /// </summary>
-        private protected abstract CmsCheck CheckDetachedSignature(byte[] content, byte[] cms);
+        private protected abstract CmsCheck CheckDetachedSignature(SignedContent content, byte[] cms);
 
         /// <inheritdoc />
         public IReadOnlyList<PdfSignatureInfo> Validate(byte[] pdf, PdfValidationOptions? options = null)
@@ -86,11 +88,28 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             var signatures = structure.ReadSignatures(acroForm);
 
-            MalformedPdfException.ThrowIfTooManySignatures(signatures.Count > PdfLimits.MaxSignatures);
+            var ranges = signatures.Select(x => ReadRange(pdf, x.Signature)).ToList();
 
-            var results = signatures.Select(s => ValidateOne(pdf, s.FieldName, s.Signature, options)).ToList();
+            using var document = new SignedDocument(pdf, ranges.OfType<PdfByteRange>().Select(x => x.GapStart));
+
+            var verdicts = new Dictionary<(PdfByteRange Range, string? SubFilter), SignatureVerdict>();
+            var results = signatures.Select((x, i) => ValidateOne(document, x.FieldName, x.Signature, ranges[i], Verdict)).ToList();
 
             return ApplyDocumentPolicy(results, options);
+
+            SignatureVerdict Verdict(PdfByteRange range, string? subFilter)
+            {
+                if (verdicts.TryGetValue((range, subFilter), out var known))
+                {
+                    return known.ForAnotherField();
+                }
+
+                var verdict = CheckRange(pdf, document, range, subFilter, options);
+
+                verdicts.Add((range, subFilter), verdict);
+
+                return verdict;
+            }
         }
 
         /// <summary>
@@ -221,52 +240,67 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
         }
 
-        private PdfSignatureInfo ValidateOne(byte[] pdf, string fieldName, PdfDictionary signature, PdfValidationOptions options)
+        private static PdfSignatureInfo ValidateOne(SignedDocument document, string fieldName, PdfDictionary signature, PdfByteRange? range,
+            Func<PdfByteRange, string?, SignatureVerdict> check)
         {
-            var errors = new List<string>();
-
             foreach (var key in TextKeys)
             {
                 MalformedPdfException.ThrowIfTextIsTooLong(signature.Find(key) is PdfEntry text && text.ValueEnd - text.ValueStart > PdfLimits.MaxSignatureText, key);
             }
 
             var subFilter = signature.GetName("/SubFilter");
+            var verdict = range is { } covered
+                ? check(covered, subFilter)
+                : SignatureVerdict.Refused("The /ByteRange is missing or does not describe the /Contents gap of this file.");
 
-            var info = new PdfSignatureInfo
+            return new PdfSignatureInfo
             {
                 FieldName = fieldName,
                 SubFilter = subFilter,
                 SignerName = ReadString(signature, "/Name"),
                 Reason = ReadString(signature, "/Reason"),
                 Location = ReadString(signature, "/Location"),
-                ClaimedSigningTime = ParseDate(ReadString(signature, "/M"))
+                ClaimedSigningTime = ParseDate(ReadString(signature, "/M")),
+                SignerCertificate = verdict.Signer,
+                SignedLength = range?.End ?? 0,
+                CoversWholeDocument = range is { } signed && document.EndsAt(signed.End),
+                CertificateChainValid = verdict.ChainValid,
+                Timestamp = verdict.Timestamp,
+                IntegrityValid = verdict.Integrity,
+                Errors = verdict.Errors,
+                IsValid = verdict.Integrity && verdict.Errors.Count == 0
             };
+        }
 
+        /// <summary>The <c>/ByteRange</c> of <paramref name="signature"/>; null when it does not cover this file around a <c>/Contents</c> value.</summary>
+        private static PdfByteRange? ReadRange(byte[] pdf, PdfDictionary signature)
+        {
             var range = signature.GetIntArray("/ByteRange");
 
-            if (range is not { Length: 4 }
+            return range is not { Length: 4 }
                 || range[0] != 0 || range[1] <= 0 || range[2] <= range[1] || range[3] < 0
                 || (long)range[2] + range[3] > pdf.Length
-                || pdf[range[1]] != (byte)'<' || pdf[range[2] - 1] != (byte)'>')
-            {
-                return Finish(info, errors, "The /ByteRange is missing or does not describe the /Contents gap of this file.", integrity: false);
-            }
+                || pdf[range[1]] != (byte)'<' || pdf[range[2] - 1] != (byte)'>'
+                ? null
+                : new PdfByteRange(range[1], range[2], range[3]);
+        }
 
-            var signedLength = (long)range[2] + range[3];
-            var coversWhole = pdf.AsSpan((int)signedLength).IndexOfAnyExcept("\r\n \t\0"u8) < 0;
-
-            info = Copy(info, signedLength: signedLength, coversWhole: coversWhole);
-
+        private SignatureVerdict CheckRange(byte[] pdf, SignedDocument document, PdfByteRange range, string? subFilter, PdfValidationOptions options)
+        {
             if (!SupportedSubFilters.Contains(subFilter))
             {
-                return Finish(info, errors, $"The signature format '{LibraryText.OneLine(subFilter)}' is not supported (only adbe.pkcs7.detached and ETSI.CAdES.detached).", integrity: false);
+                return SignatureVerdict.Refused($"The signature format '{LibraryText.OneLine(subFilter)}' is not supported (only adbe.pkcs7.detached and ETSI.CAdES.detached).");
             }
+
+            var gapLength = range.GapEnd - range.GapStart;
+
+            document.Budget.Spend(gapLength);
 
             byte[] cms;
 
             try
             {
-                var padded = Convert.FromHexString(System.Text.Encoding.ASCII.GetString(pdf, range[1] + 1, range[2] - range[1] - 2));
+                var padded = Convert.FromHexString(System.Text.Encoding.ASCII.GetString(pdf, range.GapStart + 1, gapLength - 2));
 
                 AsnDecoder.ReadEncodedValue(padded, AsnEncodingRules.BER, out _, out _, out var length);
 
@@ -274,35 +308,35 @@ namespace DevOnBike.Heimdall.PdfSigning
                 // document (it is not covered by the signature) and would let one signature stand for many files.
                 if (padded.AsSpan(length).IndexOfAnyExcept((byte)0) >= 0)
                 {
-                    return Finish(info, errors, "The /Contents value has data other than zero padding after the CMS structure.", integrity: false);
+                    return SignatureVerdict.Refused("The /Contents value has data other than zero padding after the CMS structure.");
                 }
 
                 cms = padded[..length];
             }
             catch (Exception exception) when (exception is FormatException or AsnContentException or ArgumentException)
             {
-                return Finish(info, errors, "The /Contents value is not a valid hexadecimal CMS structure.", integrity: false);
+                return SignatureVerdict.Refused("The /Contents value is not a valid hexadecimal CMS structure.");
             }
-
-            var content = new byte[range[1] + range[3]];
-
-            Buffer.BlockCopy(pdf, 0, content, 0, range[1]);
-            Buffer.BlockCopy(pdf, range[2], content, range[1], range[3]);
 
             CmsCheck check;
 
             try
             {
-                check = CheckDetachedSignature(content, cms);
+                if (StructureError(cms, "The CMS signature", document) is { } refused)
+                {
+                    return SignatureVerdict.Refused(refused);
+                }
+
+                check = CheckDetachedSignature(new SignedContent(document, range), cms);
             }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
+            catch (Exception exception) when (exception is not (OutOfMemoryException or MalformedPdfException))
             {
-                // a parser of untrusted input: whatever the underlying library throws means "not a valid signature"
-                return Finish(info, errors, $"The CMS signature could not be processed: {LibraryText.Of(exception)}", integrity: false);
+                // a parser of untrusted input: whatever the underlying library throws means "not a valid signature". The budget of
+                // the document raises the other type, and then the document is refused
+                return SignatureVerdict.Refused($"The CMS signature could not be processed: {LibraryText.Of(exception)}");
             }
 
-            info = Copy(info, certificate: check.Signer);
-
+            var errors = new List<string>();
             var integrity = check.SignatureValid;
 
             if (!integrity)
@@ -393,35 +427,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 }
             }
 
-            info = Copy(info, timestamp: timestamp, chainValid: chainValid);
-
-            return Finish(info, errors, null, integrity);
-        }
-
-        private static PdfSignatureInfo Finish(PdfSignatureInfo info, List<string> errors, string? error, bool integrity)
-        {
-            if (error is not null)
-            {
-                errors.Add(error);
-            }
-
-            return new PdfSignatureInfo
-            {
-                FieldName = info.FieldName,
-                SubFilter = info.SubFilter,
-                SignerName = info.SignerName,
-                Reason = info.Reason,
-                Location = info.Location,
-                ClaimedSigningTime = info.ClaimedSigningTime,
-                SignerCertificate = info.SignerCertificate,
-                SignedLength = info.SignedLength,
-                CoversWholeDocument = info.CoversWholeDocument,
-                CertificateChainValid = info.CertificateChainValid,
-                Timestamp = info.Timestamp,
-                IntegrityValid = integrity,
-                Errors = errors,
-                IsValid = integrity && errors.Count == 0
-            };
+            return new SignatureVerdict { Integrity = integrity, Errors = errors, Signer = check.Signer, Timestamp = timestamp, ChainValid = chainValid };
         }
 
         private static PdfSignatureInfo Clone(PdfSignatureInfo info, IReadOnlyList<string> errors, bool isValid)
@@ -469,9 +475,9 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return $"The signature is over content of the type {field ?? "(unreadable)"}, not over data ({DataContentTypeOid}).";
             }
 
-            // Both sub-filters that are read here are detached signatures. Where the structure also carries content, the
-            // two CMS libraries do not digest the same bytes: Bouncy Castle takes the bytes of the document, the platform
-            // takes the carried content first and the bytes of the document after it.
+            // Both sub-filters that are read here are detached signatures. Where the structure also carries content and has no
+            // signed attributes, the two CMS libraries do not digest the same bytes: Bouncy Castle takes the bytes of the document,
+            // the platform takes the carried content first and the bytes of the document after it.
             if (carriesContent)
             {
                 return "The signature carries content of its own; the signature of a document is detached.";
@@ -525,6 +531,13 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return (outer, null, false);
             }
         }
+
+        /// <summary>
+        /// The reason why a CMS structure of a document (a signature, or the token of its time stamp) goes to no CMS library; null
+        /// when it may. Both validators ask it before each decoding, so one file has one answer.
+        /// </summary>
+        private protected static string? StructureError(byte[] cms, string what, SignedDocument document) =>
+            CmsBounds.Error(cms, what, document.Budget) ?? SignerAlgorithms.Error(cms, what);
 
         /// <summary>The object identifier in an encoded attribute value; null when the value is not one.</summary>
         private protected static string? ReadObjectIdentifier(byte[] value)
@@ -711,25 +724,6 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
 
             return null;
-        }
-
-        private static PdfSignatureInfo Copy(PdfSignatureInfo info, long? signedLength = null, bool? coversWhole = null,
-            X509Certificate2? certificate = null, PdfTimestampInfo? timestamp = null, bool? chainValid = null)
-        {
-            return new PdfSignatureInfo
-            {
-                FieldName = info.FieldName,
-                SubFilter = info.SubFilter,
-                SignerName = info.SignerName,
-                Reason = info.Reason,
-                Location = info.Location,
-                ClaimedSigningTime = info.ClaimedSigningTime,
-                SignerCertificate = certificate ?? info.SignerCertificate,
-                SignedLength = signedLength ?? info.SignedLength,
-                CoversWholeDocument = coversWhole ?? info.CoversWholeDocument,
-                CertificateChainValid = chainValid ?? info.CertificateChainValid,
-                Timestamp = timestamp ?? info.Timestamp
-            };
         }
 
         /// <summary>

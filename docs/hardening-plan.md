@@ -179,7 +179,9 @@ Done in 11.3.0 after a study of how to hold secrets in process memory (2027-01-0
 
 To do. Every item below is not started and needs the owner's go-ahead. They were graded low. An item is named here by its subject only; the description and the measurements are not in this repository until the item is fixed.
 
-- [ ] PDF validation: the cost of the work for a document with many signature fields. Effort: S.
+- [x] PDF validation: the cost of the work for a document with many signature fields (done on 2027-01-02 for 11.3.0, on the owner's order). The validators digested the whole document for each signature, so 100 signatures of 48 MB cost 14 seconds with Bouncy Castle, genuine or not. Now `SignedDocument` keeps the digest of the bytes before each `/Contents` gap, `PdfSignatureBudget` bounds the digested bytes and the RSA keys of a document, fields that name one signature share its check, and `CmsBounds` bounds one CMS structure. With the same order: the walk through the form fields ended after 10,000 fields and said nothing; it reads 500,000 now and refuses more. Tests: `SignatureWorkTests`, `SignedAttributesTests`, `CmsBoundsTests`, `FormFieldWalkTests`. Old and new code gave the same verdict for 75,496 documents (39 kinds of signature, whole and damaged), except for the signatures with two digest attributes, which the platform class refuses now, and for 28 damaged files in which the two digest algorithms of a signer are not the same, which the Bouncy Castle class refuses now.
+  An independent read-only review of this change (2027-01-02, agent `hostile-input-reviewer`) gave three points that are corrected in the same commit. The Bouncy Castle class believed the digest that the signature algorithm names while the policy read another field, in 11.2.0 already and after the change in more cases (`SignerAlgorithms`, tests: `SignerAlgorithmsTests`; register entry HEIM-2027-002). Elements without content in a CMS structure, slow digest algorithms, large RSA exponents and skipped form fields cost more time than the budgets counted (tests in `SignatureWorkTests` and `FormFieldWalkTests`). One low point of that review is open; it is the next item. The corrections were not read by an independent party.
+- [ ] PDF validation: the bound for certificate revocation lists in a CMS structure (low). Effort: S.
 - [ ] PDF validation: which entries of a signature dictionary are authenticated, in the result type and in its documentation. Effort: S.
 - [ ] PDF validation: SHAKE256 and a SHA-3 message imprint are not on the lists of accepted algorithms (Ed448, SLH-DSA-SHAKE). Test, then decide. Effort: S.
 - [ ] PDF validation: say in the documentation of `PdfValidationOptions` what trust in a time-stamp authority covers, and that revocation is not checked by default. Effort: S.
@@ -226,12 +228,17 @@ Mutations on Windows, `net11.0`: 39 were tried, each one check of these fixes ta
 
 Not done for these fixes: the attacker's pass that the rule for code that reads data from outside asks for. The agent for it did not return a result, and the review by reading above took its place.
 
-What stays after these fixes: the largest RSA key that passes (8192 bits) costs Bouncy Castle about half a second for each signature, and a document can have 100 signature fields (the first item of the list above).
+What stays after these fixes: the largest RSA key that passes (8192 bits) costs Bouncy Castle about half a second. The keys of one document have a limit together since the first item of the list above was done: 108 keys of 4096 bits or 13 of 8192 bits, about 8 seconds with Bouncy Castle and less than 0.1 seconds with the platform class.
+
+A later review of the PDF parser (2027-01-02), register entry HEIM-2027-007, done in 11.3.0 on the owner's order of that day:
+
+- [x] The parser had a limit for one object and none for a document, so small files cost much processor time and memory. `PdfReadBudget` counts the bytes that are read, the bytes that are decoded and the dictionary entries of a whole document (commit `df0be49`; tests: `PdfReadBudgetTests`). The review of that correction found four more ways, which are corrected in the same commit. The work for the signatures is the first item of the list above.
+- [x] A signed document longer than 2 GB got wrong offsets and no error. It is refused before the first byte is written.
 
 To do. Not started; each needs the owner's go-ahead. Named by subject only.
 
 - [ ] PDF validation: the two validators give different answers for some damaged files (finding 5, low). Effort: M.
-- [ ] Time-stamp clients: the same reading of a damaged token in both clients (finding 6, low; it is the sixth item of the list above).
+- [ ] Time-stamp clients: the same reading of a damaged token in both clients (finding 6, low; it is the seventh item of the list above).
 - [ ] Signers and key encapsulation: the public key that the caller gives goes to the decoder of Bouncy Castle without a check of its type (the review named these places and did not run them). Their exception types are pinned by tests, so a check changes what a caller sees. Effort: S.
 - [ ] Hybrid decryption: the parameters of an EC key in the classical encapsulation (the review of the fixes named it and did not run it). A test pins that such a key is read today, and a recipient key of that form makes ciphertexts of that form, so a check needs a decision on earlier ciphertexts. Effort: S.
 - [ ] PDF validation and time-stamp clients: the two stacks apply the key bound at different points of their checks, so an input with two defects gets the same verdict with another message (part of finding 5).

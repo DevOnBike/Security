@@ -52,7 +52,8 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// </summary>
         /// <param name="token">The encoded token (CMS SignedData).</param>
         /// <param name="whose">Start of the sentence.</param>
-        public static UnfitTokenSigner? UnfitSignerOf(byte[] token, string whose)
+        /// <param name="whenFit">Gets the certificate when its key may go to a library.</param>
+        public static UnfitTokenSigner? UnfitSignerOf(byte[] token, string whose, Action<X509Certificate2>? whenFit = null)
         {
             try
             {
@@ -60,8 +61,15 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 cms.Decode(token);
 
-                if (cms.SignerInfos.Count != 1 || cms.SignerInfos[0].Certificate is not { } named || Error(named, whose) is not { } error)
+                if (cms.SignerInfos.Count != 1 || cms.SignerInfos[0].Certificate is not { } named)
                 {
+                    return null;
+                }
+
+                if (Error(named, whose) is not { } error)
+                {
+                    whenFit?.Invoke(named);
+
                     return null;
                 }
 
@@ -106,6 +114,26 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             return $"{whose} key is of the type {algorithm ?? "(none)"}, which is not verified " +
                    "(RSA, EC, Ed25519, Ed448, ML-DSA, SLH-DSA and DSA are).";
+        }
+
+        /// <summary>The sizes of the two numbers of the RSA key of <paramref name="certificate"/>; zeros when the key has another type or cannot be read.</summary>
+        public static (int Modulus, int Exponent) RsaBits(X509Certificate2 certificate)
+        {
+            if (certificate.PublicKey is not { Oid.Value: Rsa or RsaPss, EncodedKeyValue.RawData: { } key })
+            {
+                return default;
+            }
+
+            try
+            {
+                var numbers = new AsnReader(key, AsnEncodingRules.BER).ReadSequence();
+
+                return (Bits(numbers.ReadIntegerBytes().Span), Bits(numbers.ReadIntegerBytes().Span));
+            }
+            catch (AsnContentException)
+            {
+                return default;
+            }
         }
 
         /// <summary>ML-DSA-44/65/87 are 2.16.840.1.101.3.4.3.17 to .19, the twelve SLH-DSA parameter sets are .20 to .31.</summary>

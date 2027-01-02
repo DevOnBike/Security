@@ -73,12 +73,13 @@ Status of this file:
     time-stamp authority they report the time stamp as not valid, so
     `IsValid` is false while `IntegrityValid` stays true (`CHANGELOG.md`,
     the same section).
-  - What stays after it, as `CHANGELOG.md` states: a key at the limit
-    costs the Bouncy Castle classes about half a second of processor time
-    for each signature, and one document can hold many signature fields
-    (`docs/hardening-plan.md`, section "Findings of the security review
-    before 11.3.0 (2027-01-02)", gives the number). The sum for one
-    document was not measured for this file.
+  - What stays after it, as `CHANGELOG.md` states (corrected later on
+    2027-01-02; until then this point gave half a second for each
+    signature, and no sum): the RSA keys of one document have a limit
+    together, 108 keys of 4096 bits or 13 of 8192 bits. They cost the
+    Bouncy Castle classes about 8 seconds of processor time (108 keys of
+    4096 bits). A document above the limit is refused with
+    `MalformedPdfException`.
   - The content type of a PDF signature. Validation refuses a signature
     whose CMS content type is not `id-data`, in the structure and in the
     signed attribute (`ContentTypeError` in
@@ -261,6 +262,10 @@ and the evidence are.
    `FormatException`. The default is 256 MiB, which is large for a server
    that takes uploads: set it to the largest document the application
    expects, and limit how many documents are validated at once. (P2-1)
+   In 11.1.0 and 11.2.0 a small document can cost much processor time and
+   memory too (HEIM-2027-007), and this setting does not stop it: validate
+   documents from others in a process that has limits of its own until
+   11.3.0 is released.
 7. **One key, one context.** The AEAD interfaces take no associated data. A
    ciphertext made for one purpose can be presented for another purpose under
    the same key. Use a separate key for each purpose. (P8-3)

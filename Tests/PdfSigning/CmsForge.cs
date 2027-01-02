@@ -45,15 +45,21 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 return encoded;
             }
 
-            var info = ContentInfo.GetInstance(Asn1Object.FromByteArray(encoded));
-            var data = SignedData.GetInstance(info.Content);
+            return WithAlgorithms(encoded, aliasOid, null);
+        }
+
+        /// <summary>
+        /// <paramref name="cms"/> with another name of the digest algorithm and, when it is given, of the signature algorithm of its signer.
+        /// Both fields are outside what the signature covers.
+        /// </summary>
+        public static byte[] WithAlgorithms(byte[] cms, string digestOid, string signatureOid)
+        {
+            var data = SignedData.GetInstance(ContentInfo.GetInstance(Asn1Object.FromByteArray(cms)).Content);
             var signerInfo = SignerInfo.GetInstance(data.SignerInfos[0]);
-            var alias = new AlgorithmIdentifier(new DerObjectIdentifier(aliasOid), DerNull.Instance);
-
-            var relabelled = new SignerInfo(signerInfo.SignerID, alias, signerInfo.SignedAttrs,
-                signerInfo.SignatureAlgorithm, signerInfo.Signature, signerInfo.UnsignedAttrs);
-
-            var rebuilt = new SignedData(new DerSet(alias), data.EncapContentInfo, data.Certificates, data.CRLs, new DerSet(relabelled));
+            var digest = new AlgorithmIdentifier(new DerObjectIdentifier(digestOid), DerNull.Instance);
+            var signature = signatureOid is null ? signerInfo.SignatureAlgorithm : new AlgorithmIdentifier(new DerObjectIdentifier(signatureOid), DerNull.Instance);
+            var relabelled = new SignerInfo(signerInfo.SignerID, digest, signerInfo.SignedAttrs, signature, signerInfo.Signature, signerInfo.UnsignedAttrs);
+            var rebuilt = new SignedData(new DerSet(digest), data.EncapContentInfo, data.Certificates, data.CRLs, new DerSet(relabelled));
 
             return new ContentInfo(CmsObjectIdentifiers.SignedData, rebuilt).GetEncoded("DER");
         }
@@ -192,30 +198,6 @@ namespace DevOnBike.Security.Tests.PdfSigning
         }
 
         /// <summary>
-        /// A genuine RSA signature over <paramref name="carried"/> followed by <paramref name="content"/>, in a structure
-        /// that carries <paramref name="carried"/> as its own content: what somebody has who holds a signature of the
-        /// signer over a longer message that ends with the bytes of a document.
-        /// </summary>
-        public static byte[] SignWithCarriedContent(byte[] carried, byte[] content, X509Certificate2 signer)
-        {
-            var certificate = new X509CertificateParser().ReadCertificate(signer.RawData);
-
-            using var rsa = signer.GetRSAPrivateKey()!;
-
-            var generator = new CmsSignedDataGenerator();
-
-            generator.AddSigner(PrivateKeyFactory.CreateKey(rsa.ExportPkcs8PrivateKey()), certificate, CmsSignedGenerator.DigestSha256);
-            generator.AddCertificates(CollectionUtilities.CreateStore(new[] { certificate }));
-
-            var cms = generator.Generate(new CmsProcessableByteArray([.. carried, .. content]), false).GetEncoded("DER");
-            var data = SignedData.GetInstance(ContentInfo.GetInstance(Asn1Object.FromByteArray(cms)).Content);
-            var rebuilt = new SignedData(data.DigestAlgorithms, new ContentInfo(CmsObjectIdentifiers.Data, new DerOctetString(carried)), data.Certificates,
-                data.CRLs, data.SignerInfos);
-
-            return new ContentInfo(CmsObjectIdentifiers.SignedData, rebuilt).GetEncoded("DER");
-        }
-
-        /// <summary>
         /// A genuine detached RSA signature over <paramref name="content"/> whose signed attributes hold a message digest
         /// and no <c>content-type</c> attribute.
         /// </summary>
@@ -345,7 +327,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             return X509CertificateLoader.LoadCertificate(self.GetEncoded());
         }
 
-        private const string Sha1Oid = "1.3.14.3.2.26";
+        public const string Sha1Oid = "1.3.14.3.2.26";
 
         private static Org.BouncyCastle.X509.X509Certificate SelfSigned(string subject, AsymmetricKeyParameter key, string algorithm,
             Action<X509V3CertificateGenerator> setPublicKey)

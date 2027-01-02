@@ -344,11 +344,35 @@ namespace DevOnBike.Heimdall.Exceptions
             }
         }
 
+        internal static void ThrowIfTooManyFields([DoesNotReturnIf(true)] bool tooMany)
+        {
+            if (tooMany)
+            {
+                throw new MalformedPdfException($"Malformed PDF: its form has more than {PdfLimits.MaxFormFields} fields.");
+            }
+        }
+
         internal static void ThrowIfTooManySignatures([DoesNotReturnIf(true)] bool tooMany)
         {
             if (tooMany)
             {
                 throw new MalformedPdfException($"Malformed PDF: more than {PdfLimits.MaxSignatures} signatures.");
+            }
+        }
+
+        internal static void ThrowIfSignaturesCostTooMuch([DoesNotReturnIf(true)] bool tooMuch)
+        {
+            if (tooMuch)
+            {
+                throw new MalformedPdfException("Malformed PDF: its signatures make the reader digest the same bytes many times.");
+            }
+        }
+
+        internal static void ThrowIfKeysCostTooMuch([DoesNotReturnIf(true)] bool tooMuch)
+        {
+            if (tooMuch)
+            {
+                throw new MalformedPdfException("Malformed PDF: the RSA keys of its signatures are too many and too large to be checked.");
             }
         }
 

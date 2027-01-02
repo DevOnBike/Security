@@ -95,9 +95,9 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Assert.True(found.Count == 0, "a text of a library goes into a text of ours without LibraryText: " + string.Join(" | ", found));
 
-            // control: the places exist (5 in the shared validator, 1 chain status, 1 sub-filter, 2 and 2 in the subclasses, 1 in InvalidTimestampException, 1 in UnsupportedPdfException,
+            // control: the places exist (5 in the shared validator, 1 chain status, 1 sub-filter, 2 and 2 in the subclasses, 2 in SignedAttributes, 3 in SignerAlgorithms (3 identifiers of a document on 2 lines), 1 in InvalidTimestampException, 1 in UnsupportedPdfException,
             // 3 identifiers of a PFX file in UnsupportedAlgorithmException)
-            Assert.Equal(16, viaTheRule);
+            Assert.Equal(21, viaTheRule);
         }
 
         // control of the search itself: it reports the forms that it is for, and not the form that is correct

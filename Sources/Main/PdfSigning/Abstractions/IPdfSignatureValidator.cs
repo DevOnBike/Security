@@ -18,7 +18,8 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
     /// </para>
     /// <para>
     /// A document whose structure cannot be read raises <see cref="MalformedPdfException"/>, an encrypted one
-    /// <see cref="UnsupportedPdfException"/>. A signature that is wrong does not raise an exception: it is in the result with
+    /// <see cref="UnsupportedPdfException"/>. A document with more than 100 signatures, or one that makes its reader do much
+    /// more work than its size says, raises <see cref="MalformedPdfException"/> too: it is never validated in part. A signature that is wrong does not raise an exception: it is in the result with
     /// <see cref="PdfSignatureInfo.IsValid"/> false and the reasons in <see cref="PdfSignatureInfo.Errors"/>. Check
     /// <see cref="PdfSignatureInfo.IsValid"/> of every entry, and that there is an entry at all: the result for an
     /// unsigned document is an empty list, not an error.

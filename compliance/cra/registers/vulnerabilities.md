@@ -22,6 +22,7 @@ Rules:
 | HEIM-2027-004 | 2027-01-02 | Security review before the release of 11.3.0, part 1 ([security-reviews.md](security-reviews.md), review 1, finding 2) | 11.2.0 (the reviewer's statement, as the main session relayed it), in the classes `HybridDecryptor` and `PqcEnvelopedCryptoService`. The earlier versions that contain these classes were not examined; the first affected version was not determined | Not rated: the owner did not rate it. Reviewer's grade: medium. No severity is proposed in this file | Owner's instruction of 2027-01-02 (typed in the main session, as the main session relayed it; not verified): fix findings 1 to 4 of the review. That instruction is the triage decision. State later on 2027-01-02 (corrected that day; until then the row said "open. No triage decision, no fix, no go-ahead for a fix"): the fix and its tests are in the working tree of branch `cra-file`; not committed when this row was written, not merged, not released. Open: an independent review of the fix (none is complete), the result of the mutation runs, the full test suites and CI for this state, the merge and the publication (each needs the owner's go-ahead). Not decided: whether the entry gets an advisory | 11.3.0, not released | None |
 | HEIM-2027-005 | 2027-01-02 | The same review (finding 3) | 11.2.0 (the same statement), in `BouncyCastlePdfSignatureValidator`. The earlier versions that contain PDF signature validation were not examined; the first affected version was not determined | Not rated: the owner did not rate it. Reviewer's grade: medium. No severity is proposed in this file | The same instruction and the same state as HEIM-2027-004 (corrected later on 2027-01-02; until then the row said "open. No triage decision, no fix, no go-ahead for a fix") | 11.3.0, not released | None |
 | HEIM-2027-006 | 2027-01-02 | The review of the fixes for findings 1 to 4 of the security review before 11.3.0, by the agent `reviewer` of this project (its point 1, which it suspected and did not run; [security-reviews.md](security-reviews.md), section 1.12). A test of the main session then showed it | 11.2.0, in PDF signature validation (the main session's statement). The earlier versions that contain PDF signature validation were not examined; the first affected version was not determined | Not rated: the owner did not rate it, and no severity is proposed in this file. The reviewer's labels are in the notes | No decision of the owner for this finding was relayed: the owner's instruction of 2027-01-02 names findings 1 to 4. The main session fixed it with the other points of that review. State on 2027-01-02: the fix and its test are in the working tree of branch `cra-file`; not committed when this row was written, not merged, not released. Open: the owner's decision and rating, an independent review of the fix (none was made), the full test suites and CI for this state, the merge and the publication. Not decided: whether the entry gets an advisory | 11.3.0, not released | None |
+| HEIM-2027-007 | 2027-01-02 | Internal, as the main session relayed it: the review of the PDF parser of 11.3.0 before the release, an independent read-only review of its first correction, and a measurement of the signature check by the main session | 11.1.0 and 11.2.0, in PDF validation and signing. 11.1.0 is the first affected version: 11.0.0 has no PDF signing. Determined on 2027-01-02 (notes) | Proposal, not approved by the owner: CVSS 4.0 base score 8.7 (High). See "Proposed severity" | Owner's decision of 2027-01-02 (typed in the main session, as the main session relayed it; not verified): one entry for these findings, with a proposed score. State on 2027-01-02: the first part of the fix is in commit `df0be49`, pushed to branch `cra-file` (pull request #14); the second part and its tests follow it on the same branch. Not merged, not released. Open: an independent read of the last corrections, CI for the second part, the merge and the publication (each needs the owner's go-ahead), the owner's approval of the proposed score. Not decided: whether the entry gets an advisory or a CVE identifier | 11.3.0, not released | None |
 
 ## Notes
 
@@ -148,6 +149,8 @@ Rules:
   from the review of those fixes ("The entries of 2027-01-02, after the
   review of the fixes" below). It has no proposed severity and no first
   affected version either.
+  The tenth entry of the same day, HEIM-2027-007, has a proposed severity,
+  not approved, and a first affected version ("HEIM-2027-007" below).
 - No report has been received from outside the project (the same query, read
   on 2026-12-22 and again on 2027-01-01, and on 2027-01-02). The mailbox of
   the e-mail contact was not read for this file.
@@ -549,6 +552,72 @@ read in the working tree.
   2027 do. The rule stands as it is written; the owner decides whether it
   changes.
 
+### HEIM-2027-007 (2027-01-02)
+
+Statements about measurements, reviews and mutation runs are the main
+session's and were not verified, except where a note says "read for this
+file".
+
+- **What it is.** Processor time and memory that one PDF document can cost
+  in validation and signing. `CHANGELOG.md`, section 11.3.0, "Security",
+  describes it in the two entries that name HEIM-2027-007. This file adds
+  no detail. It was not reported from outside, and no check for
+  exploitation was made
+  ([07-vulnerability-handling.md](../07-vulnerability-handling.md),
+  section 3, step 5).
+- **What it does not hold.** The defect of signing a document just below
+  2 GB has no entry; it is in `CHANGELOG.md` only.
+- **Affected versions.** Measured with the packages of nuget.org in a Linux
+  container with 3 GB of memory and .NET 10: with 11.1.0 and with 11.2.0
+  one small file ended `Validate` with `OutOfMemoryException`, and another
+  one was not finished after 45 seconds. Signing, measured in the same way:
+  a file of 61,607 bytes made both versions allocate 475 MiB for one
+  signature. Read for this file, in the local package cache: the
+  assembly of 11.0.0 has no PDF signing, and those of 11.1.0 and 11.2.0
+  have it.
+- **Fix.** Part 1, the parser: `PdfReadBudget` (commit `df0be49`). Part 2,
+  the signature check and the walk through the form fields:
+  `SignedDocument`, `PdfSignatureBudget`, `CmsBounds`, `SignerAlgorithms` and
+  `PdfStructure.ReadFields`, all in `Sources/Main/PdfSigning/`.
+- **Tests**, read in the working tree, in `Tests/PdfSigning/`:
+  `PdfReadBudgetTests.cs` (part 1), `SignatureWorkTests.cs`,
+  `CmsBoundsTests.cs`, `FormFieldWalkTests.cs`, `SignedAttributesTests.cs`
+  and `SignerAlgorithmsTests.cs` (part 2). Mutation runs of part 2 on
+  Windows with `net11.0`: 75 tried, each made a test fail, four of them
+  only after a test was added or made exact. For part 1 the message of commit `df0be49` names one check that no
+  test pins: the exact width of the margin of the budget.
+- **CI, read for this file.** Runs 53341401086 ("Tests", Linux and Windows)
+  and 53341401080 ("CRA evidence") ended with success on commit `9e6a895`,
+  which holds part 1. No run exists for part 2. The macOS job was skipped.
+- **Review.** Part 1 had an independent read-only review. It led to four
+  more corrections, which are in the same commit; no independent read of
+  them was relayed to this file. Part 2 had one on 2027-01-02, by the agent
+  `hostile-input-reviewer` of this project, before the commit. Its points
+  on processor time are corrected with part 2. Its first point is about the
+  verdict and not about processor time: it is one more way past the policy
+  for weak digests, which is the subject of HEIM-2027-002 (`CHANGELOG.md`,
+  section 11.3.0, "Security"). The main session ran it against the released
+  11.1.0 and 11.2.0: the Bouncy Castle validator of both gives "valid", and
+  the platform one does not. No row was added and no rating was changed;
+  both are the owner's decisions. The corrections were read by no
+  independent party. Neither review has a record in
+  [security-reviews.md](security-reviews.md).
+- **Workaround for users of 11.2.0.** None is complete. A lower
+  `PdfValidationOptions.MaxDocumentLength` does not help against the small
+  files. An application can validate in a separate process that has limits
+  of its own.
+- **Time targets.** The owner gave the order to fix both parts on
+  2027-01-02 (`docs/hardening-plan.md`). Counted from that day, a fixed release is due by 2027-02-01 for severity high and by
+  2027-04-02 for severity medium.
+- **The rule of this file was not kept, again.** The fix was made on the
+  public branch and not in the private fork of an advisory, and
+  `CHANGELOG.md`, `docs/hardening-plan.md` (part 2 only) and the names of
+  the tests describe the findings before 11.3.0 is released. No private advisory
+  exists (query of 2027-01-02: an empty list).
+- **Correction for HEIM-2027-004 to HEIM-2027-006.** Their rows say "not
+  committed when this row was written". Their fixes are in commit
+  `673ff9c` of 2027-01-02, on branch `cra-file`; not merged, not released.
+
 ## Proposed severity
 
 **Proposal, not approved by the owner.** The owner asked for it on
@@ -570,6 +639,11 @@ the repository; the same installation gave 8.7, 6.9 and 6.3 again for the
 three vectors of 2026. The grades "high" and "medium" in the rows are the
 reviewers' grades. They are not CVSS ratings, and for HEIM-2027-002 the
 proposed score and the grade differ.
+
+The proposal for HEIM-2027-007 is the main session's, made on 2027-01-02 on
+the owner's decision of that day. The scores 8.7 and 6.9 were computed with
+the same package and computed once more for this file. For this entry, unlike
+the others, crafted files were run against the released versions (notes).
 
 A library has no fixed deployment, so each score needs an assumed one. The
 environment of a real application can raise or lower it. Each entry groups
@@ -793,3 +867,28 @@ assumptions:
   scored. The key is given by the calling code, and no input of an attacker
   is part of the finding. The effect of such a mistake is high: the stream
   is only as strong as the key.
+
+### HEIM-2027-007
+
+| Item | Value |
+| --- | --- |
+| Proposed vector | `CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N` |
+| Proposed base score | 8.7 (High) |
+| Finding scored | One small document that exhausts the memory of the process |
+| Assumed deployment | A server application that validates PDF documents from untrusted parties with 11.2.0 |
+
+Reasoning, as the main session gave it. The attacker sends one document to
+the application (AV:N, AC:L, AT:N, PR:N, UI:N). The memory of the process is
+shared, so one document can stop the work of all users of the process
+(VA:H). No document is read or changed by it (VC:N, VI:N).
+
+Assumptions, not derived from the repository:
+
+- VA:H. The measurement showed that the call ends with
+  `OutOfMemoryException`; whether other work of the same process fails with
+  it was not relayed to this file. An application that validates in a
+  separate process with limits is nearer to VA:L, which gives 6.9 (Medium).
+- UI:N. The server validates without a person.
+
+The findings of the group that cost processor time only, and signing, were
+not scored one by one.

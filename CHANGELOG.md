@@ -8,7 +8,8 @@ Only the 11.x line is supported ([SECURITY.md](SECURITY.md)).
 Security fixes for eight findings of a review of the released 11.2.0 (register entries HEIM-2027-001 to
 HEIM-2027-003 in `compliance/cra/registers/vulnerabilities.md`), and for four findings of the review before this
 release with what the review of those fixes found (HEIM-2027-004 to HEIM-2027-006, and the PDF entry on the content
-type under "Security", which has no register entry). No data format changed: 11.3.0 reads what 11.2.0
+type under "Security", which has no register entry), and for the work that one PDF document can cost
+(HEIM-2027-007). No data format changed: 11.3.0 reads what 11.2.0
 wrote, and 11.2.0 reads what 11.3.0 writes. The version is a minor one because it also adds public classes:
 `SecretVault` with `SealedSecret`, and the exception types of the library (under "Added"). No version 11.2.1
 exists.
@@ -131,6 +132,34 @@ first one stops a build, and the second and the third one can.
   their signatures were missing in the result. In the tests a form of 9,000 fields that is signed three times
   passes, as separate objects and in one object stream. Validation also refuses a signature whose `/Name`, `/Reason`,
   `/Location`, `/M` or `/SubFilter` is longer than 256 KiB in the file.
+- **PDF signing and validation read all fields of a form, or they refuse the document.** Before, the walk through the
+  fields ended after 10,000 fields and below 16 levels, and said nothing. The validators then returned no signature for a
+  document that was signed, and a signer could give its new field a name that was taken. Now a form can have 500,000
+  fields at any depth (counted where the form or a parent lists them). A form with more raises `MalformedPdfException`.
+- **PDF validation refuses a document whose signatures cost too much work**, with `MalformedPdfException`. The signatures
+  of a document can make the reader digest 256 MiB plus eight times the length of the document. A document that was
+  signed again and again costs two times its length, with 100 signatures too. To pass the limit, a document needs signatures
+  that cover the same bytes in different ways, or more than four signatures without signed attributes over more than
+  128 MiB (a library must read the whole document for each of these). Other work counts there as bytes: each element of a CMS
+  structure as 4096, each check with an RSA key by the size of its two numbers, and a byte for a digest algorithm that is
+  slow or not known (MD2, for example) as 32, so a document above 10 MB with such a signature and no others is refused. The RSA keys of a document have a limit
+  together: 108 keys of 4096 bits, or 13 of 8192 bits; a certificate that occurs more than once counts once.
+  A form with many thousands of damaged fields is refused too: each part that the parser skips counts as 512 bytes read.
+- **PDF validation refuses a signature or a time-stamp token whose signer names two digest algorithms.** A signer names
+  its digest algorithm in two places, and neither is inside the signature: the `digestAlgorithm` field, and the
+  signature algorithm where that one names a digest (`sha256WithRSAEncryption`, `ecdsa-with-SHA256`, the parameters of
+  RSASSA-PSS). RFC 8933 requires the same algorithm in both. Such a signature has `IntegrityValid = false` and the reason in `Errors`, and
+  such a token makes the time stamp invalid. `AllowWeakAlgorithms` does not turn this off. Before, `BouncyCastlePdfSignatureValidator` accepted
+  such signatures (see "Security"), and `MicrosoftPdfSignatureValidator` refused them. A signature algorithm that
+  the validators do not know is refused in the same way. The signers of this library write one algorithm.
+- **PDF validation refuses a CMS structure above 16 MiB or with more than 10,000 parts** (certificates, revocation data,
+  signers, attributes and their values), for a signature and for a time-stamp token. Such a signature has
+  `IntegrityValid = false` and the reason in `Errors`; such a token makes the time stamp invalid.
+- **`MicrosoftPdfSignatureValidator` refuses a signature with two digest attributes.** RFC 5652 allows one with one value.
+  Before, it accepted several that were equal. `BouncyCastlePdfSignatureValidator` always refused them.
+- **`BouncyCastlePdfSignatureValidator` no longer blames the signature for a time-stamp authority whose RSA key is not one**
+  (its modulus has a small factor). `IntegrityValid` is true for a genuine signature, and the time stamp is invalid, as in
+  the platform class. `IsValid` is false as before.
 - **PDF signing refuses a document whose signed form is longer than 2 GB**, with `UnsupportedPdfException` and before it
   writes a byte. Before, the stream and path overloads wrote a file with wrong offsets and reported no error. A
   document of 2,147,418,112 bytes or more (64 KB below 2 GB) is refused from the start; the last 64 KB before 2 GB
@@ -176,7 +205,12 @@ first one stops a build, and the second and the third one can.
   signer certificate valid; an authority that did not finish its answer blocked `Sign`; the Bouncy Castle client
   accepted a token whose signature did not verify. Found by the review of these fixes and corrected with them: the
   policy did not look at the time-stamp token, a token of the future made a certificate valid before its time, and
-  a signer key of a type other than RSA or EC had no size rule.
+  a signer key of a type other than RSA or EC had no size rule. One more way past the same policy was found on 2027-01-02, by
+  the review of the signature check: Bouncy Castle digests with the algorithm that the signature algorithm names, and the policy read the
+  `digestAlgorithm` field, which anybody can change. So `BouncyCastlePdfSignatureValidator` of 11.2.0 reports a genuine
+  signature over SHA-1 or MD5 as valid when that field says SHA-256 (run against the released package), and it does not look at
+  the algorithms of a time-stamp token at all. `MicrosoftPdfSignatureValidator` refuses such a file. Who could use it: somebody who finds a collision
+  for a document that the signer signed with SHA-1 or MD5; the signature of another message cannot be made with it.
 - Processor time for a key that the sender chooses (HEIM-2027-004, HEIM-2027-005; found by the security review
   before this release). Bouncy Castle checks a public key with arithmetic before it uses the key, and the time grows
   with the cube of the key size. A ciphertext for `HybridDecryptor` or `PqcEnvelopedCryptoService` whose classical
@@ -185,8 +219,9 @@ first one stops a build, and the second and the third one can.
   `BouncyCastlePdfSignatureValidator` 4 to 9 seconds. The same review found the defect in code that this branch had
   added and that no released version has: `BouncyCastleTimestampClient` verifies the token since this version, and
   one answer of 5 KB with such a key cost 4.5 seconds after the deadline of the request. All three now read the
-  type and the size of the key first. What stays: the largest RSA key that passes (8192 bits) costs Bouncy Castle
-  about half a second for each signature.
+  type and the size of the key first. What stays: the RSA keys that one document can bring cost Bouncy Castle about
+  8 seconds together (108 keys of 4096 bits; see "Read before you update"). `MicrosoftPdfSignatureValidator` needs less
+  than 0.1 seconds for them.
 - PDF validation, content type (the same review; graded low): neither validator required the CMS content type
   `id-data`, so a signature that a key made for another protocol counted as the signature of a document when it
   covered the same bytes. The default check of the certificate purpose still refused a time-stamping or
@@ -207,8 +242,8 @@ first one stops a build, and the second and the third one can.
   For a time-stamp token that the CMS code of Bouncy Castle refused, `Timestamp.Error` and the message of the
   exception of `BouncyCastleTimestampClient` held that library's exception with its stack trace. No forged "valid"
   answer came from any of the three.
-- Processor time and memory for a small PDF (found by the review of this version on 2027-01-02, in code that 11.2.0 has
-  too; not rated, no register entry). The parser had limits for one object and not for a document. An object stream
+- Processor time and memory for a small PDF (HEIM-2027-007; found by the review of this version on 2027-01-02, in code that
+  11.1.0 and 11.2.0 have too). The parser had limits for one object and not for a document. An object stream
   that the parser refused was decoded again for each field that named it: a file of 69,557 bytes cost 24 seconds.
   Form fields whose strings never end were each read to the end of the file: 8 MB cost 38 seconds. One array that
   500 fields name cost 13 seconds for 440 KB. A dictionary of empty keys in a stream took 1.8 GB of memory for
@@ -216,7 +251,16 @@ first one stops a build, and the second and the third one can.
   correction led to four more, which are corrected too. One long `/Name` that 100 signature fields share took 20 GB of memory in
   the validator for 62 KB. An array of empty names or empty arrays, object numbers that all fall into one chain of a hash
   table, and a page tree that names one large node many times had no end within 45 seconds, or took 17 seconds, for files of 65 KB to 710 KB.
-  The worst file below 1 MB that is known for this version costs less than 2 seconds and less than 600 MB.
+  The worst file below 1 MB that is known for the parser of this version costs less than 2 seconds and less than 600 MB.
+- Processor time for a PDF with many signatures (HEIM-2027-007 too). Each signature covers the document from its first
+  byte, and the validators copied and digested all of it for each signature. 100 signature fields that name one signature over 47 MB
+  cost `BouncyCastlePdfSignatureValidator` 14 seconds and `MicrosoftPdfSignatureValidator` 2.5 seconds, and a genuine
+  document of 48 MB with 100 valid signatures cost the same. The signatures now share the digest of the bytes before
+  them, and fields that name one signature share its check: the genuine document takes 0.2 and 0.1 seconds. Before, 100
+  certificates with different RSA keys of 8192 bits cost Bouncy Castle 54 seconds for 380 KB, and a CMS structure of 10 MB with millions of
+  empty certificates took 2.8 GB of memory. 100 fields that name one structure with 3300 empty attributes cost the platform class on
+  Windows 10 seconds for 0.1 MB, and 100 fields with an MD2 signature cost Bouncy Castle more than 15 seconds for 20 MB; both now end
+  in less than a second.
 - PDF signing of a document just below 2 GB (the same review): see "Read before you update". Nobody can forge a signature
   with it; the signed file was broken, and the caller did not know.
 - Symmetric encryption and random numbers (HEIM-2027-003): the streaming AEAD accepted an empty or short key;

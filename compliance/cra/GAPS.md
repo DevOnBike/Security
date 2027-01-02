@@ -61,6 +61,10 @@ How to read this file:
   (new sub-point g), item G-II-1 (sub-point c), item G-II-2 (sub-point a),
   item G-II-3 (sub-points h and j) and item G-H (sub-point g). No item was
   added, and no priority changed.
+- Fifth update of 2027-01-02, for register entry HEIM-2027-007. Changed for
+  it: item G-I-2a (new sub-point h), item G-I-2h (new sub-point e), item
+  G-II-1 (sub-point c) and item G-II-2 (sub-point a). No item was added, and
+  no priority changed.
 - This file fixes nothing. Each proposed fix is a proposal. Effort and
   priority are estimates made for this file; the owner has not confirmed
   them.
@@ -127,7 +131,8 @@ versions are still offered without a deprecation notice. Since 2027-01-02
 two more findings in it are registered (HEIM-2027-004, HEIM-2027-005). Their
 fixes were written the same day and are not released. Later that day a
 third one was registered, HEIM-2027-006, which concerns the verdict "valid"
-of PDF validation. This is the only row with the status "not met".
+of PDF validation, and a fourth one, HEIM-2027-007, which concerns processor
+time and memory. This is the only row with the status "not met".
 
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
@@ -138,6 +143,7 @@ of PDF validation. This is the only row with the status "not met".
 | e | Done: no code scanning alert is open (read on 2027-01-01) | None | None | None |
 | f | Since 2027-01-02: two findings of the security review before 11.3.0 are in the released 11.2.0 (HEIM-2027-004, HEIM-2027-005; the reviewer's grade is medium). They are not rated, not triaged and not fixed, and it is not established whether one of them can be exploited in an application. Corrected later on 2027-01-02: the owner's instruction of that day to fix them is the triage decision (as the main session relayed it), and the fixes are in the working tree of branch `cra-file`: not committed, not merged, not released, and without a complete independent review. They are still not rated. The released 11.2.0 holds both findings until 11.3.0 is on nuget.org, and the product documents describe them before that day ([registers/vulnerabilities.md](registers/vulnerabilities.md), notes "The entries of 2027-01-02, after the fixes") | Item G-II-3, sub-points h and j | See G-II-3 | Owner, main session, pipeline |
 | g | Since 2027-01-02, later that day: one more finding is in the released 11.2.0, register entry HEIM-2027-006. PDF validation gave "valid" for one kind of signature that carries content of its own (`CHANGELOG.md`, section 11.3.0, "Security"). The review of the fixes of sub-point f suspected it, and a test of the main session showed it; the review before the release had not found it. It is not rated, and no decision of the owner on it is recorded. The fix is in the working tree of branch `cra-file`: not committed, not released, and not read by an independent party. It is not established whether it can be used against an application, and the first affected version is not determined | The owner's decision and rating (target for the decision: 2027-01-15); an independent review of the fix (item G-II-3, sub-point j); merge and release of 11.3.0; decide on an advisory | S to decide | Owner, main session, pipeline |
+| h | Since 2027-01-02: 11.1.0 and 11.2.0 hold register entry HEIM-2027-007, processor time and memory of PDF validation and signing (`CHANGELOG.md`, section 11.3.0, "Security"). The proposed severity (High) is not approved. The first part of the fix is in commit `df0be49`; the second part had an independent read-only review on 2027-01-02, and its points are corrected; the corrections were read by no independent party. The review that found the entry has no record in [registers/security-reviews.md](registers/security-reviews.md) | Approve or change the severity; decide on an advisory and a CVE identifier; an independent read of the last corrections; CI, merge and release of 11.3.0; extend the review record | S to decide; M | Owner, main session, pipeline; then this folder |
 
 Priority: 1 (a known weakness in a released version).
 
@@ -215,6 +221,7 @@ application does not expect, can stop a service.
 | b | Exception types for bad keys and ciphertexts are not unified; `InvalidCastException` and `NullReferenceException` can reach the caller (findings K-5 to K-7, deferred by the owner). Two points of the review of the hybrid fix are deferred: double work for a forged envelope in the default mode (R-4) and a costly refusal of explicit curve parameters (R-5) | Item G-K, sub-points e, f, j and k | M | Product work |
 | c | The two chain tests of `Tests/PdfSigning/HostileInputTests.cs` pass on Linux in CI, but the review and the mutation of chain building were made on Windows and `net10.0` only; macOS is not tested at all (P2-5) | Repeat the review and the mutation on Linux; on macOS when a runner is available | M | Product work |
 | d | No fuzz harness | The queued fuzz harness for the PDF parser of `docs/hardening-plan.md` | M | Product work |
+| e | In 11.1.0 and 11.2.0 the limits of PDF parsing do not bound the work for a whole document (HEIM-2027-007). No setting is a complete workaround | Item G-I-2a, sub-point h | See G-I-2a | See G-I-2a |
 
 Priority: 2 (P2-1 is rated Medium).
 
@@ -272,7 +279,7 @@ released version; for the versions before it none exists.
 | --- | --- | --- | --- | --- |
 | a | Done for 11.2.0: two SBOM files are assets of release `v11.2.0` (CycloneDX 1.7; read on 2027-01-01). None for the versions before it | None | None | None |
 | b | The SBOM does not list the .NET runtime or the build tools | State the limit with each release (it is in [evidence/README.md](evidence/README.md)), or extend the SBOM | M | Owner, then this folder |
-| c | Severity of six entries only proposed; affected versions of HEIM-2026-002 not determined; HEIM-2026-003 and the three entries of 2027-01-01 without a first affected version or a decision on an advisory. Since 2027-01-02 the register has eight entries: HEIM-2027-004 and HEIM-2027-005 are not rated and not triaged, and their first affected version is not determined. Corrected later on 2027-01-02: the triage decision for the two is the owner's instruction of that day to fix them; they are still not rated, no severity is proposed for them, and no decision says whether they get an advisory. Later still that day: a ninth entry, HEIM-2027-006, with no rating, no recorded decision of the owner and no first affected version (item G-I-2a, sub-point g) | Items G-I-2a, sub-point c, G-K, sub-point b, G-H, sub-points c and d, and G-II-3, sub-point h | S | Owner |
+| c | Severity of seven entries only proposed; affected versions of HEIM-2026-002 not determined; HEIM-2026-003 and the three entries of 2027-01-01 without a first affected version or a decision on an advisory. Since 2027-01-02 the register has eight entries: HEIM-2027-004 and HEIM-2027-005 are not rated and not triaged, and their first affected version is not determined. Corrected later on 2027-01-02: the triage decision for the two is the owner's instruction of that day to fix them; they are still not rated, no severity is proposed for them, and no decision says whether they get an advisory. Later still that day: a ninth entry, HEIM-2027-006, with no rating, no recorded decision of the owner and no first affected version (item G-I-2a, sub-point g), and a tenth, HEIM-2027-007, with a proposed severity and a first affected version and no decision on an advisory (item G-I-2a, sub-point h) | Items G-I-2a, sub-point c, G-K, sub-point b, G-H, sub-points c and d, and G-II-3, sub-point h | S | Owner |
 | d | Done: no code scanning alert is open (read on 2027-01-01) | None | None | None |
 
 Priority: 1 (sub-point a was due at the release of 11.2.0 and is done; sub-point c is open).
@@ -285,7 +292,7 @@ cannot install.
 
 | # | What is missing | Proposed fix | Effort | Who acts |
 | --- | --- | --- | --- | --- |
-| a | Done for HEIM-2026-001 and HEIM-2026-002: released in 11.2.0 on 2026-12-22. Open: the fixes of HEIM-2027-001 to HEIM-2027-003 are not released; the targets give 2027-01-31 for severity high and 2027-04-01 for medium. Added on 2027-01-02: the fixes of HEIM-2027-004 and HEIM-2027-005 are in the working tree and not released; from the triage decision of that day the targets give 2027-02-01 for severity high and 2027-04-02 for medium, and the two entries are not rated. Later still that day: the fix of HEIM-2027-006 is in the working tree too; its targets count from a triage decision that is not recorded, and they lie between 7 days (critical) and 90 days (medium) while it is not rated | Item G-H, sub-points a and b; item G-I-2a, sub-point g; item G-II-3, sub-points h and j | S | Main session, owner, pipeline |
+| a | Done for HEIM-2026-001 and HEIM-2026-002: released in 11.2.0 on 2026-12-22. Open: the fixes of HEIM-2027-001 to HEIM-2027-003 are not released; the targets give 2027-01-31 for severity high and 2027-04-01 for medium. Added on 2027-01-02: the fixes of HEIM-2027-004 and HEIM-2027-005 are in the working tree and not released; from the triage decision of that day the targets give 2027-02-01 for severity high and 2027-04-02 for medium, and the two entries are not rated. Later still that day: the fix of HEIM-2027-006 is in the working tree too; its targets count from a triage decision that is not recorded, and they lie between 7 days (critical) and 90 days (medium) while it is not rated. The fix of HEIM-2027-007 is not released either; the target is 2027-02-01 if the proposed severity (High) is approved | Item G-H, sub-points a and b; item G-I-2a, sub-points g and h; item G-II-3, sub-points h and j | S | Main session, owner, pipeline |
 | b | The time targets of [07-vulnerability-handling.md](07-vulnerability-handling.md), section 3, have never been measured. Done on 2027-01-01 for the two entries of 2026: two days from the finding to the fixed version on nuget.org ([registers/vulnerabilities.md](registers/vulnerabilities.md), notes). The date of a triage decision is not recorded for them | For the entries of 2027-01-01, record the date of the release of 11.3.0 against the targets | S | This folder, after the release |
 | c | 11.2.0 mixes security fixes with other changes | For later fixes, release a patch version that holds the fix only. 11.3.0, as it is on branch `cra-file` since 2027-01-02, is not such a version: it holds the fixes of 2027-01-01 together with a new public class and other changes for key material in memory (`CHANGELOG.md`, section 11.3.0); not released. Added later on 2027-01-02, uncommitted: it also holds two more public classes (`SecretVault`, `SealedSecret`) and a breaking source change in a minor version, the namespace `DevOnBike.Heimdall.Primitives` for `SafeByteArray` and `SafeByteSpan` (owner's decision of 2027-01-02). A user whose code names one of the two types must change it to take the security fixes; this is stated in `CHANGELOG.md` and in the package release notes. Added later that day: the fixes of HEIM-2027-004 and HEIM-2027-005 are in the same version | S for each release | Owner |
 | d | No fix for the 10.x line | None proposed: the line is not supported (owner's decision of 2026-12-22); see G-I-2a, sub-point b | None | None |
@@ -677,6 +684,10 @@ Changed later still on 2027-01-02: the review of the fixes is complete, the
 code changed after it, and the released 11.2.0 has one more registered
 finding (HEIM-2027-006; item G-I-2a, new sub-point g). The count and the
 priorities are as before, and no status changed.
+
+Changed last on 2027-01-02: one more registered finding in 11.1.0 and 11.2.0
+(HEIM-2027-007; item G-I-2a, new sub-point h). The count and the priorities
+are as before, and no status changed.
 
 ## Limits
 

@@ -842,18 +842,30 @@ namespace DevOnBike.Security.Tests.PdfSigning
         // bytes of the document and the platform digests the carried content and then the bytes of the document. So a
         // signature of the signer over a longer message that ends with the bytes of a document was a valid signature of
         // that document for the platform validator, and a signature that carried the whole document was valid for the
-        // Bouncy Castle validator only.
+        // Bouncy Castle validator only. With signed attributes the digest of the document is now ours for both, so the
+        // libraries differ only where the signature has none. The last two values say which library verifies the signature
+        // by itself: that is where the rule of the shared validator is the one thing that stops it.
         [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void Validate_Should_RefuseASignatureThatCarriesContentOfItsOwn(bool aLongerMessage)
+        [InlineData(true, true, false, false)]
+        [InlineData(true, false, true, false)]
+        [InlineData(false, true, true, true)]
+        [InlineData(false, false, false, true)]
+        public void Validate_Should_RefuseASignatureThatCarriesContentOfItsOwn(bool aLongerMessage, bool signedAttributes, bool platformVerifies, bool bouncyCastleVerifies)
         {
             var signer = TestCertificates.Rsa;
             var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), new PdfSigningOptions { Certificate = signer, SignatureSize = 65536 });
             var control = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithContentType(content, signer, DataOid, DataOid));
-            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => aLongerMessage
-                ? CmsForge.SignWithCarriedContent("Pay to the bearer. "u8.ToArray(), content, signer)
-                : CmsForge.SignWithCarriedContent(content, [], signer));
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", content =>
+            {
+                var carried = aLongerMessage ? "Pay to the bearer. "u8.ToArray() : content;
+                byte[] message = aLongerMessage ? [.. carried, .. content] : content;
+
+                return new SignedDataForge(signer)
+                {
+                    CarriedContent = carried,
+                    Attributes = signedAttributes ? [SignedDataForge.ContentTypeAttribute(), SignedDataForge.DigestAttribute(SHA256.HashData(message))] : null
+                }.Create(message);
+            });
 
             foreach (var validator in BothValidators())
             {
@@ -864,11 +876,9 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 Assert.False(result.IsValid, validator.GetType().Name);
                 Assert.False(result.IntegrityValid);
 
-                // the library that verifies such a signature by itself is the one that the rule of the shared validator stops
-                if (aLongerMessage == validator is MicrosoftPdfSignatureValidator)
-                {
-                    Assert.Contains("The signature carries content of its own; the signature of a document is detached.", result.Errors);
-                }
+                var verifies = validator is MicrosoftPdfSignatureValidator ? platformVerifies : bouncyCastleVerifies;
+
+                Assert.Equal(verifies, result.Errors.Contains("The signature carries content of its own; the signature of a document is detached."));
             }
         }
 

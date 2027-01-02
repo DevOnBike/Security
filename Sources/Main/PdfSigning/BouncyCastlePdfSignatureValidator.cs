@@ -8,13 +8,15 @@ namespace DevOnBike.Heimdall.PdfSigning
 {
     /// <summary>
     /// PDF signature validator whose CMS and RFC 3161 checks are done by Bouncy Castle.
-    /// Gives the same verdicts as <see cref="MicrosoftPdfSignatureValidator"/>.
+    /// Made to give the same verdicts as <see cref="MicrosoftPdfSignatureValidator"/>: the policy and the checks before a
+    /// library gets a structure are shared. One difference is known: signed attributes that were signed in another order than that of DER
+    /// are valid for the platform only.
     /// </summary>
     public sealed class BouncyCastlePdfSignatureValidator : AbstractPdfSignatureValidator
     {
-        private protected override CmsCheck CheckDetachedSignature(byte[] content, byte[] cms)
+        private protected override CmsCheck CheckDetachedSignature(SignedContent content, byte[] cms)
         {
-            var data = new CmsSignedData(new CmsProcessableByteArray(content), cms);
+            var data = new CmsSignedData(cms);
             var signers = data.GetSignerInfos().GetSigners().ToList();
 
             if (signers.Count != 1)
@@ -46,6 +48,9 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return new CmsCheck { Signer = signerCertificate, Certificates = certificates, Error = unfit };
             }
 
+            content.Document.CountKey(signerCertificate);
+            bcSigner = WithCheckedKey(content.Document, bcSigner);
+
             var v2 = FindAttribute(signer.SignedAttributes, "1.2.840.113549.1.9.16.2.47");
             var v1 = FindAttribute(signer.SignedAttributes, "1.2.840.113549.1.9.16.2.12");
 
@@ -55,7 +60,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             try
             {
                 // public key only: no certificate validity-period check, the chain step decides trust
-                valid = signer.Verify(bcSigner.GetPublicKey());
+                valid = WithContent(content, data, signer).Verify(bcSigner.GetPublicKey());
             }
             catch (CmsException exception)
             {
@@ -81,10 +86,45 @@ namespace DevOnBike.Heimdall.PdfSigning
                 DigestAlgorithmOid = signer.DigestAlgorithmID.Algorithm.Id,
                 SigningCertificateV2 = v2,
                 SigningCertificateV1 = v1,
-                Timestamp = CheckTimestamp(signer),
+                Timestamp = CheckTimestamp(signer, content.Document),
                 SignedContentTypeOids = SignedContentTypes(signer.SignedAttributes),
                 HasSignedAttributes = signer.SignedAttributes is not null
             };
+        }
+
+        /// <summary>
+        /// The signer <paramref name="signer"/> of <paramref name="data"/> with the content that its signature is over. Where the
+        /// signature is over signed attributes, as nearly all are, Bouncy Castle needs the digest of the content only, and
+        /// that is shared between the signatures of a document. The digest is made with the algorithm of the digest field.
+        /// Bouncy Castle would take the one that the signature algorithm names; <see cref="SignerAlgorithms"/> has refused a
+        /// signer for which the two are not the same.
+        /// </summary>
+        private static SignerInformation WithContent(SignedContent content, CmsSignedData data, SignerInformation signer)
+        {
+            var algorithm = signer.DigestAlgorithmID.Algorithm.Id;
+            var digest = signer.SignedAttributes is null ? null : content.Digest(algorithm);
+
+            var complete = digest is null
+                ? new CmsSignedData(new CmsProcessableByteArray(content.Copy(algorithm)), data.ContentInfo)
+                : new CmsSignedData(new Dictionary<string, byte[]> { [algorithm] = digest }, data.ContentInfo);
+
+            return complete.GetSignerInfos().GetSigners().Single();
+        }
+
+        /// <summary>
+        /// <paramref name="certificate"/>, or the equal certificate of an earlier signature of this document: the object keeps its
+        /// key, and Bouncy Castle checks an RSA key with arithmetic each time that it decodes one.
+        /// </summary>
+        private static Org.BouncyCastle.X509.X509Certificate WithCheckedKey(SignedDocument document, Org.BouncyCastle.X509.X509Certificate certificate)
+        {
+            if (document.BouncyCastleCertificates.TryGetValue(certificate, out var known))
+            {
+                return known;
+            }
+
+            document.BouncyCastleCertificates.Add(certificate);
+
+            return certificate;
         }
 
         private static List<string?> SignedContentTypes(Org.BouncyCastle.Asn1.Cms.AttributeTable? attributes)
@@ -114,13 +154,18 @@ namespace DevOnBike.Heimdall.PdfSigning
             return found;
         }
 
-        private static TimestampCheck? CheckTimestamp(SignerInformation signer)
+        private static TimestampCheck? CheckTimestamp(SignerInformation signer, SignedDocument document)
         {
             var raw = FindAttribute(signer.UnsignedAttributes, SignatureTimeStampOid);
 
             if (raw is null)
             {
                 return null;
+            }
+
+            if (StructureError(raw, "The timestamp token", document) is { } refused)
+            {
+                return new TimestampCheck { Error = refused };
             }
 
             TimeStampToken token;
@@ -159,12 +204,17 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return new TimestampCheck { Time = time, Certificate = authority, Certificates = certificates, Error = unfit };
             }
 
+            document.CountKey(authority);
+            bcAuthority = WithCheckedKey(document, bcAuthority);
+
             try
             {
                 token.Validate(bcAuthority);
             }
-            catch (Exception exception) when (exception is TspException or CmsException)
+            catch (Exception exception) when (exception is TspException or CmsException or ArgumentException)
             {
+                // ArgumentException: an RSA key that is not one (its modulus has a small factor). It makes the token invalid, and
+                // not the signature that it stamps
                 return new TimestampCheck { Time = time, Certificate = authority, Certificates = certificates, Error = LibraryText.Of(exception) };
             }
 

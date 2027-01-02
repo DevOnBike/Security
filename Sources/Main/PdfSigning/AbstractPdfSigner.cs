@@ -236,7 +236,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                     acroFormTarget = catalog;
                 }
 
-                var existingNames = structure.ReadFieldNames(acroForm);
+                var existingNames = structure.ReadFieldNames(acroForm, Math.Max(options.FieldName?.Length ?? 0, LongestChosenName));
 
                 fieldName = ChooseFieldName(options.FieldName, existingNames);
 
@@ -578,6 +578,9 @@ namespace DevOnBike.Heimdall.PdfSigning
                 rewrite(array.Reference, array.Data, array.Start, array.End).Insert(array.End - 1, $" {reference} ");
             }
         }
+
+        /// <summary>The length of "Signature" with the largest number behind it.</summary>
+        private const int LongestChosenName = 19;
 
         private static string ChooseFieldName(string? requested, HashSet<string> existing)
         {
