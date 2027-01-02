@@ -1,5 +1,7 @@
-﻿using DevOnBike.Heimdall.Cryptography.Abstractions;
+﻿using DevOnBike.Heimdall.Cryptography;
+using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.Randomization;
+using Microsoft.AspNetCore.DataProtection;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 
@@ -36,6 +38,12 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             signer.BlockUpdate(data);
 
             return signer.GenerateSignature();
+        }
+
+        /// <inheritdoc />
+        public byte[] CreateSignature(byte[] data, ISecret privateKey)
+        {
+            return SigningWithSecret.Sign(this, data, privateKey);
         }
 
         /// <inheritdoc />

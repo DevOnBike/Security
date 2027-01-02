@@ -102,7 +102,7 @@ foreach (var signature in validator.Validate("report.signed.pdf", new PdfValidat
   using SealedSecret key = vault.Seal(keyBytes);   // encrypts a copy; wipe keyBytes after it
   using SealedSecret fresh = vault.SealRandom(32); // or a new random key
 
-  byte[] box = aes.Encrypt(key, data);             // every cipher takes it as a key (ISecret)
+  byte[] box = aes.Encrypt(key, data);             // every cipher takes it as a key (ISecret), ISigner as a private key
 
   using var open = key.Open();                     // or read the bytes; the end of the using wipes them
   byte[] tag = HMACSHA256.HashData(open.Span, message);

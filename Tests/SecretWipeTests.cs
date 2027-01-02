@@ -11,6 +11,7 @@ using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
 using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
 using DevOnBike.Security.Tests.PdfSigning;
+using DevOnBike.Security.Tests.Pqc;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 
@@ -751,6 +752,27 @@ namespace DevOnBike.Security.Tests
 
                 return Do(() => service.Decrypt(without));
             });
+
+            // ---- a signature with a private key that is a secret
+            foreach (var name in SignerRow.Names)
+            {
+                yield return new($"signer {name}: sign with a secret", false, () =>
+                {
+                    var row = SignerRow.Create(name);
+                    var key = new Secret(row.PrivateKey);
+
+                    return Do(() => row.OfTheClass(Data, key));
+                });
+
+                // the key is in its buffer when the signer finds that it is no key
+                yield return new($"signer {name}: sign with a secret that is no private key", true, () =>
+                {
+                    var row = SignerRow.Create(name);
+                    var key = Key(85);
+
+                    return Do(() => row.OfTheClass(Data, key));
+                });
+            }
 
             // ---- the rest
             yield return new("hss: sign", false, () =>

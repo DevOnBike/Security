@@ -18,7 +18,7 @@ CryptographicOperations.ZeroMemory(keyBytes);    // your bytes are yours to wipe
 
 using SealedSecret fresh = vault.SealRandom(32); // or a new random key
 
-byte[] box = aes.Encrypt(key, data);             // every cipher of the library takes it as a key
+byte[] box = aes.Encrypt(key, data);             // every cipher takes it as a key, and a signer as a private key
 
 using var open = key.Open();                     // or read the bytes yourself
 byte[] tag = HMACSHA256.HashData(open.Span, message);
@@ -154,13 +154,26 @@ return HMACSHA256.HashData(signingKey.Span, message);
 ```
 
 ```csharp
-// an API that wants the key as byte[], such as ISigner: fill a buffer that its using wipes. Do not write
-// open.Span.ToArray(): nobody wipes that array
-using var privateKey = SafeByteArray.Create(key.Length);
+// a signature: the signer (ISigner) opens the private key for the time of this call and wipes its buffer. Seal the
+// bytes that the key generators give (PKCS#8, in DER)
+using SealedSecret privateKey = vault.Seal(keyPair.Private.Content);
 
-key.Fill(privateKey); // needs: using Microsoft.AspNetCore.DataProtection;
+keyPair.Private.Dispose(); // wipes the bytes that were sealed
 
 byte[] signature = signer.CreateSignature(data, privateKey);
+```
+
+`HssSigner` has no such overload: each signature of HSS/LMS changes the private key, and a sealed secret does not
+change.
+
+```csharp
+// an API that wants the key as byte[], such as PrivateKeyFactory of Bouncy Castle: fill a buffer that its using
+// wipes. Do not write open.Span.ToArray(): nobody wipes that array
+using var bytes = SafeByteArray.Create(key.Length);
+
+key.Fill(bytes); // needs: using Microsoft.AspNetCore.DataProtection;
+
+AsymmetricKeyParameter parameters = PrivateKeyFactory.CreateKey(bytes);
 ```
 
 ```csharp

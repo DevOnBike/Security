@@ -15,7 +15,7 @@ wrote, and 11.2.0 reads what 11.3.0 writes. The version is a minor one because i
 ### Read before you update
 
 These changes can turn a call that worked into an exception, or a result that was "valid" into "not valid". The
-first one stops a build, and the second one can.
+first one stops a build, and the second and the third one can.
 
 - **`SafeByteArray` and `SafeByteSpan` have another namespace.** They moved from `DevOnBike.Heimdall` to
   `DevOnBike.Heimdall.Primitives` (owner's decision of 2027-01-02). Code that names one of them does not compile
@@ -33,6 +33,15 @@ first one stops a build, and the second one can.
   `httpClient`) is nullable and needs no change. The properties that every result has (`HybridCiphertext`,
   `PqcEnvelopedEncryptedData`, `StatefulSignatureResult`, `PdfSignatureInfo.FieldName`) are not nullable and are
   not `required`: the compiler does not ask a caller to set them, as before.
+- **`ISigner.CreateSignature` has one more overload, with the private key as `ISecret`** (see "Added"). Most callers
+  need no change, and an assembly that was compiled against 11.2.0 runs as it is. Three kinds of source code do:
+  - A call `CreateSignature(data, key)` with a type of your own that is an `ISecret` and also converts to `byte[]`, or
+    that is an `ISecret` and also an `IAsymmetricKeyPair`, is now ambiguous (CS0121). State the one you want, for
+    example `(byte[])key` or `(ISecret)key`.
+  - A subclass of a signer that has a method `CreateSignature(byte[], ISecret)` of its own gets the warning CS0108.
+    An extension method of your own with this signature still compiles and is no longer called.
+  - A Visual Basic class that implements `ISigner` must add the method (BC30149): that language does not take a method
+    body from an interface.
 - **Streaming AES-GCM refuses a key shorter than 32 bytes.** `MicrosoftStreamingAesGcm` and
   `BouncyCastleStreamingAesGcm` raise `ArgumentException` for it, before they read or write anything. Before, a key
   of any length was accepted, also an empty one. 11.3.0 cannot read a stream that was written under a shorter key:
@@ -175,8 +184,16 @@ first one stops a build, and the second one can.
 - `AbstractStreamingAesGcm.MinKeySizeInBytes`.
 - `AbstractFormatPreservingEncryption.DefaultMaxLength` and the protected `MaxLength`.
 - `IKeyDerivationFunction.DeriveKey(ikm, destination, label, context)`: derives into a buffer of the caller. The
-  interface supplies it for an implementation that has only the earlier overload, so such an implementation still
-  compiles and gives the same key.
+  interface supplies it for an implementation that has only the earlier overload, so such an implementation in C#
+  still compiles and gives the same key.
+- `ISigner.CreateSignature(byte[] data, ISecret privateKey)`, and the same method on `Ed25519Signer`, `MlDsaSigner`,
+  `SlhDsaSigner`, `MicrosoftMlDsaSigner` and `MicrosoftSlhDsaSigner`: signs with a private key from a secret, for
+  example a `SealedSecret` (below). The secret holds the same bytes as the array of the other overload (PKCS#8 in
+  DER). The key is open for the time of the call, in a buffer that is wiped at its end, also after a failure. This
+  buffer is the only copy that the method wipes: it has no control over the copies that Bouncy Castle and the platform
+  make in their own objects. `data` or a key that is `null` is an `ArgumentNullException`. The interface supplies the
+  method for an implementation that has only the earlier overloads, so such an implementation in C# or F# still
+  compiles. `IStatefulSigner` (HSS/LMS) does not have it: each signature changes that private key.
 - `SecretVault`, `SealedSecret` and `SecretAccess` (namespace `DevOnBike.Heimdall.Primitives`): any number of secrets
   in the memory of the process, so that a dump between two uses does not hold them.
 
@@ -186,7 +203,7 @@ first one stops a build, and the second one can.
   using SealedSecret key = vault.Seal(keyBytes);   // encrypts a copy; wipe keyBytes after it
   using SealedSecret fresh = vault.SealRandom(32); // or a new random key
 
-  byte[] box = aes.Encrypt(key, data);             // every cipher takes it as a key (ISecret)
+  byte[] box = aes.Encrypt(key, data);             // every cipher takes it as a key (ISecret), ISigner as a private key
 
   using var open = key.Open();                     // or read the bytes; the end of the using wipes them
   byte[] tag = HMACSHA256.HashData(open.Span, message);

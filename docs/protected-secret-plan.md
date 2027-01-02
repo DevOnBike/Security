@@ -429,6 +429,7 @@ times are from a loop of 20 000 uses on one thread of a machine that did other w
 | Every damaged bit of a record is an error, and the buffer of the caller holds zeros | `EveryDamagedBitOfARecord_Should_BeAnError_AndNeverAnotherSecret` |
 | Another pre-key does not open a record; two vaults have different pre-keys | `ARecord_Should_NotOpenWithTheMasterKeyOfAnotherVault` |
 | It is a key for a primitive | `ASealedSecret_Should_BeAKeyForAPrimitive` |
+| It is the private key of a signer (`ISigner.CreateSignature(data, ISecret)`, added on 2027-01-02) | `SigningWithSecretTests`, and the rows of `SecretWipeTests` whose name starts with `signer` |
 | 20 000 secrets, one protected region, no pages per secret | `AVault_Should_HoldManySecrets_WithOneProtectedRegion` |
 | Several threads; `Dispose` of the secret or of the vault during reads gives the secret or `ObjectDisposedException` | `ManyThreads_Should_ReadTheirOwnSecrets`, `Dispose_DuringReads_Should_GiveTheSecretOrObjectDisposed` |
 | No use after `Dispose`; the error names the vault; the delegate does not run for a disposed vault | `ADisposedSecretOrVault_Should_RefuseEveryUse` |

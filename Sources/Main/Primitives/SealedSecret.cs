@@ -4,8 +4,9 @@ namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>
     /// One secret of a <see cref="SecretVault"/>, encrypted in memory. Give it to a cipher of this library as its
-    /// key (it is an <see cref="ISecret"/>), or read its bytes with <see cref="Open"/>. Make one with
-    /// <see cref="SecretVault.Seal(ReadOnlySpan{byte})"/> or <see cref="SecretVault.SealRandom"/>.
+    /// key or to a signer as its private key (it is an <see cref="ISecret"/>), or read its bytes with
+    /// <see cref="Open"/>. Make one with <see cref="SecretVault.Seal(ReadOnlySpan{byte})"/> or
+    /// <see cref="SecretVault.SealRandom"/>.
     /// </summary>
     /// <remarks>
     /// Limits, and what a copy of the memory holds: see <see cref="SecretVault"/>. The object needs its vault for

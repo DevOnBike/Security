@@ -23,6 +23,10 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Abstractions
     /// encoding of the key state. That state contains the position of the next one-time key, which is why the
     /// private key changes with every signature.
     /// </para>
+    /// <para>
+    /// There is no overload that takes the private key as an <c>ISecret</c>, and that is on purpose. A sealed secret
+    /// does not change, so a second signature with the same object would reuse a one-time key.
+    /// </para>
     /// </summary>
     public interface IStatefulSigner
     {

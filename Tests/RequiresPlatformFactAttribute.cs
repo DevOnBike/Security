@@ -8,6 +8,12 @@ namespace DevOnBike.Security.Tests
         /// <summary>ML-KEM of the platform (Windows with support for it, Linux with OpenSSL 3.5 or later).</summary>
         MlKem,
 
+        /// <summary>ML-DSA of the platform (Windows with support for it, Linux with OpenSSL 3.5 or later).</summary>
+        MlDsa,
+
+        /// <summary>SLH-DSA of the platform (Linux with OpenSSL 3.5 or later).</summary>
+        SlhDsa,
+
         /// <summary>Composite ML-KEM of the platform (.NET 11).</summary>
         CompositeMlKem,
 
@@ -22,6 +28,8 @@ namespace DevOnBike.Security.Tests
         {
 #pragma warning disable SYSLIB5006 // experimental API of the platform
             PlatformFeature.MlKem => MLKem.IsSupported,
+            PlatformFeature.MlDsa => MLDsa.IsSupported,
+            PlatformFeature.SlhDsa => SlhDsa.IsSupported,
 #if NET11_0_OR_GREATER
             PlatformFeature.CompositeMlKem => CompositeMLKem.IsAlgorithmSupported(CompositeMLKemAlgorithm.MLKem768WithECDiffieHellmanP256),
             PlatformFeature.Hpke => HpkeSuite() != null,

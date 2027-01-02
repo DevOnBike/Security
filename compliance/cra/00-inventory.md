@@ -114,6 +114,14 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
     of the point above is called the master key in the code since then.
     `SecretVault.Create()` refuses a system that cannot keep the master key
     out of a dump of the process (`Tests/SecretVaultOptionsTests.cs`).
+  - Added later on 2027-01-02: `ISigner.CreateSignature` with the private
+    key as `ISecret`
+    (`Sources/Main/Cryptography/Abstractions/ISigner.cs`,
+    `Sources/Main/Cryptography/SigningWithSecret.cs`), on the interface and
+    on its five implementations. It reads no new kind of input: the bytes of
+    the secret are the PKCS#8 structure of row P12. Tests:
+    `Tests/Pqc/SigningWithSecretTests.cs` and the rows named `signer ...` in
+    `Tests/SecretWipeTests.cs`.
   - What the operating systems give a `ProtectedSecret` (the number of
     secrets that get a memory lock, the swap space, the two kinds of dump on
     Linux, the fault for a read of a closed page) was measured by the main
