@@ -1,5 +1,6 @@
 using System.Formats.Asn1;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Tsp;
 
@@ -40,6 +41,16 @@ namespace DevOnBike.Heimdall.PdfSigning
                 // the authority is trusted is decided later, by the validator, against trust anchors.
                 var authority = token.GetCertificates().EnumerateMatches(token.SignerID).FirstOrDefault()
                     ?? throw new CryptographicException("The time-stamping authority sent a token without its certificate.");
+
+                // Before that check: Bouncy Castle checks the key of the certificate with arithmetic first, the authority
+                // chose that key, and this work is outside the deadline of the request.
+                using (var certificate = X509CertificateLoader.LoadCertificate(authority.GetEncoded()))
+                {
+                    if (PublicKeyBounds.Error(certificate, "The time-stamping authority's") is { } unfit)
+                    {
+                        throw new CryptographicException($"Invalid answer from the time-stamping authority: {unfit}");
+                    }
+                }
 
                 token.Validate(authority);
 

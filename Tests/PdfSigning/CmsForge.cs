@@ -62,9 +62,14 @@ namespace DevOnBike.Security.Tests.PdfSigning
         /// A genuine RFC 3161 token of <paramref name="authority"/> over <paramref name="signatureValue"/>, with the hash of
         /// the message imprint and the digest of the token's own signature chosen by the caller (SHA-1 or SHA-256).
         /// </summary>
-        public static byte[] TimestampToken(X509Certificate2 authority, byte[] signatureValue, string imprintOid, string tokenDigestOid, DateTimeOffset time)
+        /// <remarks>
+        /// With <paramref name="presentedCertificate"/> the token carries and names that certificate, and the key of
+        /// <paramref name="authority"/> still signs: the token of somebody who chooses the key that the reader must check.
+        /// </remarks>
+        public static byte[] TimestampToken(X509Certificate2 authority, byte[] signatureValue, string imprintOid, string tokenDigestOid, DateTimeOffset time,
+            byte[] presentedCertificate = null)
         {
-            var certificate = new X509CertificateParser().ReadCertificate(authority.RawData);
+            var certificate = new X509CertificateParser().ReadCertificate(presentedCertificate ?? authority.RawData);
 
             using var rsa = authority.GetRSAPrivateKey()!;
 
@@ -107,6 +112,111 @@ namespace DevOnBike.Security.Tests.PdfSigning
             generator.AddCertificates(CollectionUtilities.CreateStore(new[] { bouncyCastle }));
 
             return generator.Generate(new CmsProcessableByteArray(new DerObjectIdentifier("1.2.840.113549.1.9.16.1.4"), content), true).GetEncoded("DER");
+        }
+
+        /// <summary>
+        /// A certificate with the names, the serial number and the validity of <paramref name="like"/> and with the public
+        /// key <paramref name="subjectPublicKeyInfo"/>. Its signature is 256 zero bytes: a reader that looks at the key of a
+        /// signer before it looks at a chain does not get that far.
+        /// </summary>
+        public static byte[] CertificateWithKey(X509Certificate2 like, byte[] subjectPublicKeyInfo, bool timestamping = false)
+        {
+            var real = new X509CertificateParser().ReadCertificate(like.RawData);
+            var generator = new V3TbsCertificateGenerator();
+            var algorithm = new AlgorithmIdentifier(Org.BouncyCastle.Asn1.Pkcs.PkcsObjectIdentifiers.Sha256WithRsaEncryption, DerNull.Instance);
+
+            generator.SetSerialNumber(new DerInteger(real.SerialNumber));
+            generator.SetIssuer(real.IssuerDN);
+            generator.SetSubject(real.SubjectDN);
+            generator.SetStartDate(new Org.BouncyCastle.Asn1.X509.Time(like.NotBefore.ToUniversalTime()));
+            generator.SetEndDate(new Org.BouncyCastle.Asn1.X509.Time(like.NotAfter.ToUniversalTime()));
+            generator.SetSignature(algorithm);
+            generator.SetSubjectPublicKeyInfo(SubjectPublicKeyInfo.GetInstance(Asn1Object.FromByteArray(subjectPublicKeyInfo)));
+
+            if (timestamping)
+            {
+                var extensions = new X509ExtensionsGenerator();
+
+                extensions.AddExtension(X509Extensions.ExtendedKeyUsage, true, new ExtendedKeyUsage(KeyPurposeID.id_kp_timeStamping));
+                generator.SetExtensions(extensions.Generate());
+            }
+
+            return new X509CertificateStructure(generator.GenerateTbsCertificate(), algorithm, new DerBitString(new byte[256])).GetDerEncoded();
+        }
+
+        /// <summary>The signature <paramref name="cms"/> with <paramref name="certificate"/> as the only certificate that it carries.</summary>
+        public static byte[] WithCertificate(byte[] cms, byte[] certificate)
+        {
+            var data = SignedData.GetInstance(ContentInfo.GetInstance(Asn1Object.FromByteArray(cms)).Content);
+            var rebuilt = new SignedData(data.DigestAlgorithms, data.EncapContentInfo, new DerSet(Asn1Object.FromByteArray(certificate)), data.CRLs, data.SignerInfos);
+
+            return new ContentInfo(CmsObjectIdentifiers.SignedData, rebuilt).GetEncoded("DER");
+        }
+
+        /// <summary>
+        /// A genuine detached RSA signature over <paramref name="content"/> whose signed <c>content-type</c> attribute is
+        /// <paramref name="signedOid"/> and whose <c>eContentType</c> field, which is outside the signature, is
+        /// <paramref name="fieldOid"/>.
+        /// </summary>
+        public static byte[] SignWithContentType(byte[] content, X509Certificate2 signer, string fieldOid, string signedOid)
+        {
+            var certificate = new X509CertificateParser().ReadCertificate(signer.RawData);
+
+            using var rsa = signer.GetRSAPrivateKey()!;
+
+            var generator = new CmsSignedDataGenerator();
+
+            generator.AddSigner(PrivateKeyFactory.CreateKey(rsa.ExportPkcs8PrivateKey()), certificate, CmsSignedGenerator.DigestSha256);
+            generator.AddCertificates(CollectionUtilities.CreateStore(new[] { certificate }));
+
+            var cms = generator.Generate(new CmsProcessableByteArray(new DerObjectIdentifier(signedOid), content), false).GetEncoded("DER");
+            var data = SignedData.GetInstance(ContentInfo.GetInstance(Asn1Object.FromByteArray(cms)).Content);
+            var rebuilt = new SignedData(data.DigestAlgorithms, new ContentInfo(new DerObjectIdentifier(fieldOid), null), data.Certificates, data.CRLs, data.SignerInfos);
+
+            return new ContentInfo(CmsObjectIdentifiers.SignedData, rebuilt).GetEncoded("DER");
+        }
+
+        /// <summary>
+        /// A genuine RSA signature over <paramref name="carried"/> followed by <paramref name="content"/>, in a structure
+        /// that carries <paramref name="carried"/> as its own content: what somebody has who holds a signature of the
+        /// signer over a longer message that ends with the bytes of a document.
+        /// </summary>
+        public static byte[] SignWithCarriedContent(byte[] carried, byte[] content, X509Certificate2 signer)
+        {
+            var certificate = new X509CertificateParser().ReadCertificate(signer.RawData);
+
+            using var rsa = signer.GetRSAPrivateKey()!;
+
+            var generator = new CmsSignedDataGenerator();
+
+            generator.AddSigner(PrivateKeyFactory.CreateKey(rsa.ExportPkcs8PrivateKey()), certificate, CmsSignedGenerator.DigestSha256);
+            generator.AddCertificates(CollectionUtilities.CreateStore(new[] { certificate }));
+
+            var cms = generator.Generate(new CmsProcessableByteArray([.. carried, .. content]), false).GetEncoded("DER");
+            var data = SignedData.GetInstance(ContentInfo.GetInstance(Asn1Object.FromByteArray(cms)).Content);
+            var rebuilt = new SignedData(data.DigestAlgorithms, new ContentInfo(CmsObjectIdentifiers.Data, new DerOctetString(carried)), data.Certificates,
+                data.CRLs, data.SignerInfos);
+
+            return new ContentInfo(CmsObjectIdentifiers.SignedData, rebuilt).GetEncoded("DER");
+        }
+
+        /// <summary>
+        /// A genuine detached RSA signature over <paramref name="content"/> whose signed attributes hold a message digest
+        /// and no <c>content-type</c> attribute.
+        /// </summary>
+        public static byte[] SignWithoutContentTypeAttribute(byte[] content, X509Certificate2 signer)
+        {
+            var certificate = new X509CertificateParser().ReadCertificate(signer.RawData);
+
+            using var rsa = signer.GetRSAPrivateKey()!;
+
+            var generator = new CmsSignedDataGenerator();
+
+            generator.AddSigner(PrivateKeyFactory.CreateKey(rsa.ExportPkcs8PrivateKey()), certificate, CmsSignedGenerator.DigestSha256,
+                new SignedAttributesWithoutContentType(), null);
+            generator.AddCertificates(CollectionUtilities.CreateStore(new[] { certificate }));
+
+            return generator.Generate(new CmsProcessableByteArray(content), false).GetEncoded("DER");
         }
 
         /// <summary>A genuine detached SHA-256 signature over <paramref name="content"/> under a new DSA key of 1024 bits.</summary>

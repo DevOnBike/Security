@@ -1,5 +1,6 @@
 ﻿using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.AspNetCore.DataProtection;
 using static DevOnBike.Heimdall.Cryptography.XChaCha20Constants; 

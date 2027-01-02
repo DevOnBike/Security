@@ -8,6 +8,7 @@ using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.PostQuantumCryptography;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
+using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
 using DevOnBike.Security.Tests.PdfSigning;
 using Microsoft.AspNetCore.DataProtection;
@@ -407,6 +408,86 @@ namespace DevOnBike.Security.Tests
             yield return new("protected secret: the key of an AEAD", false, () =>
             {
                 var key = ProtectedSecret.CreateRandom(32);
+
+                return Do(() => aesGcmMicrosoft.Encrypt(key, Data));
+            });
+
+            // ---- a vault: the pre-key (here in an array, so that the ledger sees it), the derived key of each use and
+            // the secret during a use
+            yield return new("vault (pre-key in an array): create, seal, read, dispose", false, () => Do(() =>
+            {
+                using var vault = SecretVault.Create(withoutPages);
+                using var secret = vault.Seal(Data);
+
+                Assert.True(secret.Expose(Data, static (bytes, data) => bytes.SequenceEqual(data)));
+            }));
+
+            yield return new("vault: seal with a delegate, read with and without a result", false, () =>
+            {
+                var vault = SecretVault.Create();
+
+                return Do(() =>
+                {
+                    using var secret = vault.Seal(64, 0, static (bytes, _) => bytes.Fill(7));
+
+                    Assert.Equal(7, secret.Expose(0, static (bytes, _) => bytes[63]));
+                    secret.Expose(0, static (ReadOnlySpan<byte> bytes, int _) => Assert.Equal(64, bytes.Length));
+                });
+            });
+
+            yield return new("vault: the initializer fails after it wrote", true, () =>
+            {
+                var vault = SecretVault.Create();
+
+                return Do(() => vault.Seal(64, 0, static (bytes, _) =>
+                {
+                    bytes.Fill(7);
+
+                    throw new InvalidOperationException("the initializer failed");
+                }));
+            });
+
+            yield return new("vault: the reader fails", true, () =>
+            {
+                var vault = SecretVault.Create();
+                var secret = vault.Seal(Data);
+
+                return Do(() => secret.Expose<int, int>(0, static (_, _) => throw new InvalidOperationException("the reader failed")));
+            });
+
+            yield return new("vault: the reader without a result fails", true, () =>
+            {
+                var vault = SecretVault.Create();
+                var secret = vault.Seal(Data);
+
+                return Do(() => secret.Expose(0, static (ReadOnlySpan<byte> _, int _) => throw new InvalidOperationException("the reader failed")));
+            });
+
+            yield return new("vault: a damaged record", true, () =>
+            {
+                var vault = SecretVault.Create();
+                var secret = vault.Seal(Data);
+
+                secret.Record[60] ^= 1;
+
+                return Do(() => secret.Expose(0, static (bytes, _) => bytes.Length));
+            });
+
+            yield return new("vault: the vault is disposed between the delegate and the encryption", true, () =>
+            {
+                var vault = SecretVault.Create();
+
+                return Do(() => vault.Seal(64, vault, static (bytes, it) =>
+                {
+                    bytes.Fill(7);
+                    it.Dispose();
+                }));
+            });
+
+            yield return new("vault: a sealed secret as the key of an AEAD", false, () =>
+            {
+                var vault = SecretVault.Create();
+                var key = vault.SealRandom(32);
 
                 return Do(() => aesGcmMicrosoft.Encrypt(key, Data));
             });

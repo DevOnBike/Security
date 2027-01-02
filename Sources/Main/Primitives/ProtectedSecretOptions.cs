@@ -1,4 +1,4 @@
-namespace DevOnBike.Heimdall
+namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>Options of <see cref="ProtectedSecret"/>.</summary>
     public sealed class ProtectedSecretOptions
@@ -10,7 +10,7 @@ namespace DevOnBike.Heimdall
         /// <see cref="InvalidOperationException"/> when the system did not give one of them; the secret is wiped first.
         /// The default requires nothing: <c>Create</c> takes what the system gives and reports it in
         /// <see cref="ProtectedSecret.Protection"/>. A limit on locked memory is usual: in a test with a limit of
-        /// 64 KB in a Linux container 13 secrets got a lock, and on Windows with its default working set 44 did. So
+        /// 64 KB in a Linux container 16 secrets got a lock, and on Windows with its default working set 44 did. So
         /// require <see cref="SecretProtection.LockedInMemory"/> only where the limit is known. On Windows and macOS a
         /// secret never has both that value and <see cref="SecretProtection.NoAccessAtRest"/>.
         /// </summary>

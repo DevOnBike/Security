@@ -1,6 +1,5 @@
 ﻿using System.Security.Cryptography;
-
-namespace DevOnBike.Heimdall
+namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>
     /// A byte buffer for key material and other secrets that is zeroed

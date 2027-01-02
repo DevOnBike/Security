@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-
-namespace DevOnBike.Heimdall
+namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>
     /// Pages of the operating system for one secret: [no access] [data ... secret] [no access]. The secret ends at the

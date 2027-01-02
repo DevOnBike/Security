@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
+using DevOnBike.Heimdall.Primitives;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography
 {

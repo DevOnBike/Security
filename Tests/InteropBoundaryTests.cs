@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using DevOnBike.Heimdall;
+using DevOnBike.Heimdall.Primitives;
 
 namespace DevOnBike.Security.Tests
 {
@@ -57,7 +58,7 @@ namespace DevOnBike.Security.Tests
 
             // Assert: the search finds the imports of the pages (5 of Windows, 6 of the C library), and no other class has one
             Assert.True(imports.Length >= 11, "the search found " + imports.Length + " imports: it does not see the calls of the pages");
-            Assert.All(imports, method => Assert.Equal("DevOnBike.Heimdall.UnsafeNativeMethods", method.DeclaringType?.FullName));
+            Assert.All(imports, method => Assert.Equal("DevOnBike.Heimdall.Primitives.UnsafeNativeMethods", method.DeclaringType?.FullName));
         }
 
         [Theory]

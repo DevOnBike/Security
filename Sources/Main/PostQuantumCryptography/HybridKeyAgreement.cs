@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
+using System.Formats.Asn1;
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Primitives;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Agreement;
 using Org.BouncyCastle.Crypto.Generators;
@@ -19,6 +21,16 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
     /// </summary>
     internal static class HybridKeyAgreement
     {
+        /// <summary><c>id-ecPublicKey</c>, the type of every EC key that the sender side writes.</summary>
+        private const string EcPublicKeyOid = "1.2.840.10045.2.1";
+
+        /// <summary><c>id-X25519</c> (RFC 8410).</summary>
+        private const string X25519Oid = "1.3.101.110";
+
+        // What the sender side writes for a recipient key that Bouncy Castle reads as an EC key: id-ecPublicKey, and the
+        // identifier of the recipient's own key when that is a GOST R 34.10 key (2001, 2012 with 256 and with 512 bits).
+        private static readonly string[] EcKeyOids = [EcPublicKeyOid, "1.2.643.2.2.19", "1.2.643.7.1.1.1.1", "1.2.643.7.1.1.1.2"];
+
         /// <summary>
         /// Sender side: generates an ephemeral key pair matching the recipient's
         /// key type, agrees with the recipient's static public key and returns
@@ -88,6 +100,18 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
             try
             {
+                // Before Bouncy Castle decodes the key: it decodes every type that it knows and checks each with
+                // arithmetic, so a DSA or Diffie-Hellman key with numbers of 16 384 bits in this field cost 4 seconds
+                // for each ciphertext (measured on 2027-01-02). The sender side of this class writes no other type than these.
+                var type = AlgorithmOf(ephemeralPublicKeyDer);
+                var fits = privateKey is ECPrivateKeyParameters ? EcKeyOids.Contains(type) : type == X25519Oid;
+
+                if (!fits)
+                {
+                    throw new CryptographicException(
+                        "The classical encapsulation of the ciphertext is a key of another type than the recipient's key.");
+                }
+
                 var ephemeralKey = PublicKeyFactory.CreateKey(ephemeralPublicKeyDer);
 
                 return (privateKey, ephemeralKey) switch
@@ -105,6 +129,10 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
                 throw new CryptographicException("The classical encapsulation of the ciphertext is not a usable public key.", exception);
             }
         }
+
+        /// <summary>The object identifier of the algorithm in a <c>SubjectPublicKeyInfo</c>; it reads no more than that.</summary>
+        private static string AlgorithmOf(byte[] subjectPublicKeyInfo) =>
+            new AsnReader(subjectPublicKeyInfo, AsnEncodingRules.BER).ReadSequence().ReadSequence().ReadObjectIdentifier();
 
         /// <summary>
         /// HKDF/KDF info that binds a derived key to the encapsulations it was agreed through:

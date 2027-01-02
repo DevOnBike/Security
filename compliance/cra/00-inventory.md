@@ -59,6 +59,94 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
     CMS envelopes (row P16) and the random source of the Bouncy Castle
     based classes (section 4.2). Those rows are to be checked again after
     the merge; they still describe 11.2.0.
+  - Commits `05d9712` and `08a391a` added the public class
+    `ProtectedSecret` (with `ProtectedSecretOptions`, `SecretProtection` and
+    `SecretReader`), which holds a key in pages of the operating system
+    between two uses. Commit `e9bacf1` moved it and the other types that
+    hold key material, 13 files, into `Sources/Main/Primitives`; no line of
+    code changed in that commit.
+  - Uncommitted on 2027-01-02 (in the working tree; no commit identifier
+    exists): every type of `Sources/Main/Primitives` is in the namespace
+    `DevOnBike.Heimdall.Primitives` (owner's decision of 2027-01-02, as
+    `CHANGELOG.md` states it). `SafeByteArray` and `SafeByteSpan` are public
+    in the released 11.2.0 in the namespace `DevOnBike.Heimdall`
+    (`git show origin/master:Sources/Main/SafeByteArray.cs`), so code of a
+    caller that names one of them needs `using
+    DevOnBike.Heimdall.Primitives;` and a new compile. This is a breaking
+    source change in a minor version, 11.3.0. Where it is stated for the
+    user: `CHANGELOG.md`, section 11.3.0, first point of "Read before you
+    update", and `PackageReleaseNotes` in `Sources/Main/Main.csproj`.
+  - Uncommitted on 2027-01-02: two more public classes, `SecretVault` and
+    `SealedSecret` (`Sources/Main/Primitives/SecretVault.cs`,
+    `SealedSecret.cs`; stage 3 of `docs/protected-secret-plan.md`). A vault
+    holds any number of keys as encrypted records on the ordinary heap
+    (AES-256-GCM; the key and the nonce of a record come from HKDF-SHA-512
+    over a pre-key of 16 KB and a random salt), and the pre-key is in one
+    `ProtectedSecret`. Their limits are in the comments of the classes, in
+    `CHANGELOG.md` and in the new file `Sources/Main/Primitives/README.md`,
+    a user guide for all types that hold key material. Tests:
+    `Tests/SecretVaultTests.cs`, `Tests/SecretVaultDumpTests.cs`, and rows
+    named `vault: ...` in `Tests/SecretWipeTests.cs`. By the plan the two
+    classes parse no data from outside the process, so section 5 has no row
+    for them; that was not assessed for this file. Test results, as the main
+    session stated them (not verified): on Windows 1523 passed and 1 skipped
+    on `net11.0`, 1485 passed and 2 skipped on `net10.0`; 1524 passed on
+    `net11.0` in the container `mcr.microsoft.com/dotnet/sdk:11.0-alpine`.
+    No workflow run and no macOS run exists for this state: it is not
+    pushed. An independent review of the diff is in progress and has no
+    result, and so is a check of the whole library in a program that is
+    compiled ahead of time (Native AOT)
+    ([registers/security-reviews.md](registers/security-reviews.md),
+    section 1.10).
+    Corrected later on 2027-01-02: the check with Native AOT ended. It was
+    made by hand in one agent session, on `linux-musl-x64` and `win-x64`
+    with .NET SDK 11.0.101; no workflow of section 2 repeats it, its logs
+    are outside the repository, and `Sources/Main/Main.csproj` does not set
+    `IsAotCompatible`. What was measured and what was not run is in root
+    `README.md`, section "Native AOT"; this file repeats no number of it
+    and adds no build setting to section 2.5 for it.
+  - What the operating systems give a `ProtectedSecret` (the number of
+    secrets that get a memory lock, the swap space, the two kinds of dump on
+    Linux, the fault for a read of a closed page) was measured by the main
+    session on 2027-01-01 and 2027-01-02. This file repeats no number of
+    it: `docs/protected-secret-plan.md`, section "What was measured".
+  - The tables of this file do not show these classes: section 4.3 still
+    describes the keys as they are handled in 11.2.0. To be checked again
+    after the merge.
+  - Later on 2027-01-02, uncommitted: the fixes of findings 1 to 4 of the
+    security review before 11.3.0
+    ([registers/security-reviews.md](registers/security-reviews.md),
+    section 1.11; register entries HEIM-2027-004 and HEIM-2027-005). They
+    add code that reads data from outside before a library gets it, all of
+    it with `System.Formats.Asn1`:
+    `Sources/Main/PdfSigning/PublicKeyBounds.cs` (the public key of the
+    certificate of a signer and of a time-stamp authority; limits
+    `MaxRsaKeyBits` 8192, `MaxRsaExponentBits` 256, `MaxDsaKeyBits` 3072
+    and `MaxDsaSubgroupBits` 256 in `Sources/Main/PdfSigning/PdfLimits.cs`,
+    and a list of key types), `ContentTypeError` in
+    `Sources/Main/PdfSigning/AbstractPdfSignatureValidator.cs` (the content
+    type of a signature must be `id-data`), and the recipient side of
+    `Agree` in `Sources/Main/PostQuantumCryptography/HybridKeyAgreement.cs`
+    (the algorithm identifier of the ephemeral key). The key bounds are not
+    an option: `AllowWeakAlgorithms` does not turn them off. Rows to check
+    again after the merge: section 4.2 (PDF validation) and section 5, rows
+    P3, P4, P5, P12 and P15. The tables below do not show these changes.
+    No independent review of the fixes is complete, and no workflow run
+    exists for them.
+    Corrected later still on 2027-01-02, after a review of these fixes by
+    reading ([registers/security-reviews.md](registers/security-reviews.md),
+    section 1.12). The code changed after it: `PublicKeyBounds` accepts an
+    EC key only when it names its curve; `BuildChain` in
+    `AbstractPdfSignatureValidator.cs` applies the bound before the chain
+    engine of the operating system gets a certificate (section 5, row P3,
+    and the boundary B2 of [02-risk-assessment.md](02-risk-assessment.md));
+    `ContentTypeError` also refuses a signature that carries content of
+    its own (register entry HEIM-2027-006) and signed attributes without a
+    content type; an EC recipient of hybrid decryption reads the ephemeral
+    key under `id-ecPublicKey` and under three GOST R 34.10 identifiers.
+    A review by reading of the first form is complete; the attacker's pass
+    is not made, and the later form was read by no independent party. No
+    workflow run exists for it.
 - **Changed on this branch after the snapshot** (the tables below still show
   the snapshot):
   - `.github/workflows/cra-evidence.yml` was added (task T2).
@@ -179,7 +267,7 @@ The table above is the snapshot of `85ce898`. Read on 2027-01-01:
 | Item | Value | Source |
 | --- | --- | --- |
 | Version on `master` | 11.2.0, at commit `7a10fc7` (the squash merge of pull request #9, 2026-12-22, 21:27 UTC) | `git show origin/master:Sources/Main/Main.csproj`; `gh pr view 9` |
-| Version on branch `cra-file` | 11.3.0 since 2027-01-02 (owner's decision: the branch also holds a new public class, `ProtectedSecret`); 11.2.1 from commit `96e4129` until then; not merged, not released | `Sources/Main/Main.csproj` (`Version`); pull request #14 is open |
+| Version on branch `cra-file` | 11.3.0 since 2027-01-02 (owner's decision: the branch also holds a new public class, `ProtectedSecret`); 11.2.1 from commit `96e4129` until then; not merged, not released. Added later on 2027-01-02, uncommitted: two more public classes (`SecretVault`, `SealedSecret`) and a new namespace, `DevOnBike.Heimdall.Primitives`, for `SafeByteArray` and `SafeByteSpan`, which is a breaking source change for a caller that names them (the list at the top of this file) | `Sources/Main/Main.csproj` (`Version`); pull request #14 is open |
 | Registry | nuget.org, the versions of the snapshot and 11.2.0 (published on 2026-12-22, 21:32 UTC). No version after 11.2.0 (read on 2027-01-01). No version is marked as deprecated | `https://api.nuget.org/v3-flatcontainer/devonbike.heimdall/index.json`; `https://api.nuget.org/v3/registration5-gz-semver2/devonbike.heimdall/index.json` (`published`, `deprecation`) |
 | Last release run | Run 51174842972 on `master`, 2026-12-22, success in all five jobs (published 11.2.0) | `gh run view 51174842972` |
 | GitHub releases and tags | One: release and tag `v11.2.0`, at commit `7a10fc7`, published on 2026-12-22, 21:33 UTC | `gh release list`; `git ls-remote --tags origin` |
@@ -408,7 +496,7 @@ responses are signed, and the client checks status, nonce and message imprint
 | --- | --- | --- |
 | Authentication of users | None; the library has no users or sessions | n/a |
 | Authentication to a time-stamping authority | Configured by the caller on the `HttpClient` it passes in | `Sources/Main/PdfSigning/AbstractTimestampClient.cs` (class summary) |
-| Keys | Supplied by the caller as `ISecret`, copied into buffers that are zeroed on dispose; the library stores no key | `Sources/Main/Primitives/SafeByteArray.cs`, `Sources/Main/Primitives/SafeByteSpan.cs`, `Sources/Main/Cryptography/SecretExtensions.cs` |
+| Keys | Supplied by the caller as `ISecret`, copied into buffers that are zeroed on dispose; the library stores no key. Added on 2027-01-02 for branch `cra-file` (11.3.0, not released): the branch also has classes that hold a key in the memory of the process between two uses, when the application makes such an object: `ProtectedSecret` (commit `05d9712`) and, uncommitted on 2027-01-02, `SecretVault` with `SealedSecret`. What they do not protect against, also for the swap space and for a dump of the process, is in `Sources/Main/Primitives/README.md`; it was not assessed for this file. In 11.3.0 the two types named as source are in the namespace `DevOnBike.Heimdall.Primitives`; in 11.2.0 they are in `DevOnBike.Heimdall` | `Sources/Main/Primitives/SafeByteArray.cs`, `Sources/Main/Primitives/SafeByteSpan.cs`, `Sources/Main/Cryptography/SecretExtensions.cs` |
 | Signing certificates | Supplied by the caller as `X509Certificate2` | `Sources/Main/PdfSigning/PdfSigningOptions.cs` |
 | Secrets in the repository | None found by GitHub secret scanning (enabled, see 2.3) | Repository setting |
 | Release credential | No stored API key; short-lived key from NuGet Trusted Publishing | `.github/workflows/publish-nuget.yml` (step "NuGet login (OIDC)") |

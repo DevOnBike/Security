@@ -2,6 +2,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using DevOnBike.Heimdall.Hashing.Abstractions;
+using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.Extensions.Options;
 using Org.BouncyCastle.Crypto.Generators;

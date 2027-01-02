@@ -20,6 +20,103 @@ Status of this file:
   `cra-file` and are not released. They change limits and defaults that
   items 5 and 8 describe (`CHANGELOG.md`, section 11.3.0, "Read before you
   update"). This file is to be updated after the merge.
+  Corrected on 2027-01-02: the fixes are committed on that branch since
+  2027-01-01 (commit `dc8c2ef`, pull request #14); they are not merged and
+  not released.
+- State on 2027-01-02 for 11.3.0, in the working tree of branch `cra-file`
+  (uncommitted on 2027-01-02, not released). Two things in it concern a
+  user, and this file does not describe them in its items:
+  - A breaking source change in a minor version. `SafeByteArray` and
+    `SafeByteSpan` move from the namespace `DevOnBike.Heimdall` to
+    `DevOnBike.Heimdall.Primitives` (owner's decision of 2027-01-02). Code
+    that names one of them does not compile until it has `using
+    DevOnBike.Heimdall.Primitives;`, and an assembly that was compiled
+    against 11.2.0 and uses one of them must be compiled again. Code that
+    gives its keys as `ISecret` and does not name the two types needs no
+    change. The user reads it in `CHANGELOG.md`, section 11.3.0, first point
+    of "Read before you update", and in the release notes of the package
+    (item 8(c) below).
+  - Three new public classes that hold a key between two uses:
+    `ProtectedSecret`, and `SecretVault` with `SealedSecret`. Each has
+    limits that the user must read before relying on it. They are in the
+    comments of the classes, in `CHANGELOG.md`, section 11.3.0, "Added", and
+    in `Sources/Main/Primitives/README.md`. Item 5 has no point for them.
+- State later on 2027-01-02 for 11.3.0, also in the working tree and
+  uncommitted: the fixes of four findings of the security review before
+  that version
+  ([registers/security-reviews.md](registers/security-reviews.md),
+  section 1.11). They add conditions that a user of PDF validation, of the
+  time-stamp clients and of the hybrid schemes must know, and the items of
+  this file do not have them. Source of each: `CHANGELOG.md`, section
+  11.3.0, "Read before you update", and the code named here.
+  - Bounds on a key from outside (`Sources/Main/PdfSigning/PublicKeyBounds.cs`,
+    limits in `Sources/Main/PdfSigning/PdfLimits.cs`). Both PDF validators
+    and both time-stamp clients refuse the key of a signer or of a
+    time-stamp authority before they verify with it, when it is an RSA key
+    with a modulus above 8192 bits or a public exponent above 256 bits, a
+    DSA key with primes above 3072 and 256 bits, or a key of a type that
+    is not on the list of that class (RSA, also under the RSASSA-PSS
+    identifier, EC, Ed25519, Ed448, ML-DSA, SLH-DSA, DSA). A validator
+    reports such a signature as not valid, with the reason; a client
+    raises `CryptographicException`. The bounds are not an option:
+    `PdfValidationOptions.AllowWeakAlgorithms` does not turn them off. A
+    document or an authority with a larger key, which 11.2.0 accepted, is
+    refused.
+    Added later still on 2027-01-02, after the review of the fixes: an EC
+    key passes only when it names its curve; a key that states the numbers
+    of a curve of its own is refused. The chain of a certificate with a
+    refused key is not built (`CertificateChainValid` is false), and a
+    certificate with such a key that the document carries is not given to
+    the chain engine. More exact for the result: for the key of a signer
+    the validators report `IntegrityValid` as false; for the key of a
+    time-stamp authority they report the time stamp as not valid, so
+    `IsValid` is false while `IntegrityValid` stays true (`CHANGELOG.md`,
+    the same section).
+  - What stays after it, as `CHANGELOG.md` states: a key at the limit
+    costs the Bouncy Castle classes about half a second of processor time
+    for each signature, and one document can hold many signature fields
+    (`docs/hardening-plan.md`, section "Findings of the security review
+    before 11.3.0 (2027-01-02)", gives the number). The sum for one
+    document was not measured for this file.
+  - The content type of a PDF signature. Validation refuses a signature
+    whose CMS content type is not `id-data`, in the structure and in the
+    signed attribute (`ContentTypeError` in
+    `Sources/Main/PdfSigning/AbstractPdfSignatureValidator.cs`). No option
+    turns it off.
+    Added later still on 2027-01-02: the same rule refuses a signature
+    that has signed attributes and no content-type attribute among them,
+    and a signature whose CMS structure carries content of its own (both
+    sub-filters that the validators read are detached signatures). The
+    second case is a security fix for the released 11.2.0, register entry
+    HEIM-2027-006: until 11.3.0 is released, the validators of 11.2.0
+    accept such signatures, each one kind of them (`CHANGELOG.md`, section
+    11.3.0, "Security").
+  - Hybrid decryption (`HybridDecryptor`, `PqcEnvelopedCryptoService`)
+    refuses a ciphertext whose ephemeral key is written under another
+    algorithm identifier than that of the recipient's key type
+    (`Sources/Main/PostQuantumCryptography/HybridKeyAgreement.cs`). The
+    exception type is `CryptographicException`, as before.
+    More exact since later that day: an X25519 recipient reads `id-X25519`;
+    an EC recipient reads `id-ecPublicKey` and three GOST R 34.10
+    identifiers. The parameters of an EC key in that place are not
+    checked.
+  - No independent review of these fixes is complete on 2027-01-02
+    ([GAPS.md](GAPS.md), item G-II-3, sub-point j), so these points
+    describe code that can still change before the release.
+    Corrected later still that day: a review by reading is complete, and
+    the code changed after it, as the additions above say. The attacker's
+    pass is not made, and the later form was read by no independent
+    party; the last sentence stands.
+- Native AOT, state on 2027-01-02. The library was published with Native
+  AOT once, by hand, on two systems; root `README.md`, section "Native
+  AOT", says what was measured and what was not run (macOS, Linux with the
+  GNU C library, Arm64, the test suite as an AOT program). No CI job
+  repeats it, and the project file does not set `IsAotCompatible`, so this
+  is a measurement and not a statement of support. One limit from that
+  section concerns a user with and without AOT: in a program that sets
+  `InvariantGlobalization`, the text of a visible PDF signature loses each
+  letter that has a mark; the signature stays valid. Item 5 has no point
+  for it.
 - Each item names its source. Where a value is not known, the item says so.
 
 Items are named by their number and a short neutral label; the wording of the
@@ -113,7 +210,9 @@ on Bouncy Castle (`BouncyCastle*`).
 - No storage, no telemetry, no log
   ([03-annex-I-mapping.md](03-annex-I-mapping.md), Part I, point (2)(g)).
 - Key material is held in buffers that are zeroed after use
-  (`Sources/Main/Primitives/SafeByteArray.cs`).
+  (`Sources/Main/Primitives/SafeByteArray.cs`; the path is that of branch
+  `cra-file`, and in 11.2.0 the file is `Sources/Main/SafeByteArray.cs` and
+  the type is in the namespace `DevOnBike.Heimdall`).
 - Parsers of data from outside have fixed resource limits and report malformed
   input with documented exception types (`Sources/Main/PdfSigning/PdfLimits.cs`;
   [02-risk-assessment.md](02-risk-assessment.md), sections 6.2 and 6.3).
@@ -358,6 +457,30 @@ from the changelog, the release notes and the release page. Corrected on
 2027-01-01: the changelog and the release notes of 11.2.0 are published with
 the version, which is released since 2026-12-22.
 
+State on 2027-01-02 for the next version, 11.3.0 (not released; this part of
+it is uncommitted on 2027-01-02). The fixes of the register entries
+HEIM-2027-001 to HEIM-2027-003 are in that version and in no other. For an
+application whose code names `SafeByteArray` or `SafeByteSpan`, step 3 is
+then not enough: the code needs `using DevOnBike.Heimdall.Primitives;` and a
+new compile before the update builds ("Status of this file"). An application
+that does not name the two types updates as the steps say. Calls that 11.3.0
+refuses and 11.2.0 accepted are listed in `CHANGELOG.md`, section 11.3.0,
+"Read before you update".
+
+Added later on 2027-01-02: that list grew by three points (a large key or a
+key of another type in PDF validation and in the time-stamp clients, the
+content type of a PDF signature, the type of the ephemeral key in hybrid
+decryption; "Status of this file"). The fixes of the register entries
+HEIM-2027-004 and HEIM-2027-005 are in 11.3.0 and in no other version. A
+user who validates documents that are signed with an RSA key above 8192
+bits gets "not valid" after the update, and no option brings the earlier
+answer back.
+
+Added later still on 2027-01-02: the list has one more point, a signature
+that carries content of its own, and the point on keys also names an EC
+key that does not name its curve. The fix of register entry HEIM-2027-006
+is in 11.3.0 and in no other version.
+
 ### 8(d) Secure decommissioning; removal of user data
 
 Remove the package reference from the application. The library stores no data,
@@ -409,7 +532,17 @@ section 2). For 11.2.0 they are at
   release notes for 11.2.0 (`CHANGELOG.md`, `PackageReleaseNotes`; commit
   `7b4204e`) are published with the release. Not in this file: the limits
   and defaults that the fixes of HEIM-2027-001 to HEIM-2027-003 change in
-  11.3.0, which is not released (see "Status of this file"). The
+  11.3.0, which is not released (see "Status of this file"). Also not in
+  the items, since 2027-01-02: the change of namespace of `SafeByteArray`
+  and `SafeByteSpan` in 11.3.0 (item 8 has it only as a dated note under
+  8(c)), and the limits of the new classes `ProtectedSecret`, `SecretVault`
+  and `SealedSecret` (item 5 has no point for them; point 17 describes
+  11.2.0). Also not in the items, since later that day: the key bounds,
+  the content type rule and the rule on the ephemeral key that the fixes of
+  2027-01-02 add, and the limit of a visible signature with
+  `InvariantGlobalization` ("Status of this file" has all four as dated
+  notes). Item 5 also has no point that tells a user of the released
+  11.2.0 about register entry HEIM-2027-006. The
   conditions do not cover the seven
   deferred findings of the key and signature tests
   ([02-risk-assessment.md](02-risk-assessment.md), section 6.24;

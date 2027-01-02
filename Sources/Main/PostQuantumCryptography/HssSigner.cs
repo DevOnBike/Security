@@ -1,5 +1,6 @@
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
+using DevOnBike.Heimdall.Primitives;
 using Org.BouncyCastle.Pqc.Crypto.Lms;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography

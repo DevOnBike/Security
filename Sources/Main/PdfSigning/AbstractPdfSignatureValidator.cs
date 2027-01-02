@@ -21,6 +21,12 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>id-aa-signatureTimeStampToken: the unsigned attribute that carries the RFC 3161 token.</summary>
         internal const string SignatureTimeStampOid = "1.2.840.113549.1.9.16.2.14";
 
+        /// <summary>The CMS content type <c>id-data</c>, the only one that the signature of a document has.</summary>
+        internal const string DataContentTypeOid = "1.2.840.113549.1.7.1";
+
+        /// <summary>The CMS attribute <c>content-type</c>.</summary>
+        private protected const string ContentTypeAttributeOid = "1.2.840.113549.1.9.3";
+
         private static readonly string[] SupportedSubFilters = ["/adbe.pkcs7.detached", "/ETSI.CAdES.detached"];
 
         /// <summary>
@@ -304,6 +310,11 @@ namespace DevOnBike.Heimdall.PdfSigning
                 integrity = false;
                 errors.Add(bindingError);
             }
+            else if (ContentTypeError(check, cms) is { } contentTypeError)
+            {
+                integrity = false;
+                errors.Add(contentTypeError);
+            }
 
             if (integrity)
             {
@@ -428,6 +439,95 @@ namespace DevOnBike.Heimdall.PdfSigning
                 Errors = errors,
                 IsValid = isValid
             };
+        }
+
+        /// <summary>
+        /// A signature of a document is CMS over content of the type <c>id-data</c>. A signature that a key made for
+        /// another protocol (a time-stamp token, a signed program) has another content type, and it must not count as
+        /// the signature of a document when its digest happens to fit. The field of the structure is outside the
+        /// signature, so the signed attribute is required to say the same; the two CMS libraries do not both compare them.
+        /// The field is read from the bytes here: after it decoded a detached signature, the class of the platform
+        /// reports the type that its caller gave, not the type in the structure.
+        /// </summary>
+        private static string ContentTypeError(CmsCheck check, byte[] cms)
+        {
+            var field = EncapsulatedContentType(cms, out var carriesContent);
+
+            if (field != DataContentTypeOid)
+            {
+                return $"The signature is over content of the type {field ?? "(unreadable)"}, not over data ({DataContentTypeOid}).";
+            }
+
+            // Both sub-filters that are read here are detached signatures. Where the structure also carries content, the
+            // two CMS libraries do not digest the same bytes: Bouncy Castle takes the bytes of the document, the platform
+            // takes the carried content first and the bytes of the document after it.
+            if (carriesContent)
+            {
+                return "The signature carries content of its own; the signature of a document is detached.";
+            }
+
+            // CMS requires the attribute wherever a signature has signed attributes (RFC 5652, section 5.3); the platform
+            // does not ask for it, and without it nothing that the signature covers says what the content is
+            if (check.HasSignedAttributes && check.SignedContentTypeOids.Count == 0)
+            {
+                return "The signed attributes do not name a content type.";
+            }
+
+            foreach (var signed in check.SignedContentTypeOids)
+            {
+                if (signed != DataContentTypeOid)
+                {
+                    return $"The signed attributes name the content type {signed ?? "(unreadable)"}, not data ({DataContentTypeOid}).";
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// The <c>eContentType</c> of the CMS SignedData <paramref name="cms"/>; null when it cannot be read.
+        /// <paramref name="carriesContent"/> says whether anything follows it in <c>encapContentInfo</c>.
+        /// </summary>
+        private static string EncapsulatedContentType(byte[] cms, out bool carriesContent)
+        {
+            carriesContent = false;
+
+            try
+            {
+                // ContentInfo { contentType, [0] SignedData { version, digestAlgorithms, encapContentInfo { eContentType, ... } ... } }
+                var contentInfo = new AsnReader(cms, AsnEncodingRules.BER).ReadSequence();
+
+                contentInfo.ReadObjectIdentifier();
+
+                var signedData = contentInfo.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)).ReadSequence();
+
+                signedData.ReadInteger();
+                signedData.ReadSetOf();
+
+                var encapsulated = signedData.ReadSequence();
+                var type = encapsulated.ReadObjectIdentifier();
+
+                carriesContent = encapsulated.HasData;
+
+                return type;
+            }
+            catch (AsnContentException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>The object identifier in an encoded attribute value; null when the value is not one.</summary>
+        private protected static string ReadObjectIdentifier(byte[] value)
+        {
+            try
+            {
+                return AsnDecoder.ReadObjectIdentifier(value, AsnEncodingRules.BER, out var read) is { } oid && read == value.Length ? oid : null;
+            }
+            catch (AsnContentException)
+            {
+                return null;
+            }
         }
 
         private static string WeakAlgorithm(CmsCheck check) =>
@@ -559,11 +659,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                     return null;
             }
 
-            // ML-DSA-44/65/87 are 2.16.840.1.101.3.4.3.17 to .19, the twelve SLH-DSA parameter sets are .20 to .31
-            const string nist = "2.16.840.1.101.3.4.3.";
-
-            if (type is not null && type.StartsWith(nist, StringComparison.Ordinal)
-                && int.TryParse(type.AsSpan(nist.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var arc) && arc is >= 17 and <= 31)
+            if (PublicKeyBounds.IsMlDsaOrSlhDsa(type))
             {
                 return null;
             }
@@ -577,14 +673,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             try
             {
-                var modulus = new AsnReader(rsaPublicKey, AsnEncodingRules.BER).ReadSequence().ReadIntegerBytes().Span;
-
-                while (modulus.Length > 0 && modulus[0] == 0)
-                {
-                    modulus = modulus[1..];
-                }
-
-                return modulus.Length == 0 ? 0 : (modulus.Length * 8) - System.Numerics.BitOperations.LeadingZeroCount((uint)modulus[0] << 24);
+                return PublicKeyBounds.Bits(new AsnReader(rsaPublicKey, AsnEncodingRules.BER).ReadSequence().ReadIntegerBytes().Span);
             }
             catch (AsnContentException)
             {
@@ -718,6 +807,13 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return (false, [$"More than {PdfLimits.MaxChainCertificates} certificates are embedded; the chain is not built."]);
             }
 
+            // The chain engine verifies with the keys of these certificates, and the sender of the document chose them:
+            // the bound on a key from outside holds here as it does before the signature check.
+            if (PublicKeyBounds.Error(certificate, "The certificate's") is { } unfit)
+            {
+                return (false, [$"The chain is not built. {unfit}"]);
+            }
+
             try
             {
                 using var chain = new X509Chain();
@@ -727,9 +823,12 @@ namespace DevOnBike.Heimdall.PdfSigning
                 chain.ChainPolicy.DisableCertificateDownloads = !options.AllowCertificateDownloads;
                 chain.ChainPolicy.UrlRetrievalTimeout = options.UrlRetrievalTimeout;
 
-                if (extra is not null)
+                foreach (var candidate in extra ?? [])
                 {
-                    chain.ChainPolicy.ExtraStore.AddRange(extra);
+                    if (PublicKeyBounds.Error(candidate, "The certificate's") is null)
+                    {
+                        chain.ChainPolicy.ExtraStore.Add(candidate);
+                    }
                 }
 
                 if (anchors is { Count: > 0 })
@@ -831,6 +930,15 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             /// <summary>The signature timestamp token found in the unsigned attributes, verified, or null when absent.</summary>
             public TimestampCheck Timestamp { get; init; }
+
+            /// <summary>
+            /// Every value of every signed <c>content-type</c> attribute, as an OID (null for a value that is not one).
+            /// Empty when the signature has no such attribute.
+            /// </summary>
+            public IReadOnlyList<string> SignedContentTypeOids { get; init; } = [];
+
+            /// <summary>Whether the signature has signed attributes at all (without them it is over the content itself).</summary>
+            public bool HasSignedAttributes { get; init; }
         }
 
         /// <summary>What an implementation found out about the RFC 3161 token of a signature.</summary>

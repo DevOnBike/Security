@@ -6,14 +6,22 @@ Only the 11.x line is supported ([SECURITY.md](SECURITY.md)).
 ## 11.3.0
 
 Security fixes for eight findings of a review of the released 11.2.0 (register entries HEIM-2027-001 to
-HEIM-2027-003 in `compliance/cra/registers/vulnerabilities.md`). No data format changed: 11.3.0 reads what 11.2.0
-wrote, and 11.2.0 reads what 11.3.0 writes. The version is a minor one because it also adds a public class,
-`ProtectedSecret` (under "Added"). No version 11.2.1 exists.
+HEIM-2027-003 in `compliance/cra/registers/vulnerabilities.md`), and for four findings of the review before this
+release with what the review of those fixes found (HEIM-2027-004 to HEIM-2027-006, and the PDF entry on the content
+type under "Security", which has no register entry). No data format changed: 11.3.0 reads what 11.2.0
+wrote, and 11.2.0 reads what 11.3.0 writes. The version is a minor one because it also adds public classes:
+`ProtectedSecret`, and `SecretVault` with `SealedSecret` (under "Added"). No version 11.2.1 exists.
 
 ### Read before you update
 
-These changes can turn a call that worked into an exception, or a result that was "valid" into "not valid".
+These changes can turn a call that worked into an exception, or a result that was "valid" into "not valid". The
+first one stops a build.
 
+- **`SafeByteArray` and `SafeByteSpan` have another namespace.** They moved from `DevOnBike.Heimdall` to
+  `DevOnBike.Heimdall.Primitives` (owner's decision of 2027-01-02). Code that names one of them does not compile
+  until it has `using DevOnBike.Heimdall.Primitives;`. An assembly that was compiled against 11.2.0 and uses one of
+  them must be compiled again; without that the runtime does not find the type. Code that gives its keys as
+  `ISecret` and does not name the two types needs no change.
 - **Streaming AES-GCM refuses a key shorter than 32 bytes.** `MicrosoftStreamingAesGcm` and
   `BouncyCastleStreamingAesGcm` raise `ArgumentException` for it, before they read or write anything. Before, a key
   of any length was accepted, also an empty one. 11.3.0 cannot read a stream that was written under a shorter key:
@@ -48,6 +56,33 @@ These changes can turn a call that worked into an exception, or a result that wa
 - **`BouncyCastleTimestampClient` refuses a token that it cannot verify.** The signature of the token must verify
   with the certificate inside the token, and the token must be CMS SignedData with a TSTInfo. Every failure of the
   parser is a `CryptographicException` (before, an `InvalidOperationException` of the parser could reach the caller).
+- **PDF validation and the time-stamp clients refuse a large key, and a key of another type, before they verify.**
+  This applies to the key of the signer of a document, to the key of the authority in a time-stamp token, and to both
+  validators and both clients. Refused: an RSA key above 8192 bits or with a public exponent above 256 bits, a DSA
+  key above 3072 bits (or with a second prime above 256 bits, or without its parameters), an EC key that does not
+  name its curve (a certificate must name it, RFC 5480; a key can state the numbers of a curve of its own instead),
+  and every key that is not RSA, EC, Ed25519, Ed448, ML-DSA, SLH-DSA or DSA. For the key of a signer the validators
+  report `IntegrityValid = false` and the reason. For the key of an authority they report the time stamp as invalid
+  (`Timestamp.IsValid = false` with the reason), so `IsValid` is false while `IntegrityValid` stays true. The
+  clients raise `CryptographicException`. The chain of a certificate with such a key is not built
+  (`CertificateChainValid = false`), and a certificate with such a key that the document carries is not given to
+  the chain engine. `AllowWeakAlgorithms` does not turn this off: it is a bound on the work that a document can
+  cause, not a judgement of strength. Before, the Bouncy Castle classes verified with any key that the library
+  could decode.
+- **PDF validation refuses a signature whose content type is not data.** The `eContentType` of the CMS structure and
+  the signed `content-type` attribute must both be `id-data` (1.2.840.113549.1.7.1). Before, a genuine CMS signature
+  of another kind over the same bytes (the content type of a time-stamp token, for example) was a valid signature of
+  the document. A signature that has signed attributes and no `content-type` attribute among them is refused too
+  (CMS requires the attribute; the platform did not ask for it). The signers of this library write `id-data`.
+- **PDF validation refuses a signature that carries content of its own.** Both sub-filters that the validators read
+  are detached signatures, and the signers of this library write no content into the CMS structure. Before, each
+  validator accepted one kind of such a signature that the other refused (see "Security").
+- **Hybrid decryption reads the type of the ephemeral key before it decodes the key.** `HybridDecryptor` and
+  `PqcEnvelopedCryptoService` accept a classical encapsulation under `id-X25519` for an X25519 recipient key, and for
+  an EC recipient key under `id-ecPublicKey` or under one of the three GOST R 34.10 identifiers (Bouncy Castle reads
+  such a recipient key as an EC key, and the encryptors then write the ephemeral key under that identifier).
+  Everything else is a `CryptographicException`, as before, now without the work of the decoder. The encryptors of
+  this library write no other identifier.
 - **`MlKemEnvelopedCms.Decrypt` uses the key of the given certificate only** (`net11.0`, experimental). An envelope
   that has no ML-KEM recipient for that certificate raises `CryptographicException`. Before, the platform also
   searched the certificate stores of the user and of the machine, and decrypted for any recipient whose key it found.
@@ -67,6 +102,27 @@ These changes can turn a call that worked into an exception, or a result that wa
   accepted a token whose signature did not verify. Found by the review of these fixes and corrected with them: the
   policy did not look at the time-stamp token, a token of the future made a certificate valid before its time, and
   a signer key of a type other than RSA or EC had no size rule.
+- Processor time for a key that the sender chooses (HEIM-2027-004, HEIM-2027-005; found by the security review
+  before this release). Bouncy Castle checks a public key with arithmetic before it uses the key, and the time grows
+  with the cube of the key size. A ciphertext for `HybridDecryptor` or `PqcEnvelopedCryptoService` whose classical
+  encapsulation was a DSA or Diffie-Hellman key with numbers of 16 384 bits cost the recipient 4.4 seconds (a
+  genuine ciphertext: 3 milliseconds). A PDF signature whose certificate had an RSA or DSA key of that size cost
+  `BouncyCastlePdfSignatureValidator` 4 to 9 seconds. The same review found the defect in code that this branch had
+  added and that no released version has: `BouncyCastleTimestampClient` verifies the token since this version, and
+  one answer of 5 KB with such a key cost 4.5 seconds after the deadline of the request. All three now read the
+  type and the size of the key first. What stays: the largest RSA key that passes (8192 bits) costs Bouncy Castle
+  about half a second for each signature.
+- PDF validation, content type (the same review; graded low): neither validator required the CMS content type
+  `id-data`, so a signature that a key made for another protocol counted as the signature of a document when it
+  covered the same bytes. The default check of the certificate purpose still refused a time-stamping or
+  code-signing certificate.
+- PDF validation, content inside the signature (HEIM-2027-006; the review of the fixes above suspected it and
+  called it critical if confirmed, a test confirmed it, and the owner has not rated it): for a detached signature whose CMS structure also carries content, the platform digests the
+  carried content and then the bytes of the document. So `MicrosoftPdfSignatureValidator` reported a signature of
+  the signer over a longer message that ends with the bytes of a document as a valid signature of that document.
+  `BouncyCastlePdfSignatureValidator` refused it, and accepted a structure that carries the whole document, which
+  the platform one refused. Both now refuse a signature that carries content. Who could use it: somebody who gets
+  the signer to sign a message of which that person controls the end and not the start.
 - Symmetric encryption and random numbers (HEIM-2027-003): the streaming AEAD accepted an empty or short key;
   FF1 had no useful upper length (4000 digits took several seconds of one processor); the random source of the
   Bouncy Castle based classes read the operating system one time only, so two copies of one process state (a
@@ -82,7 +138,8 @@ These changes can turn a call that worked into an exception, or a result that wa
 - `IKeyDerivationFunction.DeriveKey(ikm, destination, label, context)`: derives into a buffer of the caller. The
   interface supplies it for an implementation that has only the earlier overload, so such an implementation still
   compiles and gives the same key.
-- `ProtectedSecret` (with `SecretProtection`, `ProtectedSecretOptions`, `SecretReader`): a holder for a key that an
+- `ProtectedSecret` (with `SecretProtection`, `ProtectedSecretOptions`, `SecretReader`; namespace
+  `DevOnBike.Heimdall.Primitives`, as all types of this entry and the next): a holder for a key that an
   application keeps between two operations. It is an `ISecret`, so every primitive takes it as a key. The secret is
   in pages that the object gets from the operating system (Windows, Linux and macOS on 64 bits): outside the managed
   heap, between two pages without access, and by default without access for any code between two uses. `Protection`
@@ -94,11 +151,16 @@ These changes can turn a call that worked into an exception, or a result that wa
   - Windows does not keep the memory lock of a page without access, and macOS was not measured. On both a secret is
     either without access at rest (the default; on Windows a full dump of the process did not hold it in the tests)
     or locked in physical memory (`NoAccessAtRest = false`; it does not go to the page file, and a dump holds it).
-  - Every system limits locked memory. In the measurements Windows with its default working set locked 44 secrets,
-    and a Linux container with the usual limit of 64 KB locked 13. The secrets after those have no lock, and
-    `Protection` shows it.
-  - `SecretProtection.ExcludedFromCoreDump` (Linux) is for a core dump of the kernel. `createdump` and `dotnet-dump`
-    do not obey it.
+  - Every system limits locked memory, and each secret takes one page of that limit. In the measurements Windows
+    with its default working set locked 44 secrets (`SetProcessWorkingSetSize` raises the limit), and Linux with the
+    usual limit of 64 KB locked 16 (`RLIMIT_MEMLOCK` or the capability `CAP_IPC_LOCK` raises it). The secrets after
+    those have no lock, and `Protection` shows it. Without a lock the page of a secret went to the swap space under
+    memory pressure, also with no access at rest.
+  - `SecretProtection.ExcludedFromCoreDump` (Linux) is for a core dump of the kernel: such a dump did not hold a
+    secret with the mark, and it did hold a page without access that had no mark. `createdump` and `dotnet-dump` do
+    not obey the mark; they left out a page without access. The default has both.
+  - Code that touches the pages outside a use stops the process (`AccessViolationException`, which no `catch` sees).
+    That is the purpose of the pages, and it is also what a defect in a reader does.
   - One use costs about 0.7 microseconds on Linux and 1.5 on Windows with no access at rest (measured). Each secret
     takes at least one page.
   - On other platforms, in a 32-bit process, and where the system refuses the pages, the secret is in an array that
@@ -109,6 +171,29 @@ These changes can turn a call that worked into an exception, or a result that wa
   (`LibraryImport`, in the form of Microsoft's own code) and the span over its pages. Before this version it compiled
   without `AllowUnsafeBlocks`. Nothing changes for a caller; it is stated here because a reviewer of the package may
   look for it.
+- `SecretVault` and `SealedSecret`: any number of keys under one protected pre-key. A `SealedSecret` is a key that
+  is encrypted (AES-256-GCM, with a key that HKDF-SHA-512 derives for this one secret) and lies on the ordinary heap;
+  it is an `ISecret`. The only key that is not encrypted is the pre-key of the vault, 16 KB of random bytes in one
+  `ProtectedSecret`, so the lock limit of the system (16 to 44 secrets in the measurements) does not limit the
+  number of keys. The model is the key shielding of OpenSSH, with one pre-key for all secrets of a vault and with
+  authenticated encryption. Read these limits before you rely on it:
+  - Between two uses a dump of the process holds the encrypted records, and in the tests it held neither a sealed
+    secret nor the pre-key (Windows, Linux). During a use the pre-key is in readable pages and the secret is in a
+    wiped buffer; a dump of that moment that holds the pre-key opens every secret of the vault.
+  - A dump holds the pre-key where `SecretVault.Protection` does not have `NoAccessAtRest`: with
+    `NoAccessAtRest = false`, and where the platform has no pages for it (`Protection` is `None`).
+    `ProtectedSecretOptions.Required` refuses such a vault.
+  - On Windows and macOS the pre-key of a default vault has no memory lock (there a secret is without access at rest
+    or locked, not both), so under memory pressure it can go to the page file, as the records can.
+  - `SealedSecret.Dispose` does not wipe the record. Until the vault is disposed or the memory is used again,
+    whoever has the pre-key and a copy of the memory opens it.
+  - A record is not a format: it cannot be stored, and no other process reads it. The vault does not change its
+    pre-key while it lives.
+  - One use costs one SHA-512 pass over 16 KB, two changes of page protection and one decryption: about 17
+    microseconds on Linux and 24 on Windows for a key of 32 bytes (measured).
+  - The platform must have AES-GCM.
+- `Sources/Main/Primitives/README.md` describes each type that holds key material: the problem, the architecture,
+  when to use it, examples and limits.
 
 ### Key material in memory
 

@@ -1,4 +1,5 @@
 ﻿using System.Runtime.CompilerServices;
+using DevOnBike.Heimdall.Primitives;
 using static DevOnBike.Heimdall.Cryptography.XChaCha20Constants;
 
 namespace DevOnBike.Heimdall.Cryptography

@@ -1,4 +1,4 @@
-namespace DevOnBike.Heimdall
+namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>The secret in pages of the operating system.</summary>
     internal sealed class PageSecretStore : SecretStore

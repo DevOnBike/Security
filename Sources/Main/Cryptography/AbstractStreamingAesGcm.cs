@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Primitives;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.Cryptography

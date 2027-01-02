@@ -1,6 +1,7 @@
 #if NET11_0_OR_GREATER
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Primitives;
 
 namespace DevOnBike.Heimdall.Cryptography
 {

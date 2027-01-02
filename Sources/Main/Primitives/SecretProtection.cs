@@ -1,4 +1,4 @@
-namespace DevOnBike.Heimdall
+namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>
     /// What the operating system gave to one <see cref="ProtectedSecret"/>. Each value is the result of a call that
@@ -42,8 +42,9 @@ namespace DevOnBike.Heimdall
 
         /// <summary>
         /// Linux: the kernel accepted the mark that asks it to leave the pages out of a core dump that it writes
-        /// (<c>MADV_DONTDUMP</c>); such a dump was not tested. The dump tool of .NET (<c>createdump</c>,
-        /// <c>dotnet-dump</c>) does not obey the mark: it wrote a readable page that had it.
+        /// (<c>MADV_DONTDUMP</c>); in a test such a dump did not hold a secret with the mark, and it did hold a page
+        /// without access that had no mark. The dump tool of .NET (<c>createdump</c>, <c>dotnet-dump</c>) does not
+        /// obey the mark: it wrote a readable page that had it, and it left out a page without access.
         /// </summary>
         ExcludedFromCoreDump = 16,
     }

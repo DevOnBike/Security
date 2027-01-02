@@ -1,4 +1,4 @@
-namespace DevOnBike.Heimdall
+namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>Where the bytes of one <see cref="ProtectedSecret"/> are. The owner calls it under its lock.</summary>
     internal abstract class SecretStore : IDisposable

@@ -2,7 +2,9 @@ namespace DevOnBike.Heimdall.PdfSigning
 {
     /// <summary>
     /// Bounds applied while reading PDF files, which may come from untrusted parties. A file that exceeds one of
-    /// them is rejected with <see cref="FormatException"/> instead of exhausting stack, memory or CPU.
+    /// them is rejected with <see cref="FormatException"/> instead of exhausting stack, memory or CPU. The bounds on a
+    /// public key are the exception: a key above them makes a signature or a time stamp invalid, with the reason in the
+    /// result, and makes a time-stamp client raise <see cref="System.Security.Cryptography.CryptographicException"/>.
     /// </summary>
     internal static class PdfLimits
     {
@@ -38,5 +40,21 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// memory. Unlike the other bounds the caller can change this one, because it depends on the documents an application expects.
         /// </summary>
         public const long DefaultMaxDocumentLength = 256L * 1024 * 1024;
+
+        /// <summary>
+        /// Largest RSA modulus, in bits, of a certificate from a document or from a time-stamp answer that a CMS library
+        /// gets. Bouncy Castle 2.7.0 checks the modulus before the signature: 0.5 seconds for 8192 bits and 4.1 seconds
+        /// for 16 384 (measured on 2027-01-02).
+        /// </summary>
+        public const int MaxRsaKeyBits = 8192;
+
+        /// <summary>Largest RSA public exponent, in bits (the bound of FIPS 186-5). A longer one makes each verification as slow as a signature.</summary>
+        public const int MaxRsaExponentBits = 256;
+
+        /// <summary>Largest DSA prime <c>p</c>, in bits (the largest size of FIPS 186-4).</summary>
+        public const int MaxDsaKeyBits = 3072;
+
+        /// <summary>Largest DSA prime <c>q</c>, in bits (the largest size of FIPS 186-4). Bouncy Castle raises a number to this power to check the key.</summary>
+        public const int MaxDsaSubgroupBits = 256;
     }
 }

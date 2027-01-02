@@ -34,6 +34,13 @@ namespace DevOnBike.Heimdall.PdfSigning
                 SigningCertificateV1 = FindAttribute(signer.SignedAttributes, "1.2.840.113549.1.9.16.2.12")
             };
 
+            // The platform does not spend much on a large key, but one file must have one answer from both validators,
+            // so the bound of the Bouncy Castle class is applied here at the same place.
+            if (common.Signer is not null && PublicKeyBounds.Error(common.Signer, "The signer's") is { } unfit)
+            {
+                return new CmsCheck { Signer = common.Signer, Certificates = certificates, Error = unfit };
+            }
+
             try
             {
                 signer.CheckSignature(verifySignatureOnly: true);
@@ -57,8 +64,35 @@ namespace DevOnBike.Heimdall.PdfSigning
                 DigestAlgorithmOid = common.DigestAlgorithmOid,
                 SigningCertificateV2 = common.SigningCertificateV2,
                 SigningCertificateV1 = common.SigningCertificateV1,
-                Timestamp = CheckTimestamp(signer)
+                Timestamp = CheckTimestamp(signer),
+                SignedContentTypeOids = SignedContentTypes(signer.SignedAttributes),
+                HasSignedAttributes = signer.SignedAttributes.Count > 0
             };
+        }
+
+        private static List<string> SignedContentTypes(CryptographicAttributeObjectCollection attributes)
+        {
+            var found = new List<string>();
+
+            foreach (var attribute in attributes)
+            {
+                if (attribute.Oid.Value != ContentTypeAttributeOid)
+                {
+                    continue;
+                }
+
+                if (attribute.Values.Count == 0)
+                {
+                    found.Add(null);
+                }
+
+                foreach (var value in attribute.Values)
+                {
+                    found.Add(ReadObjectIdentifier(value.RawData));
+                }
+            }
+
+            return found;
         }
 
         private static TimestampCheck CheckTimestamp(SignerInfo signer)
@@ -68,6 +102,13 @@ namespace DevOnBike.Heimdall.PdfSigning
             if (raw is null)
             {
                 return null;
+            }
+
+            // The same bound as in the Bouncy Castle class, so that one file has one answer. It comes before TryDecode:
+            // that call verifies the signature of the token already.
+            if (PublicKeyBounds.ErrorOfTheSignerOf(raw, "The timestamp authority's", out var named, out var carried, out var stated) is { } unfit)
+            {
+                return new TimestampCheck { Time = stated, Certificate = named, Certificates = carried, Error = unfit };
             }
 
             if (!Rfc3161TimestampToken.TryDecode(raw, out var token, out _))

@@ -31,7 +31,8 @@ Read this first:
 | [07-vulnerability-handling.md](07-vulnerability-handling.md) | Intake, triage, fix, release, advisory; coordinated disclosure policy | T4 | Done; not used for a report from outside |
 | [08-reporting-procedure.md](08-reporting-procedure.md) | Procedure for Art. 14: roles, deadlines, steps, templates | T4 | Done; applies only in the manufacturer or steward role |
 | [09-support-period.md](09-support-period.md) | The support period and how it was set | T4 | Done; value set by the owner: 11.x only |
-| [registers/vulnerabilities.md](registers/vulnerabilities.md) | One row for each report or finding | T4 | 6 entries, all open; severity of each proposed, not approved. The three of 2026: fixed in 11.2.0, released on 2026-12-22 (seven findings of the third are deferred); no advisory. The three of 2027-01-01: fixed in the working tree for 11.3.0; not committed, not merged, not released |
+| [registers/vulnerabilities.md](registers/vulnerabilities.md) | One row for each report or finding | T4 | 9 entries since 2027-01-02 (8 until later that day), all open. Six have a proposed severity, not approved. The three of 2026: fixed in 11.2.0, released on 2026-12-22 (seven findings of the third are deferred); no advisory. The three of 2027-01-01: fixed on branch `cra-file` for 11.3.0 (commit `dc8c2ef`, pull request #14; corrected on 2027-01-02, until then "not committed"); not merged, not released. The two of 2027-01-02 (findings of the review before 11.3.0 that are in the released 11.2.0): not rated, not triaged, not fixed (corrected later that day: the owner's instruction to fix them is the triage decision; the fixes are in the working tree of branch `cra-file`, not committed, not released, and without a complete independent review; not rated). A third entry of that day, HEIM-2027-006, comes from the review of those fixes: a defect of 11.2.0 in the verdict of PDF validation; not rated, no recorded decision of the owner, fixed in the working tree, not released |
+| [registers/security-reviews.md](registers/security-reviews.md) | The records of the security review before a major or minor release ([07-vulnerability-handling.md](07-vulnerability-handling.md), section 11) | None; owner's decision of 2026-12-22 | One record, of 2027-01-02, for 11.3.0 (not released) at commit `17ebb19`; six findings open, three of them with the grade medium (corrected later that day: four of them, with the three of the grade medium, were fixed in the working tree after the record; the fixes are outside the reviewed commit, and no independent review of them is complete; section 1.11 of the record; later still: a review of the fixes by reading is complete, the code changed after it, and no attacker's pass exists; section 1.12). No record for 11.2.0. The place of the file is a default of the main session; the owner has not decided it |
 | [evidence/README.md](evidence/README.md) | Which evidence the pipeline produces, where it is kept, how to check a package | T2, T3 | Done; one release made with the pipeline (11.2.0, 2026-12-22), checked on 2027-01-01 |
 | [GAPS.md](GAPS.md) | One item for each "partly met" or "not met" row of Annex I, and the gaps outside Annex I; what is missing, proposed fix, effort, priority | T9 | Written; no gap is fixed by it; updated on 2027-01-01 |
 
@@ -76,6 +77,73 @@ owner changed it to 11.3.0, because the branch also holds a new public class
 changed to 11.3.0 on that day, also in statements that are dated 2027-01-01.
 No version 11.2.1 exists.
 
+State on 2027-01-02, later that day: the security review before a minor
+release was made for 11.3.0 at commit `17ebb19`, and its record is written
+([registers/security-reviews.md](registers/security-reviews.md)). It leaves
+six findings open. Three have the grade medium: one was introduced by the
+branch, and two are in the released 11.2.0 (register entries HEIM-2027-004
+and HEIM-2027-005). The record names the findings by their subject only and
+gives no verdict on the release: that decision is the owner's and is not
+recorded. The rows of Part I (2)(a) and of Part II (1) and (3) below were
+updated for it. No status changed. The other rows were not read again;
+where they say that the fixes of 2027-01-01 are "in the working tree", that
+was the state of 2027-01-01 (they are in commit `dc8c2ef` of pull request
+#14 since that day; not merged, not released).
+
+After the reviewed commit the branch gained more, uncommitted on 2027-01-02:
+the namespace `DevOnBike.Heimdall.Primitives` for the types that hold key
+material, and two new public classes, `SecretVault` and `SealedSecret`. The
+namespace is a breaking source change in a minor version: code that names
+`SafeByteArray` or `SafeByteSpan`, which are public in 11.2.0, needs a new
+`using` and a new compile (`CHANGELOG.md`, section 11.3.0, "Read before you
+update"). These changes are outside the three parts of the review; a review
+of their diff is in progress and has no result, and no CI run exists for
+them ([registers/security-reviews.md](registers/security-reviews.md),
+section 1.10). Updated for it: [00-inventory.md](00-inventory.md),
+[04-technical-documentation.md](04-technical-documentation.md),
+[05-user-information.md](05-user-information.md), and the rows of Part II
+(2) and (3) below. No status changed.
+
+Later on 2027-01-02 the owner gave the instruction to fix findings 1 to 4
+of that review (as the main session relayed it), and the main session wrote
+the fixes. They are in the working tree of branch `cra-file`, uncommitted
+on 2027-01-02: bounds on the key of a signer and of a time-stamp authority
+(`Sources/Main/PdfSigning/PublicKeyBounds.cs`), a rule on the content type
+of a PDF signature, and a check of the type of the ephemeral key in hybrid
+decryption. Each can refuse input that 11.2.0 accepted (`CHANGELOG.md`,
+section 11.3.0, "Read before you update";
+[05-user-information.md](05-user-information.md)). Findings 5 and 6 are
+open. The fixes are outside the reviewed commit, and no independent review
+of them is complete: the attacker's pass returned no result, a narrower
+review is in progress, and the mutation runs, the full test suites and CI
+have no result for this state
+([registers/security-reviews.md](registers/security-reviews.md),
+section 1.11; [GAPS.md](GAPS.md), item G-II-3, sub-point j). The same
+section records a check of the library as a program compiled ahead of time
+(Native AOT), made by hand on that day; root `README.md`, section "Native
+AOT", says what was measured and what was not. Updated for it: the two
+registers, [07-vulnerability-handling.md](07-vulnerability-handling.md),
+[GAPS.md](GAPS.md), [03-annex-I-mapping.md](03-annex-I-mapping.md),
+[00-inventory.md](00-inventory.md),
+[05-user-information.md](05-user-information.md), and the rows of Part I
+(2)(a) and of Part II (2) and (3) below. No status changed.
+
+Later still on 2027-01-02 the review of those fixes ended (the main
+session's statement). The attacker's pass returned no result and was not
+repeated. The agent `reviewer` read a frozen copy and gave nine points;
+eight are corrected in the working tree, and one is open. One point is a
+defect of the released 11.2.0 that the review before the release had not
+found: PDF validation gave "valid" for one kind of signature that carries
+content of its own. It is register entry HEIM-2027-006: not rated, no
+decision of the owner recorded, fixed in the working tree, not released.
+The corrections that followed the review were read by no independent
+party, and the full test suites were running when this was written
+([registers/security-reviews.md](registers/security-reviews.md),
+section 1.12; [GAPS.md](GAPS.md), items G-I-2a, sub-point g, and G-II-3,
+sub-point j). Updated for it: the files named above and
+[02-risk-assessment.md](02-risk-assessment.md) (section 6.26). No status
+changed.
+
 How to find a commit that this folder names: the commit ids (for example
 `886797c`) are commits of the branch `cra-file` of pull request #9. The
 owner instructed a squash merge of that pull request. After a squash merge
@@ -96,7 +164,7 @@ The squash merge was made on 2026-12-22; its commit on `master` is
 | Requirement | Status | Evidence | Gap | Next step |
 | --- | --- | --- | --- | --- |
 | I (1) Security appropriate to the risks | partly met | [02-risk-assessment.md](02-risk-assessment.md); 866 and 890 tests pass on commit `0153e95` (runs 51146982144, 51146982080) | Ratings not confirmed; one High and 21 Medium residual risks; of nine findings of the key and signature tests, two fixed, tested and reviewed (commits `886797c`, `d00ce82`) and seven deferred; no outside review, and none planned; a review of the released 11.2.0 on 2027-01-01 gave eight findings from medium upward (HEIM-2027-001 to HEIM-2027-003), fixed in the working tree for 11.3.0 and not released | Read the assessment and confirm the ratings; decide on the rows of its section 8 that are still open; after the merge of 11.3.0 the rows of its section 6.25 are assessed again |
-| I (2)(a) No known exploitable vulnerabilities at release | not met | Corrected on 2027-01-01: the fixes of HEIM-2026-001 and HEIM-2026-002 are in 11.2.0, released on 2026-12-22 (run 51174842972); the scan report of that release is clean; no code scanning alert is open | The released 11.2.0 holds the findings of HEIM-2027-001 to HEIM-2027-003 (one graded high, seven medium; fixes not released) and the seven deferred findings of HEIM-2026-003; the earlier versions lack the fixes of 2026 and are not marked as deprecated; 10.x gets no fix; severity only proposed; no advisory | Commit, merge and release 11.3.0 (owner's go-ahead); mark 10.x as deprecated; approval of the proposed severity; advisories |
+| I (2)(a) No known exploitable vulnerabilities at release | not met | Corrected on 2027-01-01: the fixes of HEIM-2026-001 and HEIM-2026-002 are in 11.2.0, released on 2026-12-22 (run 51174842972); the scan report of that release is clean; no code scanning alert is open | The released 11.2.0 holds the findings of HEIM-2027-001 to HEIM-2027-003 (one graded high, seven medium; fixes not released) and the seven deferred findings of HEIM-2026-003; the earlier versions lack the fixes of 2026 and are not marked as deprecated; 10.x gets no fix; severity only proposed; no advisory. Since 2027-01-02: two more findings in 11.2.0 are registered (HEIM-2027-004, HEIM-2027-005; not rated, not triaged, not fixed), and the reviewed commit of 11.3.0 holds one open finding of its own with the grade medium. Corrected later that day: the three are fixed in the working tree (not committed, not released, no complete independent review); 11.2.0 holds the two as before. Later still: one more finding in 11.2.0 is registered (HEIM-2027-006, the verdict of PDF validation for a signature that carries content; not rated; fixed in the working tree) | Triage and decisions on the findings of 2027-01-02; merge and release 11.3.0 (owner's go-ahead); mark 10.x as deprecated; approval of the proposed severity; advisories. Later on 2027-01-02: the fixes of the three medium findings of that day are in the working tree, not released; before the release they need a complete independent review ([GAPS.md](GAPS.md), item G-II-3, sub-point j) |
 | I (2)(b) Secure by default configuration | partly met | Defaults in [00-inventory.md](00-inventory.md), section 4.2; `ValidationOptions_Should_BeSafeByDefault`; certificate chain checked by default in 11.2.0 (commit `49fa812`, reviewed) | Revocation not checked by default; broad trust store when no anchors are given; another parameter set accepted by two .NET classes (K-2, deferred); findings M3 and M4 of 2027-01-01 in the released 11.2.0 (the change of the default is released since 2026-12-22; corrected on 2027-01-01) | Release 11.3.0; go-ahead for the deferred work on K-2 |
 | I (2)(c) Security updates possible | partly met | `.github/workflows/publish-nuget.yml`; `SECURITY.md` | Only 11.x gets updates, and the API change from 10.x was not checked; 10.x is not marked as deprecated (one release was made with the pipeline, 11.2.0, run 51174842972; corrected on 2027-01-01) | Mark 10.x as deprecated; compare the public API of 10.x and 11.x |
 | I (2)(d) Protection from unauthorised access | not applicable | The library has no users or accounts | | None; confirmed on 2026-12-22 |
@@ -114,9 +182,9 @@ The squash merge was made on 2026-12-22; its commit on `master` is
 
 | Requirement | Status | Evidence | Gap | Next step |
 | --- | --- | --- | --- | --- |
-| II (1) Vulnerabilities and components documented; SBOM | partly met | [registers/vulnerabilities.md](registers/vulnerabilities.md) (6 entries); SBOM files of release `v11.2.0` | SBOM for 11.2.0 only, and without the runtime and the build tools; severity only proposed; four entries without a first affected version or a decision on an advisory; the low findings of 2027-01-01 have no register row (corrected on 2027-01-01: an SBOM exists for a released version, and no alert is open) | Approval of the proposed severity; decisions on advisories |
-| II (2) Remediation without delay | partly met | [07-vulnerability-handling.md](07-vulnerability-handling.md), sections 3 to 5; fixes on this branch | The fixes of the three entries of 2027-01-01 are not released; no fix for 10.x, which is not supported (corrected on 2027-01-01: the fixes of 2026 were released two days after the findings) | Commit, merge and release 11.3.0 (owner's go-ahead) |
-| II (3) Regular tests and reviews | partly met | CI on Linux and Windows, CodeQL, hostile-input tests, coverage 90.5 %; review of the validator change; a review before each major and minor release is defined ([07-vulnerability-handling.md](07-vulnerability-handling.md), section 11) | No record of such a review; 11.2.0 was released without one; the review of 2027-01-01 came after the release and found eight findings from medium upward; macOS off; no outside review; seven findings and three points of the review of the hybrid fix deferred; the low findings of 2027-01-01 not started | Decide where the records live and write one |
+| II (1) Vulnerabilities and components documented; SBOM | partly met | [registers/vulnerabilities.md](registers/vulnerabilities.md) (9 entries since 2027-01-02); SBOM files of release `v11.2.0` | SBOM for 11.2.0 only, and without the runtime and the build tools; severity only proposed for six entries, and the two of 2027-01-02 not rated and not triaged (corrected later that day: three entries of that day, none rated; the owner's instruction to fix is the triage decision for two of them, and none is recorded for the third); four entries without a first affected version or a decision on an advisory; the low findings of 2027-01-01 have no register row (corrected on 2027-01-01: an SBOM exists for a released version, and no alert is open) | Approval of the proposed severity; decisions on advisories |
+| II (2) Remediation without delay | partly met | [07-vulnerability-handling.md](07-vulnerability-handling.md), sections 3 to 5; fixes on this branch | The fixes of the three entries of 2027-01-01 are not released; no fix for 10.x, which is not supported (corrected on 2027-01-01: the fixes of 2026 were released two days after the findings); 11.3.0 holds the fixes together with new classes and, uncommitted on 2027-01-02, a change of namespace that needs a source change in a caller that names `SafeByteArray` or `SafeByteSpan`; the fixes of the two entries of 2027-01-02 are in the working tree and not released | Commit, merge and release 11.3.0 (owner's go-ahead) |
+| II (3) Regular tests and reviews | partly met | CI on Linux and Windows, CodeQL, hostile-input tests, coverage 90.5 %; review of the validator change; a review before each major and minor release is defined ([07-vulnerability-handling.md](07-vulnerability-handling.md), section 11); since 2027-01-02 the first record of one, for 11.3.0 at commit `17ebb19` ([registers/security-reviews.md](registers/security-reviews.md); CI runs 53213419193 and 53213419164 on that commit) | Corrected on 2027-01-02: one record exists, for 11.3.0; none for 11.2.0, which was released without one; the review of 2027-01-01 came after the release and found eight findings from medium upward; the record of 2027-01-02 leaves six findings open, three with the grade medium, and covers commit `17ebb19` only (the later changes, uncommitted on 2027-01-02, have a review in progress and no result), and the owner's acceptance of it is not recorded; corrected later that day: four of the six findings are fixed in the working tree, after the reviewed commit, and no independent review of the fixes is complete (the attacker's pass returned no result; mutation runs, full suites and CI have no result for this state); later still: a review by reading is complete with nine points, one of them a defect of 11.2.0 that part 1 had not found, the mutation runs ended with 38 of 39 caught, and the corrections after the review have no independent read; its part 1 ran on Windows and `net10.0` with one probe on Linux; CodeQL is the only scanner; macOS runs only by hand, and not on `17ebb19`; no outside review; seven findings and three points of the review of the hybrid fix deferred; the low findings of 2027-01-01 not started | Decide where the records live; accept the record or return it; decide on its open findings; review the changes after `17ebb19`, first of all the fixes ([GAPS.md](GAPS.md), item G-II-3, sub-point j) |
 | II (4) Disclosure of fixed vulnerabilities | partly met | [07-vulnerability-handling.md](07-vulnerability-handling.md), section 6 | Not used, although 11.2.0 is on nuget.org since 2026-12-22: no advisory is published (read on 2027-01-01) | Publish the advisories for HEIM-2026-001 and HEIM-2026-002; decide on the others |
 | II (5) Coordinated disclosure policy | partly met | `SECURITY.md`; [07-vulnerability-handling.md](07-vulnerability-handling.md), section 8; private reporting enabled | No report handled under it; wording not reviewed by a lawyer (on the default branch since 2026-12-22; corrected on 2027-01-01) | A first report or a rehearsal |
 | II (6) Contact address | partly met | Private reporting form and e-mail address in `SECURITY.md`; the form is linked from `README.md` | No report has arrived; the mailbox was not tested (on the default branch since 2026-12-22; corrected on 2027-01-01) | Test both contacts |

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using DevOnBike.Heimdall;
+using DevOnBike.Heimdall.Primitives;
 
 namespace DevOnBike.Security.Tests
 {

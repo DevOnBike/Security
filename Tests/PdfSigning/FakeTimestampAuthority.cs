@@ -45,7 +45,13 @@ namespace DevOnBike.Security.Tests.PdfSigning
         /// time, in its content and in the signing-time attribute of its signature, as a forger who back-dates a token
         /// writes it; the time must lie inside the validity of the certificate.
         /// </summary>
-        public FakeTimestampAuthority(X509Certificate2 certificate, DateTimeOffset? time = null)
+        /// <param name="certificate">The certificate whose key signs the tokens.</param>
+        /// <param name="time">The time that every token states; null for the default.</param>
+        /// <param name="presentedCertificate">
+        /// The certificate that the tokens carry and name, when it is not <paramref name="certificate"/>: the authority
+        /// then chooses the key that the client must check.
+        /// </param>
+        public FakeTimestampAuthority(X509Certificate2 certificate, DateTimeOffset? time = null, byte[] presentedCertificate = null)
         {
             Certificate = certificate;
 
@@ -54,7 +60,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 Time = stated;
             }
 
-            var bcCertificate = new X509CertificateParser().ReadCertificate(Certificate.RawData);
+            var bcCertificate = new X509CertificateParser().ReadCertificate(presentedCertificate ?? Certificate.RawData);
 
             using var rsa = Certificate.GetRSAPrivateKey()!;
 

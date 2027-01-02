@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
-
-namespace DevOnBike.Heimdall
+namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>
     /// Arrays for secret bytes that a method must return or pass on as <c>byte[]</c>. They are allocated where the

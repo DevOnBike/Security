@@ -697,6 +697,92 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Assert.True(signerNotTrusted.Timestamp.CertificateChainValid);
         }
 
+        // ---------------------------------------------------------------- a key that costs the reader much
+
+        public static TheoryData<string, bool> CostlyKeysAndClients()
+        {
+            var data = new TheoryData<string, bool>();
+
+            foreach (var name in HostileInputTests.CostlyKeyNames)
+            {
+                data.Add(name, false);
+                data.Add(name, true);
+            }
+
+            return data;
+        }
+
+        // The authority chooses the key in the certificate of its token. Since the clients verify the token, the Bouncy
+        // Castle client gave that key to the library: 4.5 seconds for one answer of 5 KB, outside the deadline of the
+        // request. Both clients now read the type and the size first (the key below cannot verify the token, so a client
+        // that verifies first reports another error).
+        [Theory]
+        [MemberData(nameof(CostlyKeysAndClients))]
+        public void Client_Should_RefuseAnAnswerWhoseAuthorityKeyCostsMuch_BeforeItVerifiesTheToken(string key, bool bouncyCastle)
+        {
+            var authority = TestCertificates.CreateTimestampAuthority("CN=Costly Key TSA");
+            var presented = CmsForge.CertificateWithKey(authority, HostileInputTests.CostlyKey(key), timestamping: true);
+            var imprint = SHA256.HashData("signature value"u8);
+
+            using var loaded = X509CertificateLoader.LoadCertificate(presented);
+
+            var expected = PublicKeyBounds.Error(loaded, "The time-stamping authority's");
+
+            Assert.NotNull(expected);
+
+            // control: the same authority with its own certificate
+            Assert.NotEmpty(CreateClient(bouncyCastle, new FakeTimestampAuthority(authority)).GetTimestampToken(imprint, HashAlgorithmName.SHA256));
+
+            var client = CreateClient(bouncyCastle, new FakeTimestampAuthority(authority, presentedCertificate: presented));
+            var error = Assert.ThrowsAny<CryptographicException>(() => client.GetTimestampToken(imprint, HashAlgorithmName.SHA256));
+
+            Assert.Equal($"Invalid answer from the time-stamping authority: {expected}", error.Message);
+        }
+
+        // The same inside a document: the token is an unsigned attribute, so whoever passes the document on chooses it.
+        [Theory]
+        [MemberData(nameof(Validators))]
+        public void Validate_Should_RefuseTheKeyOfATimestampAuthority_BeforeACmsLibraryGetsIt(IPdfSignatureValidator validator)
+        {
+            var now = WholeSeconds(DateTimeOffset.UtcNow);
+            var signer = TestCertificates.Rsa;
+            var authority = TestCertificates.CreateTimestampAuthority("CN=Costly Key TSA");
+            var stamped = new MicrosoftPdfSigner().Sign(TestPdf.Create(), new PdfSigningOptions
+            {
+                Certificate = signer,
+                SignatureSize = 32768,
+                TimestampClient = CreateClient(true, new FakeTimestampAuthority(authority))
+            });
+
+            var lenient = new PdfValidationOptions { TrustedCertificates = [PublicPart(signer), PublicPart(authority)], AllowWeakAlgorithms = true };
+
+            // control: a hand-made token with the authority's own certificate
+            var control = Assert.Single(validator.Validate(WithToken(stamped, value => CmsForge.TimestampToken(authority, value, Sha256, Sha256, now)), lenient));
+
+            Assert.True(control.Timestamp.IsValid, control.Timestamp.Error);
+
+            foreach (var key in HostileInputTests.CostlyKeyNames)
+            {
+                var presented = CmsForge.CertificateWithKey(authority, HostileInputTests.CostlyKey(key), timestamping: true);
+
+                using var loaded = X509CertificateLoader.LoadCertificate(presented);
+
+                var expected = PublicKeyBounds.Error(loaded, "The timestamp authority's");
+                var forged = WithToken(stamped, value => CmsForge.TimestampToken(authority, value, Sha256, Sha256, now, presented));
+                var result = Assert.Single(validator.Validate(forged, lenient));
+
+                Assert.NotNull(expected);
+                Assert.NotNull(result.Timestamp);
+                Assert.False(result.Timestamp.IsValid);
+                Assert.Equal(expected, result.Timestamp.Error);
+
+                // the signature of the document itself is genuine; the refused time stamp makes the result invalid
+                Assert.True(result.IntegrityValid);
+                Assert.False(result.IsValid);
+                Assert.Contains($"The signature timestamp is invalid: {expected}", result.Errors);
+            }
+        }
+
         // ---------------------------------------------------------------- the policy also applies to the token
 
         private const string Sha1 = "1.3.14.3.2.26";

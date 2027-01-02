@@ -1,4 +1,5 @@
-﻿namespace DevOnBike.Heimdall.Cryptography.Abstractions
+﻿using DevOnBike.Heimdall.Primitives;
+namespace DevOnBike.Heimdall.Cryptography.Abstractions
 {
     /// <summary>
     /// Defines a generic interface for a Key Derivation Function (KDF).

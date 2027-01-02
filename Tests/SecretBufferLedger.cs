@@ -1,4 +1,5 @@
 using DevOnBike.Heimdall;
+using DevOnBike.Heimdall.Primitives;
 
 namespace DevOnBike.Security.Tests
 {

@@ -1,4 +1,5 @@
 using DevOnBike.Heimdall;
+using DevOnBike.Heimdall.Primitives;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Security.Tests

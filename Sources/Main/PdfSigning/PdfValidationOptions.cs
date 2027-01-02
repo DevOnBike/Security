@@ -69,8 +69,11 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>
         /// Accept signatures made with a weak algorithm: a digest other than SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384
         /// or SHA3-512 (since 11.3.0 this is a list of accepted digests; before, only SHA-1, MD5, MD4 and MD2 under their
-        /// usual names were refused), an RSA key below 2048 bits or an EC key below 224 bits. Off by default: SHA-1
-        /// collisions are practical, so such a signature proves little. Turn it on only to read old documents.
+        /// usual names were refused), an RSA key below 2048 bits or an EC key below 224 bits, or a DSA key. Off by default:
+        /// SHA-1 collisions are practical, so such a signature proves little. Turn it on only to read old documents.
+        /// It does not turn off the bound on the work that a key can cause (since 11.3.0): an RSA key above 8192 bits or
+        /// with a public exponent above 256 bits, a DSA key above 3072 bits, an EC key that does not name its curve and
+        /// a key of a type that is not verified are refused with every value of this property.
         /// </summary>
         public bool AllowWeakAlgorithms { get; init; }
 

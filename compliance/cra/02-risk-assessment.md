@@ -74,6 +74,12 @@ the new section 6.25, and sections 7, 8 and 12. No rating was changed: a
 rating is the owner's to confirm, and the rows that the new findings touch
 are to be assessed again after the merge (section 6.25).
 
+Eighth update of 2027-01-02, for the three register entries of that day
+(HEIM-2027-004 to HEIM-2027-006), as section 11 asks. Added: section 6.26
+and row 17 of section 8. No rating was changed and no row of section 6 was
+rewritten: the fixes are in the working tree of branch `cra-file`, not
+committed and not released, and the rows describe 11.2.0.
+
 Requirements are named by article or annex number and a short label; the
 wording of the legal text is not reproduced.
 
@@ -627,6 +633,44 @@ What this means for the rows named:
 - The review was made by agents of this project. It is not a review by a
   party outside the project and not a cryptographic review.
 
+### 6.26 Findings of the security review before 11.3.0 (2027-01-02)
+
+The review before the release of 11.3.0, and a review of the fixes that
+followed it, gave three register entries on 2027-01-02. The record is
+[registers/security-reviews.md](registers/security-reviews.md), review 1;
+the state of each entry is in
+[registers/vulnerabilities.md](registers/vulnerabilities.md); what a caller
+sees is in `CHANGELOG.md`, section 11.3.0. The table says which rows of
+this file each entry touches. It adds no description and no rating.
+
+| Register entry | Subject | Rows of this file | Code of the fix (working tree) |
+| --- | --- | --- | --- |
+| HEIM-2027-004 | Processor time of hybrid decryption for a key that the sender chooses | P12-1. Section 6.14 has no threat for the processor time of one ciphertext | `Sources/Main/PostQuantumCryptography/HybridKeyAgreement.cs` |
+| HEIM-2027-005 | Processor time of PDF validation for a key that the sender chooses | P2-1, P3-4; B2 for the chain step | `Sources/Main/PdfSigning/PublicKeyBounds.cs`, `PdfLimits.cs`, both validators, `AbstractPdfSignatureValidator.cs` (`BuildChain`) |
+| HEIM-2027-006 | The verdict of PDF validation for a signature that carries content of its own | P2-2 | `Sources/Main/PdfSigning/AbstractPdfSignatureValidator.cs` (`ContentTypeError`) |
+| None (in no released version) | Processor time of the Bouncy Castle time-stamp client for one answer | P4-1 | `Sources/Main/PdfSigning/BouncyCastleTimestampClient.cs`, `MicrosoftTimestampClient.cs` |
+
+What this means for the rows named:
+
+- For the released 11.2.0 the treatment of each row named is incomplete in
+  the point of its entry. The residual rating of P2-2 is "Medium" for
+  another reason than HEIM-2027-006, and its treatment does not speak of a
+  signature that carries content. No rating is changed in this update: the
+  entries are not rated by the owner, and whether one of them can be used
+  against an application is not established.
+- `PublicKeyBounds` is new code that reads data from outside before a
+  library gets it; section 5 has no mention of it yet.
+- The fixes have a review by reading, by an agent of this project. They
+  have no attacker's pass, and the corrections that followed the review
+  were read by no independent party
+  ([GAPS.md](GAPS.md), item G-II-3, sub-point j).
+- The rows are to be assessed again after the merge of pull request #14,
+  against the committed code and its CI run, together with the rows of
+  section 6.25.
+- Open and not rated here, by subject only: five entries of
+  `docs/hardening-plan.md`, section "Findings of the security review
+  before 11.3.0 (2027-01-02)".
+
 ## 7. Summary of the residual risks
 
 | Residual | Risks |
@@ -677,6 +721,7 @@ is treated.
 | 14 | The nine findings of the key and signature tests (section 6.24) | P10-1, P12-1, P12-3, P13-1, P13-2, P15-1, P15-2, B4-1 | Decided by the owner on 2026-12-22 (third message): fix everything from medium upward now, in this pull request; the minor findings wait and are written down as work to do. K-1 and K-4: fixed in commits `886797c` and `d00ce82`, tested, independent review done. K-2, K-3, K-5, K-6, K-7, K-8, K-9: deferred. The review of the fix left three more deferred points (recipient's public keys, R-4, R-5). The list of work is in `docs/hardening-plan.md`, section "Deferred findings of the key and signature tests (2026-12-22)", and each entry needs the owner's go-ahead. A severity is proposed for the fixed findings (CVSS 4.0 base score 6.3, Medium) and "Low" for the seven deferred ones; the proposal is the main session's and the owner has not approved it. Not decided: whether the fixed findings get an advisory ([registers/vulnerabilities.md](registers/vulnerabilities.md), HEIM-2026-003) |
 | 15 | A repository test that validation with default options sends no request; a review of chain building on Linux and macOS and on `net11.0`; hostile time-stamp tokens | B2-1, P2-5, P5-1, P5-2 | The test: done in commit `97dc89d` (`Tests/PdfSigning/NoNetworkAccessTests.cs`; owner's instruction of 2026-12-22). Open: the same observation for the chain of a time-stamp token; a review of chain building on Linux and macOS; hostile time-stamp tokens. Test work in the product repository; needs the owner's go-ahead |
 | 16 | The findings of the review of the released 11.2.0 (section 6.25): HEIM-2027-001, HEIM-2027-002, HEIM-2027-003 | P3-1, P4-1, P4-2, P5-1, P7-2, P16-1, B5-1; no row for M1 | Owner's instruction of 2027-01-01 (as the main session relayed it; not verified): fix the high and the medium findings in pull request #14. State on 2027-01-01: fixed in the working tree for 11.3.0, with tests; not committed, not merged, not released; an independent review of the fixes is in progress. The merge and the publication each need the owner's go-ahead. A severity is proposed for each entry and not approved. Not decided: advisories. The low findings are not started and each needs the owner's go-ahead (`docs/hardening-plan.md`). After the merge: assess the rows again |
+| 17 | The register entries of 2027-01-02 (section 6.26): HEIM-2027-004, HEIM-2027-005, HEIM-2027-006 | P2-1, P2-2, P3-4, P4-1, P12-1, B2; no row for the processor time of a hybrid ciphertext | Owner's instruction of 2027-01-02 (as the main session relayed it; not verified): fix findings 1 to 4 of the review before 11.3.0, which covers HEIM-2027-004 and HEIM-2027-005. No decision of the owner is recorded for HEIM-2027-006. State on 2027-01-02: all three fixed in the working tree for 11.3.0, with tests; not committed, not merged, not released. None is rated. A review of the fixes by reading is done; no attacker's pass; the corrections after the review have no independent read. Not decided: advisories. After the merge: assess the rows again |
 
 ## 9. Applicability of Annex I, Part I, point (2)
 

@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
-
-namespace DevOnBike.Heimdall
+namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>
     /// The secret in an array that never moves, where the platform has no pages for it or the system refuses them.

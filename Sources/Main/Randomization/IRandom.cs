@@ -1,4 +1,5 @@
-﻿namespace DevOnBike.Heimdall.Randomization
+﻿using DevOnBike.Heimdall.Primitives;
+namespace DevOnBike.Heimdall.Randomization
 {
     /// <summary>
     /// Source of cryptographically secure random numbers for nonces, salts and keys.

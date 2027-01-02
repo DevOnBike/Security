@@ -838,6 +838,217 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Assert.NotNull(AbstractPdfSignatureValidator.WeakKey(TestCertificates.CreateCustom("CN=Small", 1024), "The signer's"));
         }
 
+        // ---------------------------------------------------------------- a key that costs the reader much
+
+        internal static readonly string[] CostlyKeyNames =
+            ["RSA 16384", "RSA 8193", "RSA exponent 8191", "RSA-PSS 16384", "DSA 16384", "Diffie-Hellman 16384", "EC with a curve of its own"];
+
+        public static TheoryData<string> CostlyKeys() => new(CostlyKeyNames);
+
+        /// <summary>A public key that a CMS library checks for seconds (the first, the fourth and the fifth) or that the bound refuses for its type or size.</summary>
+        internal static byte[] CostlyKey(string name) => name switch
+        {
+            "RSA 16384" => HostileKeys.Rsa(16384, 17),
+            "RSA 8193" => HostileKeys.Rsa(8193, 17),
+            "RSA exponent 8191" => HostileKeys.Rsa(8192, 8191),
+            "RSA-PSS 16384" => HostileKeys.Rsa(16384, 17, HostileKeys.RsaPssOid),
+            "DSA 16384" => HostileKeys.Dsa(16384, 16383),
+            "Diffie-Hellman 16384" => HostileKeys.DiffieHellman(16384),
+            "EC with a curve of its own" => HostileKeys.EcWithACurveOfItsOwn(),
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, null)
+        };
+
+        // The signer of a document chooses the key in its certificate, and a CMS library checks a key with arithmetic
+        // before it checks a signature: Bouncy Castle spent 4 to 9 seconds on one signature with such a key. The bound
+        // is applied first, in both validators, so the error is the one of the bound and not the one of a failed check
+        // (the key below cannot verify this signature, so a validator that verifies first reports another error).
+        [Theory]
+        [MemberData(nameof(CostlyKeys))]
+        public void Validate_Should_RefuseTheKeyOfASigner_BeforeACmsLibraryGetsIt(string name)
+        {
+            const string sha256 = "2.16.840.1.101.3.4.2.1";
+
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), new PdfSigningOptions
+            {
+                Certificate = signer,
+                SigningTime = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
+                SignatureSize = 32768
+            });
+
+            var certificate = CmsForge.CertificateWithKey(signer, CostlyKey(name));
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached",
+                content => CmsForge.WithCertificate(CmsForge.SignWithDigest(content, signer, sha256), certificate));
+
+            using var loaded = X509CertificateLoader.LoadCertificate(certificate);
+
+            var expected = PublicKeyBounds.Error(loaded, "The signer's");
+
+            Assert.NotNull(expected);
+
+            // the option that accepts weak algorithms does not take the bound away: it is a bound on work
+            var lenient = new PdfValidationOptions { ValidateCertificateChain = false, AllowWeakAlgorithms = true };
+
+            foreach (var validator in BothValidators())
+            {
+                Assert.True(Assert.Single(validator.Validate(signed, lenient)).IsValid);
+
+                var result = Assert.Single(validator.Validate(forged, lenient));
+
+                Assert.False(result.IsValid);
+                Assert.False(result.IntegrityValid);
+                Assert.Contains(expected, result.Errors);
+
+                // The chain engine verifies with the key too, so it does not get the key either: the chain of this
+                // certificate, which is its own issuer and is trusted here, is not built.
+                var withChain = new PdfValidationOptions { AllowWeakAlgorithms = true, TrustedCertificates = [loaded] };
+                var chained = Assert.Single(validator.Validate(forged, withChain));
+
+                Assert.False(chained.IsValid);
+                Assert.False(chained.CertificateChainValid);
+                Assert.Contains($"Certificate chain: The chain is not built. {expected.Replace("The signer's", "The certificate's", StringComparison.Ordinal)}", chained.Errors);
+            }
+        }
+
+        [Fact]
+        public void ACertificateOfTheDocument_WhoseKeyTheBoundRefuses_Should_NotChangeAValidSignature()
+        {
+            // a genuine signature; the document also carries a certificate with a key that the bound refuses
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), new PdfSigningOptions { Certificate = signer, SignatureSize = 32768 });
+            var other = TestCertificates.CreateRsa("CN=Carried Along");
+            var carried = CmsForge.CertificateWithKey(other, HostileKeys.Rsa(16384, 17));
+            var options = new PdfValidationOptions { TrustedCertificates = [X509CertificateLoader.LoadCertificate(signer.RawData)] };
+
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", content =>
+            {
+                var cms = new SignedCms(new ContentInfo(content), detached: true);
+
+                cms.ComputeSignature(new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, signer));
+                cms.AddCertificate(X509CertificateLoader.LoadCertificate(carried));
+
+                return cms.Encode();
+            });
+
+            foreach (var validator in BothValidators())
+            {
+                // the signature stays valid: the carried certificate is not part of the chain, and it is left out
+                var result = Assert.Single(validator.Validate(forged, options));
+
+                Assert.True(result.IsValid, string.Join("; ", result.Errors));
+                Assert.True(result.CertificateChainValid);
+            }
+        }
+
+        // Both sub-filters are detached signatures. Where the structure also carries content, Bouncy Castle digests the
+        // bytes of the document and the platform digests the carried content and then the bytes of the document. So a
+        // signature of the signer over a longer message that ends with the bytes of a document was a valid signature of
+        // that document for the platform validator, and a signature that carried the whole document was valid for the
+        // Bouncy Castle validator only.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Validate_Should_RefuseASignatureThatCarriesContentOfItsOwn(bool aLongerMessage)
+        {
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), new PdfSigningOptions { Certificate = signer, SignatureSize = 65536 });
+            var control = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithContentType(content, signer, DataOid, DataOid));
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => aLongerMessage
+                ? CmsForge.SignWithCarriedContent("Pay to the bearer. "u8.ToArray(), content, signer)
+                : CmsForge.SignWithCarriedContent(content, [], signer));
+
+            foreach (var validator in BothValidators())
+            {
+                Assert.True(Assert.Single(validator.Validate(control, TestPdf.IntegrityOnly)).IsValid);
+
+                var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.False(result.IsValid, validator.GetType().Name);
+                Assert.False(result.IntegrityValid);
+
+                // the library that verifies such a signature by itself is the one that the rule of the shared validator stops
+                if (aLongerMessage == validator is MicrosoftPdfSignatureValidator)
+                {
+                    Assert.Contains("The signature carries content of its own; the signature of a document is detached.", result.Errors);
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- a signature of another protocol
+
+        private const string DataOid = "1.2.840.113549.1.7.1";
+        private const string TstInfoOid = "1.2.840.113549.1.9.16.1.4";
+        private const string AuthenticodeOid = "1.3.6.1.4.1.311.2.1.4";
+
+        // A key signs for several protocols, and each CMS signature states what its content is. Neither validator asked:
+        // a genuine signature over the bytes of the document whose content type was that of a time-stamp token or of a
+        // signed program was a valid signature of the document. The field is outside the signature and the attribute is
+        // inside; the platform does not compare them, so the rule reads both.
+        [Theory]
+        [InlineData(TstInfoOid, TstInfoOid)]
+        [InlineData(AuthenticodeOid, AuthenticodeOid)]
+        [InlineData(DataOid, TstInfoOid)]
+        [InlineData(TstInfoOid, DataOid)]
+        public void Validate_Should_RefuseASignatureOverAnotherContentTypeThanData(string fieldOid, string signedOid)
+        {
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+
+            byte[] Forge(string field, string attribute) =>
+                ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithContentType(content, signer, field, attribute));
+
+            var control = Forge(DataOid, DataOid);
+            var forged = Forge(fieldOid, signedOid);
+            var other = fieldOid == DataOid ? signedOid : fieldOid;
+
+            foreach (var validator in BothValidators())
+            {
+                // control: the same forge with the content type of a document is a valid signature
+                var genuine = Assert.Single(validator.Validate(control, TestPdf.IntegrityOnly));
+
+                Assert.True(genuine.IsValid, string.Join("; ", genuine.Errors));
+
+                var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.False(result.IsValid);
+                Assert.False(result.IntegrityValid);
+
+                // Bouncy Castle refuses a field that differs from the attribute by itself; in every other case the
+                // signature verifies, and only the rule of the shared validator refuses it
+                if (fieldOid == signedOid || validator is MicrosoftPdfSignatureValidator)
+                {
+                    Assert.Contains(result.Errors, e => e.Contains(other, StringComparison.Ordinal) && e.Contains($"data ({DataOid})", StringComparison.Ordinal));
+                }
+            }
+        }
+
+        // CMS requires the content-type attribute wherever a signature has signed attributes. The platform verifies a
+        // signature without it, and then nothing that the signature covers says what the content is.
+        [Fact]
+        public void Validate_Should_RefuseSignedAttributesThatNameNoContentType()
+        {
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+            var control = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithContentType(content, signer, DataOid, DataOid));
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithoutContentTypeAttribute(content, signer));
+
+            foreach (var validator in BothValidators())
+            {
+                Assert.True(Assert.Single(validator.Validate(control, TestPdf.IntegrityOnly)).IsValid);
+
+                var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.False(result.IsValid, validator.GetType().Name);
+                Assert.False(result.IntegrityValid);
+
+                // Bouncy Castle refuses such a signature by itself; for the platform the rule of the shared validator does
+                if (validator is MicrosoftPdfSignatureValidator)
+                {
+                    Assert.Contains("The signed attributes do not name a content type.", result.Errors);
+                }
+            }
+        }
+
         /// <summary>
         /// Replaces the signature of an already signed document with one made by <paramref name="certificate"/> and
         /// <paramref name="digestOid"/> through <see cref="SignedCms"/> (which can do what the library's signers refuse to do),

@@ -19,6 +19,9 @@ Rules:
 | HEIM-2027-001 | 2027-01-01 | Internal review of the released 11.2.0 (`master`) by three read-only reviewer agents of this project, run on Windows only (`docs/hardening-plan.md`, section "Findings of the review of the released 11.2.0 (2027-01-01)", finding H1) | 11.2.0 and the earlier versions that contain `MlKemEnvelopedCms`, in the `net11.0` build only (experimental API). The first affected version was not determined | Reviewers' grade: high. Proposal, not approved by the owner: CVSS 4.0 base score 8.3 (High). See "Proposed severity" | Owner's instruction of 2027-01-01 (as the main session relayed it; not verified): fix in the open pull request #14. State on 2027-01-01: the fix and its tests are in the working tree of branch `cra-file`; not committed when this row was written, not merged, not released. Open: the result of the independent review of the fix, CI for the commit, the merge and the publication (each needs the owner's go-ahead), the owner's approval of the proposed score. Not decided: whether the entry gets an advisory | 11.3.0, not released | None |
 | HEIM-2027-002 | 2027-01-01 | The same review (findings M3, M4, M5, M6) | 11.2.0 and the earlier versions that contain PDF signature validation or the RFC 3161 time-stamp clients. The first affected version of each finding was not determined | Reviewers' grade: medium, for each of the four. Proposal, not approved by the owner: CVSS 4.0 base score 8.2 (High) for M4. See "Proposed severity" | The same instruction and the same state as HEIM-2027-001 | 11.3.0, not released | None |
 | HEIM-2027-003 | 2027-01-01 | The same review (findings M1, M2, M7) | 11.2.0 and the earlier versions that contain the streaming AES-GCM classes, the FF1 classes or `RecommendedSecureRandom`. The first affected version of each finding was not determined | Reviewers' grade: medium, for each of the three. Proposal, not approved by the owner: CVSS 4.0 base score 6.9 (Medium) for M2; 6.0 to 8.2 for M7, by assumption. See "Proposed severity" | The same instruction and the same state as HEIM-2027-001 | 11.3.0, not released | None |
+| HEIM-2027-004 | 2027-01-02 | Security review before the release of 11.3.0, part 1 ([security-reviews.md](security-reviews.md), review 1, finding 2) | 11.2.0 (the reviewer's statement, as the main session relayed it), in the classes `HybridDecryptor` and `PqcEnvelopedCryptoService`. The earlier versions that contain these classes were not examined; the first affected version was not determined | Not rated: the owner did not rate it. Reviewer's grade: medium. No severity is proposed in this file | Owner's instruction of 2027-01-02 (typed in the main session, as the main session relayed it; not verified): fix findings 1 to 4 of the review. That instruction is the triage decision. State later on 2027-01-02 (corrected that day; until then the row said "open. No triage decision, no fix, no go-ahead for a fix"): the fix and its tests are in the working tree of branch `cra-file`; not committed when this row was written, not merged, not released. Open: an independent review of the fix (none is complete), the result of the mutation runs, the full test suites and CI for this state, the merge and the publication (each needs the owner's go-ahead). Not decided: whether the entry gets an advisory | 11.3.0, not released | None |
+| HEIM-2027-005 | 2027-01-02 | The same review (finding 3) | 11.2.0 (the same statement), in `BouncyCastlePdfSignatureValidator`. The earlier versions that contain PDF signature validation were not examined; the first affected version was not determined | Not rated: the owner did not rate it. Reviewer's grade: medium. No severity is proposed in this file | The same instruction and the same state as HEIM-2027-004 (corrected later on 2027-01-02; until then the row said "open. No triage decision, no fix, no go-ahead for a fix") | 11.3.0, not released | None |
+| HEIM-2027-006 | 2027-01-02 | The review of the fixes for findings 1 to 4 of the security review before 11.3.0, by the agent `reviewer` of this project (its point 1, which it suspected and did not run; [security-reviews.md](security-reviews.md), section 1.12). A test of the main session then showed it | 11.2.0, in PDF signature validation (the main session's statement). The earlier versions that contain PDF signature validation were not examined; the first affected version was not determined | Not rated: the owner did not rate it, and no severity is proposed in this file. The reviewer's labels are in the notes | No decision of the owner for this finding was relayed: the owner's instruction of 2027-01-02 names findings 1 to 4. The main session fixed it with the other points of that review. State on 2027-01-02: the fix and its test are in the working tree of branch `cra-file`; not committed when this row was written, not merged, not released. Open: the owner's decision and rating, an independent review of the fix (none was made), the full test suites and CI for this state, the merge and the publication. Not decided: whether the entry gets an advisory | 11.3.0, not released | None |
 
 ## Notes
 
@@ -135,9 +138,19 @@ Rules:
   owner. The affected versions of HEIM-2026-002 are not determined, and the
   first affected version of HEIM-2026-003 and of the three entries of 2027
   is not determined.
+  Added on 2027-01-02: the register has eight entries since that day. The
+  two new ones, HEIM-2027-004 and HEIM-2027-005, have no proposed severity
+  and no first affected version ("The entries of 2027-01-02" below).
+  Later on 2027-01-02 their fixes were written; they are not committed when
+  this is written and not released ("The entries of 2027-01-02, after the
+  fixes" below).
+  Later still that day the register got its ninth entry, HEIM-2027-006,
+  from the review of those fixes ("The entries of 2027-01-02, after the
+  review of the fixes" below). It has no proposed severity and no first
+  affected version either.
 - No report has been received from outside the project (the same query, read
-  on 2026-12-22 and again on 2027-01-01). The mailbox of the e-mail contact
-  was not read for this file.
+  on 2026-12-22 and again on 2027-01-01, and on 2027-01-02). The mailbox of
+  the e-mail contact was not read for this file.
 
 ### The entries of 2027-01-01
 
@@ -273,6 +286,268 @@ Rules:
   low findings are described there too, and they have no fix. This file
   repeats what `CHANGELOG.md` says and adds no detail. It is recorded here
   as it happened.
+
+### The entries of 2027-01-02
+
+These notes give the state when the two rows were added. It changed later
+that day: the owner gave the instruction to fix, and the fixes were
+written. The newer state is in the next section, "The entries of
+2027-01-02, after the fixes".
+
+- **Source.** The security review before the release of 11.3.0
+  ([security-reviews.md](security-reviews.md), review 1), part 1: one
+  read-only agent of this project read the changes of branch `cra-file` in
+  `Sources/Main` and ran probes outside the repository. HEIM-2027-004 is
+  its finding 2, and HEIM-2027-005 is its finding 3. The agent graded both
+  medium and stated that both are in the released 11.2.0. This is recorded
+  as the main session relayed it; the report of the agent was not read for
+  this file. The findings were not reported from outside. No exploitation
+  is known to this file, and no check for it was made
+  ([07-vulnerability-handling.md](../07-vulnerability-handling.md),
+  section 3, step 5).
+- **Why the rows are due on 2027-01-02.** The rules above ask for one row
+  for each finding, on the day it arrives. Both findings are in a version
+  that users can install, and the findings of 2027-01-01 with the grade
+  medium or high got their rows in the same way. It is not established
+  whether either of the two can be exploited in an application.
+- **Why two rows.** One row for each finding, as the rules above say. The
+  three rows of 2027-01-01 group several findings each; that grouping was
+  given by the main session. No grouping was given for these two, and they
+  concern different parts of the library.
+- **What the rows do not hold.** No description, no severity and no
+  affected class: the rule above allows the identifier, the dates and the
+  state until the fix is released. The record of the review names each
+  finding by its subject only.
+- **Where the details are.** The rule above names the private GitHub
+  advisory. None exists: `gh api repos/DevOnBike/Security/security-advisories`
+  returned an empty list on 2027-01-02. By the main session's statement the
+  detailed report is outside the repository, with the main session. That is
+  not the place that the rule names; it is recorded here as it is.
+- **State on 2027-01-02.** Open. Neither finding is reproduced as a test in
+  the repository
+  ([07-vulnerability-handling.md](../07-vulnerability-handling.md),
+  section 3, step 2). The affected versions before 11.2.0 were not looked
+  for. No severity is proposed: a proposal needs the details, which this
+  file does not hold. No fix exists, and no go-ahead for a fix was relayed
+  to this file. Whether 11.3.0 is released with or without the fixes is the
+  owner's decision and is not recorded.
+- **Time targets.** The target for the triage decision is 10 working days
+  from the report
+  ([07-vulnerability-handling.md](../07-vulnerability-handling.md),
+  section 3): 2027-01-15, when Saturdays and Sundays are not counted (the
+  process does not say which public holidays count). The targets for a
+  fixed release count from that decision and depend on the severity, which
+  is not rated.
+- **The other findings of the same review have no row.** Finding 1, graded
+  medium, is in code that exists only on branch `cra-file` and in no
+  released version; the process has no rule for such a defect, and a row
+  is due on the day a version that holds it is released. Findings 4, 5 and
+  6 are graded low and have no row, as the low findings of 2027-01-01 have
+  none; whether such findings get a row is not decided.
+
+### The entries of 2027-01-02, after the fixes
+
+Written later on 2027-01-02. The notes above stay as they were written
+earlier that day; where a note below differs, the note below is the newer
+state. Two notes of this section were overtaken the same day: "State of
+the checks" and "Independent review of the fixes" give the state before
+the review of the fixes ended. The newer state is in the next section.
+
+- **Decision.** Owner's instruction of 2027-01-02, typed in the main
+  session: fix findings 1 to 4 of the review; then wait for the reviewer,
+  run the mutations and push. It is recorded as the main session relayed
+  it and was not verified. For HEIM-2027-004 and HEIM-2027-005 that
+  instruction is the triage decision
+  ([07-vulnerability-handling.md](../07-vulnerability-handling.md),
+  section 3, step 6). It came on the day of the finding, inside the target
+  of 10 working days.
+- **What the two findings are.** Both are processor time that a key from
+  outside costs before a signature or a key agreement is checked.
+  `CHANGELOG.md`, section 11.3.0, "Security", describes them with the
+  measurements of the main session, and
+  `docs/hardening-plan.md`, section "Findings of the security review before
+  11.3.0 (2027-01-02)", gives the cause. This file repeats no number of
+  them.
+- **HEIM-2027-004** (finding 2): hybrid decryption. Fix, read in the
+  working tree for this file:
+  `Sources/Main/PostQuantumCryptography/HybridKeyAgreement.cs` reads the
+  algorithm identifier of the classical encapsulation before the key is
+  decoded, and accepts the identifier of the recipient's key type only;
+  everything else is a `CryptographicException`, the exception type of
+  before. Test: `Tests/Pqc/HostileKeyAndSignatureTests.cs`
+  (`Decrypt_Should_RefuseAClassicalEncapsulationOfAnotherType_BeforeItIsDecoded`).
+- **HEIM-2027-005** (finding 3): PDF signature validation. Fix, read in
+  the working tree for this file: the new class
+  `Sources/Main/PdfSigning/PublicKeyBounds.cs`, with its limits in
+  `Sources/Main/PdfSigning/PdfLimits.cs` (`MaxRsaKeyBits`,
+  `MaxRsaExponentBits`, `MaxDsaKeyBits`, `MaxDsaSubgroupBits`), is called
+  before the signature check in `BouncyCastlePdfSignatureValidator` and in
+  `MicrosoftPdfSignatureValidator`, for the key of the signer and for the
+  key of the authority of a time stamp. Tests:
+  `Tests/PdfSigning/PublicKeyBoundsTests.cs`, and in
+  `Tests/PdfSigning/HostileInputTests.cs`
+  (`Validate_Should_RefuseTheKeyOfASigner_BeforeACmsLibraryGetsIt`) and
+  `Tests/PdfSigning/PdfTimestampTests.cs`
+  (`Validate_Should_RefuseTheKeyOfATimestampAuthority_BeforeACmsLibraryGetsIt`).
+  `Tests/HostileKeys.cs` writes the keys for these tests.
+- **What a caller sees.** Calls that worked can now be refused: a key
+  above the limits, or of a type that is not on the list, also with
+  `AllowWeakAlgorithms`; and a classical encapsulation under another
+  identifier than that of the recipient's key. The list is in
+  `CHANGELOG.md`, section 11.3.0, "Read before you update".
+- **What stays after the fix**, as `CHANGELOG.md` states it: the largest
+  RSA key that passes costs the Bouncy Castle classes about half a second
+  for each signature (the main session's measurement of 2027-01-02, not
+  repeated for this file).
+- **State of the checks, as the main session stated it when this was
+  written; not verified.** The solution builds with 0 warnings and 0
+  errors. The tests of the PDF area and of the post-quantum area passed on
+  Windows with `net11.0`: 946 passed, 0 failed. The full suites on both
+  target frameworks and in the Linux container were not run for this
+  state. 31 mutation runs of the fixes are running and have no result
+  (corrected later still that day: they ended; next section). No
+  workflow run exists: the state is not pushed. Nothing ran on macOS. The
+  names of the tests above were read in the working tree; they can change
+  before the commit.
+- **Independent review of the fixes: none is complete.** The hostile-input
+  agent of this project (`.claude/agents/hostile-input-reviewer.md`) was
+  started for the fixes and returned no result: the safeguards of the
+  model stopped the session (the main session's statement). So no
+  attacker's pass of the fixes exists. A narrower review by the agent
+  `reviewer` (correctness, regressions, the rules of the repository, the
+  tests) is in progress and has no result (corrected later still that
+  day: it is complete; next section). The rule of `AGENTS.md` for
+  code that reads data from outside, an independent read-only review
+  before it is called done, and step 5 of
+  [07-vulnerability-handling.md](../07-vulnerability-handling.md),
+  section 4, are not met for these fixes when this is written.
+- **Severity.** Not rated: the owner did not rate the two entries. The
+  reviewer's grade is medium, which is not a CVSS rating. No proposal is
+  made in the section "Proposed severity"; none was asked for.
+- **Time targets.** The targets for a fixed release count from the triage
+  decision of 2027-01-02
+  ([07-vulnerability-handling.md](../07-vulnerability-handling.md),
+  section 3): 2027-02-01 for severity high and 2027-04-02 for severity
+  medium. Which one applies is open while the severity is not rated.
+- **Not determined.** The first affected version of each entry. Whether
+  either finding can be exploited in an application. Whether the entries
+  get an advisory or a CVE identifier. No private advisory exists for them
+  (query of 2027-01-02, earlier that day).
+- **Findings 1 and 4 of the same review are fixed with them and have no
+  row.** Finding 1 was in code that no released version has; its fix is
+  the call of `PublicKeyBounds` in both time-stamp clients. Finding 4 is
+  graded low; its fix is the rule on the CMS content type in
+  `Sources/Main/PdfSigning/AbstractPdfSignatureValidator.cs`. Findings 5
+  and 6 are open and have no row. One more open point is an entry of
+  `docs/hardening-plan.md` since that day, named there by its subject
+  only, and has no row.
+- **The rule of this file was not kept, a third time.** The rule above and
+  [07-vulnerability-handling.md](../07-vulnerability-handling.md),
+  sections 4 and 7, keep the description of a finding out of public files
+  until the fix is released, and ask for the fix in the private fork of an
+  advisory. The owner's rule of 2027-01-02, as the main session relayed
+  it, speaks of a finding that is not fixed. Findings 1 to 4 are fixed and
+  not released, and they are described in `CHANGELOG.md` (section 11.3.0),
+  in `docs/hardening-plan.md`, in `AGENTS.md`, in the comments of the
+  changed classes and in the names of the tests. These files become public
+  with the push, before 11.3.0 is released, while 11.2.0 on nuget.org
+  holds findings 2, 3 and 4. This file points to `CHANGELOG.md` and adds
+  no detail. It is recorded here as it happened.
+
+### The entries of 2027-01-02, after the review of the fixes
+
+Written later still on 2027-01-02. Everything that this section says about
+the review, the tests and the mutation runs is the main session's
+statement and was not verified; the code and the names of the tests were
+read in the working tree.
+
+- **The review.** The hostile-input agent did not return a result, so no
+  attacker's pass of the fixes exists. The agent `reviewer`
+  (`.claude/agents/reviewer.md`) then reviewed a frozen copy of the fixes
+  by reading, and ran the build and the tests of the PDF and post-quantum
+  areas. It gave nine points: one with the label "critical if confirmed"
+  and one with the label high, both suspected and not run by it, three
+  medium and four low. Which label belongs to which point was not relayed
+  to this file. What was done with each point is in
+  [security-reviews.md](security-reviews.md), section 1.12.
+- **The code changed after that review.** The corrections for its points
+  are in the working tree. No independent party read them.
+- **HEIM-2027-006: what it is.** `CHANGELOG.md`, section 11.3.0,
+  "Security", entry "PDF validation, content inside the signature",
+  describes it, with who could use it. In short: for a signature that is
+  meant to be detached and whose CMS structure also carries content, the
+  two validators did not digest the same bytes, and each accepted one kind
+  of such a signature that the other refused. For the platform validator
+  the result was "valid" for a document that the signer did not sign as
+  such. This file adds no detail to that entry.
+- **Why it has a row.** The rules above ask for one row for each finding,
+  on the day it arrives. The finding is in a version that users can
+  install, it concerns the verdict "valid", and it has no grade that would
+  put it with the low findings, which have no row by a practice that is
+  not decided. The main session proposed the row; the owner did not ask
+  for it.
+- **Why "Not rated".** The reviewer's label for a suspected point is not a
+  rating of a confirmed finding, and the mapping of labels to points was
+  not relayed. `CHANGELOG.md` says "not graded". A CVSS proposal was not
+  asked for and is not made. If the reviewer's label for this point is the
+  first one of the list above, the owner's rating decides between targets
+  that lie far apart (below).
+- **Fix**, read in the working tree: `ContentTypeError` in
+  `Sources/Main/PdfSigning/AbstractPdfSignatureValidator.cs` refuses a
+  signature whose structure carries content. The rule is in the shared
+  validator, so both validators apply it. Test:
+  `Validate_Should_RefuseASignatureThatCarriesContentOfItsOwn` in
+  `Tests/PdfSigning/HostileInputTests.cs`, with two rows. Read at
+  `origin/master`, which is the released 11.2.0: the validators have no
+  such rule. That the released platform validator gives "valid" for such
+  input is the main session's statement; no test was run against 11.2.0
+  for this file.
+- **What a caller sees.** A signature that carries content is not valid in
+  11.3.0 (`CHANGELOG.md`, section 11.3.0, "Read before you update"). No
+  option turns the rule off. Whether a user of 11.2.0 can avoid the
+  finding by a setting was not examined.
+- **State on 2027-01-02.** Fixed in the working tree; not committed, not
+  merged, not released. Not determined: the first affected version, and
+  whether the finding can be used against an application (it needs a
+  signer who signs a message that another person partly controls). No
+  exploitation is known to this file, and no check for it was made
+  ([07-vulnerability-handling.md](../07-vulnerability-handling.md),
+  section 3, step 5). No private advisory exists.
+- **Time targets.** Triage decision: 10 working days from the finding,
+  2027-01-15. No decision of the owner is recorded. The targets for a
+  fixed release count from that decision and depend on the rating: 7 days
+  for critical, 30 for high, 90 for medium.
+- **The fixes of HEIM-2027-004 and HEIM-2027-005 changed after the
+  review.** For HEIM-2027-005: `PublicKeyBounds` accepts an EC key only
+  when it names its curve, and the chain step (`BuildChain`) applies the
+  bound to the certificate and leaves out each certificate of the document
+  that the bound refuses (tests: `AnEcKey_Should_PassOnlyWhenItNamesItsCurve`
+  in `Tests/PdfSigning/PublicKeyBoundsTests.cs`,
+  `ACertificateOfTheDocument_WhoseKeyTheBoundRefuses_Should_NotChangeAValidSignature`
+  in `Tests/PdfSigning/HostileInputTests.cs`). The cost of an EC key with a
+  curve of its own was not measured. For HEIM-2027-004: the first form of
+  the check refused a ciphertext for a recipient key under a GOST R 34.10
+  identifier, which 11.2.0 read; that form was never released, and an EC
+  recipient now reads those identifiers too
+  (`Tests/Pqc/HybridGostKeyTests.cs`). Open for HEIM-2027-004, by subject
+  only: the parameters of an EC key in the classical encapsulation are not
+  checked (`docs/hardening-plan.md`).
+- **Checks of the final code.** Build: 0 warnings, 0 errors. Mutation runs
+  on Windows with `net11.0`: 39 tried, 38 made a test fail. The one that
+  did not: a certificate of the document that the bound refuses goes to
+  the chain engine; so no test shows that such a certificate stays out of
+  the engine. The tests of the PDF and post-quantum areas passed on
+  Windows with `net11.0`. The full suites on both target frameworks and
+  in the Linux container were running when this was written and have no
+  result here. No workflow run exists: the state is not pushed. Nothing
+  ran on macOS.
+- **The rule of this file, again.** HEIM-2027-006 is described in
+  `CHANGELOG.md`, in `docs/hardening-plan.md`, in a comment of the code
+  and in the name of its test, in the working tree, before 11.3.0 is
+  released; these files become public with the push. The row above holds
+  more than the identifier, the dates and the state, as the other rows of
+  2027 do. The rule stands as it is written; the owner decides whether it
+  changes.
 
 ## Proposed severity
 

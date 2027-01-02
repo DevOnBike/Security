@@ -3,6 +3,7 @@ using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Pkcs;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Primitives;
 
 namespace DevOnBike.Heimdall.Cryptography.Contracts
 {

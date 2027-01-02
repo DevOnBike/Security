@@ -38,6 +38,13 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return new CmsCheck { Certificates = certificates, Error = "The signer certificate is not embedded in the signature." };
             }
 
+            // Before Bouncy Castle gets the key: it checks a key with arithmetic before it checks a signature, and the
+            // sender of the document chose this key.
+            if (PublicKeyBounds.Error(signerCertificate, "The signer's") is { } unfit)
+            {
+                return new CmsCheck { Signer = signerCertificate, Certificates = certificates, Error = unfit };
+            }
+
             var v2 = FindAttribute(signer.SignedAttributes, "1.2.840.113549.1.9.16.2.47");
             var v1 = FindAttribute(signer.SignedAttributes, "1.2.840.113549.1.9.16.2.12");
 
@@ -73,8 +80,37 @@ namespace DevOnBike.Heimdall.PdfSigning
                 DigestAlgorithmOid = signer.DigestAlgorithmID.Algorithm.Id,
                 SigningCertificateV2 = v2,
                 SigningCertificateV1 = v1,
-                Timestamp = CheckTimestamp(signer)
+                Timestamp = CheckTimestamp(signer),
+                SignedContentTypeOids = SignedContentTypes(signer.SignedAttributes),
+                HasSignedAttributes = signer.SignedAttributes is not null
             };
+        }
+
+        private static List<string> SignedContentTypes(Org.BouncyCastle.Asn1.Cms.AttributeTable attributes)
+        {
+            var found = new List<string>();
+
+            if (attributes is null)
+            {
+                return found;
+            }
+
+            foreach (var entry in attributes.GetAll(new DerObjectIdentifier(ContentTypeAttributeOid)))
+            {
+                var attribute = Org.BouncyCastle.Asn1.Cms.Attribute.GetInstance(entry);
+
+                if (attribute.AttrValues.Count == 0)
+                {
+                    found.Add(null);
+                }
+
+                foreach (var value in attribute.AttrValues)
+                {
+                    found.Add(ReadObjectIdentifier(value.ToAsn1Object().GetEncoded()));
+                }
+            }
+
+            return found;
         }
 
         private static TimestampCheck CheckTimestamp(SignerInformation signer)
@@ -113,6 +149,12 @@ namespace DevOnBike.Heimdall.PdfSigning
             if (bcAuthority is null)
             {
                 return new TimestampCheck { Time = time, Certificates = certificates, Error = "The timestamp authority certificate is not embedded in the token." };
+            }
+
+            // as for the signer: the key of the authority is in the token, so the sender chose it
+            if (PublicKeyBounds.Error(authority, "The timestamp authority's") is { } unfit)
+            {
+                return new TimestampCheck { Time = time, Certificate = authority, Certificates = certificates, Error = unfit };
             }
 
             try

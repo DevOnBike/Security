@@ -2178,6 +2178,50 @@ namespace DevOnBike.Security.Tests.Pqc
             }
         }
 
+        // ---------------------------------------------------------------- a key of another type as the classical encapsulation
+
+        public static TheoryData<string> KeysOfAnotherType => new()
+        {
+            "DSA 16384", "DSA 2048", "Diffie-Hellman 16384", "RSA 16384", "X25519"
+        };
+
+        private static byte[] KeyOfAnotherType(string name) => name switch
+        {
+            "DSA 16384" => HostileKeys.Dsa(16384, 16383),
+            "DSA 2048" => HostileKeys.Dsa(2048, 256),
+            "Diffie-Hellman 16384" => HostileKeys.DiffieHellman(16384),
+            "RSA 16384" => HostileKeys.Rsa(16384, 17),
+            "X25519" => X25519.Value.Public.Content,
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, null)
+        };
+
+        // The sender writes the classical encapsulation. Bouncy Castle decodes every key type that it knows and checks
+        // each with arithmetic, so a DSA or Diffie-Hellman key with numbers of 16 384 bits cost 4 seconds for each
+        // ciphertext before its type was compared with the recipient's key. The type is now read first: the error is the
+        // one of the comparison and has no error of the decoder inside it.
+        [Theory]
+        [MemberData(nameof(KeysOfAnotherType))]
+        public void Decrypt_Should_RefuseAClassicalEncapsulationOfAnotherType_BeforeItIsDecoded(string name)
+        {
+            const string expected = "The classical encapsulation of the ciphertext is a key of another type than the recipient's key.";
+
+            var key = KeyOfAnotherType(name);
+
+            void Refused(Action action)
+            {
+                var error = Assert.ThrowsAny<CryptographicException>(action);
+
+                Assert.Equal(expected, error.Message);
+                Assert.Null(error.InnerException);
+            }
+
+            Refused(() => DecryptHybrid(classicalEncapsulation: key));
+            Refused(() => DecryptEnvelope(nameof(PqcEnvelopedEncryptedData.ClassicalEncapsulation), key));
+
+            // and a recipient with an X25519 key, which every key above but the last differs from
+            Refused(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, name == "X25519" ? Ec.Value.Public.Content : key));
+        }
+
         /// <summary>
         /// Decrypts the EC hybrid ciphertext with single fields replaced; <paramref name="nullField"/> names a field to set to null.
         /// </summary>

@@ -202,6 +202,40 @@ Guidance that changed after 11.2.0 was released (read on 2027-01-01; not acted o
 - NIST, page "Transition to post-quantum cryptography standards" of 2026-12-30: elliptic curves below 384 bits (P-256, Ed25519) are deprecated now and disallowed after 2027-12-31, except to verify and to read what is already protected; RSA and the larger curves are deprecated after 2028 and disallowed after 2032. The library offers Ed25519, X25519 and P-256 (alone and as the classical half of the hybrid schemes), and the PDF signer accepts such certificates. To decide: a P-384 option for the hybrid schemes, ML-DSA for PDF signatures (RFC 9882), and a statement on the classes concerned.
 - Bouncy Castle C# has CVE records published on 2026-10-02 for versions before 2.7.0, which is the pinned version (the research of 2027-01-01 counted 21; CVE-2026-103600, recursion in the ASN.1 parser, and CVE-2026-103603, memory in the HSS/LMS code, were read again in the CVE database). The research did not find them in the GitHub advisory database; if that is so, NuGet audit does not warn a consumer who resolves an earlier version. The package of this library requires 2.7.0 or later.
 
+## Findings of the security review before 11.3.0 (2027-01-02)
+
+Source: the hostile-input pass of the review before the release (`compliance/cra/registers/security-reviews.md`, review 1), on commit `17ebb19`, run on Windows. Three findings were graded medium and three low. No finding gave a forged "valid", a crash, an exception type that is not documented, or a request to the network. Register entries: HEIM-2027-004 and HEIM-2027-005.
+
+Done in 11.3.0 (owner's instruction of 2027-01-02). The common cause of the first three: the library gave a public key from outside to Bouncy Castle before it looked at the type and the size of the key, and Bouncy Castle checks a key with arithmetic whose time grows with the cube of the size.
+
+- [x] Finding 1 (medium; in code of this branch only, so in no released version): `BouncyCastleTimestampClient` verifies the token since 11.3.0, and a token whose certificate had a DSA key with primes of 16 384 bits cost 4.5 seconds for one answer of 5 KB, after the deadline of the request. Both clients apply `PublicKeyBounds` before they verify.
+- [x] Finding 2 (medium, HEIM-2027-004): a ciphertext for `HybridDecryptor` or `PqcEnvelopedCryptoService` whose classical encapsulation was a DSA or Diffie-Hellman key of that size cost 4.4 seconds (a genuine ciphertext: 3 milliseconds). `HybridKeyAgreement.Agree` reads the algorithm identifier first and decodes only a key of the recipient's type.
+- [x] Finding 3 (medium, HEIM-2027-005): a PDF signature whose certificate had an RSA or DSA key of 16 384 bits cost `BouncyCastlePdfSignatureValidator` 4 to 9 seconds, and the rule for accepted keys came after the signature check. Both validators apply `PublicKeyBounds` to the signer and to the authority of a time stamp before they verify.
+- [x] Finding 4 (low): neither validator required the CMS content type `id-data`. The shared validator requires it of the field and of the signed attribute.
+
+The review of these fixes (2027-01-02, by reading; it ran the build and the tests of the PDF and hybrid areas) gave nine points. Done in the same change:
+
+- [x] A signature that carries content of its own is refused. The review suspected, and a test then showed, that `MicrosoftPdfSignatureValidator` of 11.2.0 accepted a signature of the signer over a longer message that ends with the bytes of a document (the platform digests the carried content and then the document). Register entry HEIM-2027-006; the review called it critical if confirmed, and the owner has not rated it.
+- [x] An EC key passes `PublicKeyBounds` only when it names its curve. The time that a key with a curve of its own costs was not measured.
+- [x] `BuildChain` applies `PublicKeyBounds` to the certificate and to each certificate of the document before the chain engine gets it.
+- [x] The check in `HybridKeyAgreement.Agree` refused a ciphertext for a recipient key under a GOST R 34.10 identifier, which 11.2.0 read (a test showed it). An EC recipient now reads the three GOST identifiers too; `Tests/Pqc/HybridGostKeyTests.cs` keeps it.
+- [x] A signature with signed attributes and without a `content-type` attribute is refused (the platform verified it).
+- [x] Texts: the reason in the message for a DSA generator or public value that is longer than the prime, what `CHANGELOG.md` says of the result for the key of an authority, the remarks of `PdfLimits` and of `AllowWeakAlgorithms`.
+
+Mutations on Windows, `net11.0`: 39 were tried, each one check of these fixes taken out or weakened. 38 made a test fail. One did not: a certificate of the document that the bound refuses goes to the chain engine. A test of that needs a clock, or a genuine signature of a key above the bound, and has neither.
+
+Not done for these fixes: the attacker's pass that the rule for code that reads data from outside asks for. The agent for it did not return a result, and the review by reading above took its place.
+
+What stays after these fixes: the largest RSA key that passes (8192 bits) costs Bouncy Castle about half a second for each signature, and a document can have 100 signature fields (the first item of the list above).
+
+To do. Not started; each needs the owner's go-ahead. Named by subject only.
+
+- [ ] PDF validation: the two validators give different answers for some damaged files (finding 5, low). Effort: M.
+- [ ] Time-stamp clients: the same reading of a damaged token in both clients (finding 6, low; it is the sixth item of the list above).
+- [ ] Signers and key encapsulation: the public key that the caller gives goes to the decoder of Bouncy Castle without a check of its type (the review named these places and did not run them). Their exception types are pinned by tests, so a check changes what a caller sees. Effort: S.
+- [ ] Hybrid decryption: the parameters of an EC key in the classical encapsulation (the review of the fixes named it and did not run it). A test pins that such a key is read today, and a recipient key of that form makes ciphertexts of that form, so a check needs a decision on earlier ciphertexts. Effort: S.
+- [ ] PDF validation and time-stamp clients: the two stacks apply the key bound at different points of their checks, so an input with two defects gets the same verdict with another message (part of finding 5).
+
 ## Queued after stages 1 and 2 (each needs its own go-ahead)
 
 - AAD and a versioned wire format in the AEAD interfaces. This changes public interfaces, so it is a major version (12.0) and needs a design decision first.

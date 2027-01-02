@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
-
-namespace DevOnBike.Heimdall
+namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>
     /// The calls of the operating system that the library makes itself, all in this class. The form is that of

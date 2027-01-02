@@ -1,5 +1,6 @@
 using System.Text;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Primitives;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.FormatPreservingEncryption
