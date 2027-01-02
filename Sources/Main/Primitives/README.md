@@ -48,7 +48,7 @@ For a user of the library:
 - [`SecretVault` and `SealedSecret`](#secretvault-and-sealedsecret): any number of secrets under one protected master key, with examples for ciphers, signatures and decryption
 - [Two secrets in an ASP.NET Core application](#two-secrets-in-an-aspnet-core-application): the start, a request, the stop
 - [An API key for another system](#an-api-key-for-another-system): a key that `HttpClient` sends, and that a dump between two requests does not show
-- [Two PDF keys in a console application](#two-pdf-keys-in-a-console-application): signatures with a key from the vault
+- [Two PDF keys in a console application](#two-pdf-keys-in-a-console-application): two PFX files, and signatures with their keys from the vault
 - [`SafeByteSpan`](#safebytespan): a secret on the stack, for one method
 - [`SafeByteArray`](#safebytearray): a secret in an array that never moves, for one method
 - [`SafeByteSpan` or `SafeByteArray`](#safebytespan-or-safebytearray): the differences, side by side
@@ -552,21 +552,24 @@ for commands for hours, and it uses a key for some milliseconds at each command.
 the key from the vault, and the certificate has its public part only:
 
 ```csharp
-using System.Security.Cryptography.X509Certificates;
+using DevOnBike.Heimdall.Certificates;
 using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.Primitives;
 
-// the start: the two keys go into the vault
+// the start: the two keys go from their PFX files into the vault
+var reader = new MicrosoftPfxReader();
+
 using var vault = SecretVault.Create();
-using var invoiceKey = SealFile(vault, "invoice.key"); // PKCS#8, DER, not encrypted
-using var contractKey = SealFile(vault, "contract.key");
-using var invoiceCertificate = X509CertificateLoader.LoadCertificateFromFile("invoice.cer"); // public, not a secret
-using var contractCertificate = X509CertificateLoader.LoadCertificateFromFile("contract.cer");
+using var password = SealFile(vault, "pfx-password.txt"); // UTF-8, and no line break at its end
+using var invoice = reader.Read("invoice.pfx", password, vault);
+using var contract = reader.Read("contract.pfx", password, vault);
+
+password.Dispose(); // no more files to read
 
 var signer = new MicrosoftPdfSigner();
-var invoices = new PdfSigningOptions { Certificate = invoiceCertificate, PrivateKey = invoiceKey };
-var contracts = new PdfSigningOptions { Certificate = contractCertificate, PrivateKey = contractKey };
+var invoices = new PdfSigningOptions { Certificate = invoice.Certificate, PrivateKey = invoice.PrivateKey, AdditionalCertificates = invoice.AdditionalCertificates };
+var contracts = new PdfSigningOptions { Certificate = contract.Certificate, PrivateKey = contract.PrivateKey, AdditionalCertificates = contract.AdditionalCertificates };
 
 Console.WriteLine("invoice <file> | contract <file> | an empty line ends the program");
 
@@ -616,15 +619,36 @@ static SealedSecret SealFile(SecretVault vault, string path)
 }
 ```
 
-The two files of a key come from a PFX file with OpenSSL. The key file is not encrypted, so its access rights protect it:
+**Why `IPfxReader` and not `X509CertificateLoader.LoadPkcs12`?** The loader of .NET makes a certificate with a key object,
+and that leaves copies of the private key in ordinary memory. So does each other ready-made way that was measured. How
+often a search found the private exponent (RSA) or the private number (EC) in one full dump, after 24 reads of one file:
 
-```bash
-openssl pkcs12 -in invoice.pfx -nocerts -nodes | openssl pkcs8 -topk8 -nocrypt -outform DER -out invoice.key
-openssl pkcs12 -in invoice.pfx -clcerts -nokeys | openssl x509 -outform DER -out invoice.cer
-```
+| How the PFX is read | Windows, RSA / EC | Linux, glibc, RSA / EC | Linux, musl, RSA / EC |
+|---|---|---|---|
+| `X509CertificateLoader.LoadPkcs12` | 165 / 140 | 20 / 8 | 51 / 6 |
+| `Pkcs12Info`, then an import of the key, its export and `Seal` | 48 / 72 | 91 / 56 | 116 / 54 |
+| `Pkcs12Store` of Bouncy Castle, the export of the key and `Seal` | 168 / 168 | 168 / 168 | 168 / 168 |
+| `MicrosoftPfxReader` or `BouncyCastlePfxReader` | 0 / 0 | 0 / 0 | 0 / 0 |
 
-The key files are not needed when the key can stay in the key store of the system or in a hardware token: give the
-signer the certificate alone, and the key never comes into the memory of the program as bytes.
+Measured on 2027-01-02 by hand with .NET 11.0.1, in processes that did other work at the same time. The first three rows are
+one dump per cell. The last row is zero in each of 128 dumps: for each key type 32 on Windows (.NET 10 and 11), 16 on glibc and
+16 on musl, half of them with each reader.
+`Tests/Certificates/PfxKeyDumpTests.cs` repeats the last row for an RSA key on Windows and Linux. The readers decrypt the key into a buffer
+of this library, which is wiped, and make no key object of it.
+
+What a reader does not protect:
+
+- **A file is no proof that its sender has the private key of the certificate.** The reader compares the public key of the
+  certificate with the one that the file states for the key. Where a file is the identity of somebody, sign something
+  with the key and verify it with the certificate.
+- **The file and its password together are the private key.** The libraries can keep a key that they derived from the
+  password, and it opens the file. Do not keep the bytes of the file in memory; the overload with a path wipes its buffer.
+- The password must come into the vault too. `SealFile` above reads it from a file, whose access rights protect it.
+- The certificate has its public part only. An API that wants a certificate with its private key, such as the TLS server of
+  ASP.NET Core, cannot take the key from the vault.
+
+A PFX file is not needed when the key can stay in the key store of the system or in a hardware token: give the signer
+the certificate alone, and the key never comes into the memory of the program as bytes.
 
 Why not `CopyWithPrivateKey`, which joins a certificate and a key? It leaves copies of an RSA key in ordinary memory on
 each system that was measured. What `PrivateKey` gives depends on the system. In how many full dumps a search found the

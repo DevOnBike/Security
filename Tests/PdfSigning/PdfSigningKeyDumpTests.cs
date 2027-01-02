@@ -82,7 +82,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 ProcessDump.WriteFull(path);
 
                 // Assert
-                var parts = Parts(masked);
+                var parts = Parts(masked.Select(b => (byte)(b ^ Mask)).ToArray());
                 var found = ProcessDump.Contains(path, parts.Select(part => part.Bytes).ToArray());
 
                 Assert.True(found[0] || found[1], "the dump does not hold the public modulus: the search proves nothing");
@@ -98,11 +98,11 @@ namespace DevOnBike.Security.Tests.PdfSigning
         }
 
         // Each part in both byte orders, in two windows: memory that was used again can have lost one of them.
-        private static List<(string Name, byte[] Bytes)> Parts(byte[] masked)
+        internal static List<(string Name, byte[] Bytes)> Parts(ReadOnlySpan<byte> pkcs8)
         {
             using var rsa = RSA.Create();
 
-            rsa.ImportPkcs8PrivateKey(masked.Select(b => (byte)(b ^ Mask)).ToArray(), out _);
+            rsa.ImportPkcs8PrivateKey(pkcs8, out _);
 
             var all = rsa.ExportParameters(true);
             var result = new List<(string, byte[])> { ("modulus", all.Modulus[40..72]), ("modulus, reversed", Reversed(all.Modulus)[40..72]) };

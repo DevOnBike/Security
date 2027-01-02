@@ -236,6 +236,7 @@ first one stops a build, and the second and the third one can.
   | `MalformedPdfException` | `FormatException` | a document that is damaged, is not a PDF, or exceeds a limit |
   | `UnsupportedPdfException` | `NotSupportedException` | an encrypted document, a certification that allows no changes, a stream filter that is not supported |
   | `PdfSignatureSizeException` | `InvalidOperationException` | a signature that is longer than `PdfSigningOptions.SignatureSize` |
+  | `InvalidPfxException` | `CryptographicException` | a PFX file that is damaged, was changed, exceeds a limit or has no usable key; a wrong password |
   | `InvalidTimestampException` | `CryptographicException` | an answer of a time-stamping authority that is not a valid time stamp, where the library finds the defect (`MicrosoftTimestampClient` lets the platform find most of them) |
   | `TimestampTimeoutException` | `TaskCanceledException` | no complete answer within `RequestTimeout` |
   | `InvalidCiphertextException` | `CryptographicException` | a ciphertext that is changed, not complete or for another key |
@@ -252,6 +253,22 @@ first one stops a build, and the second and the third one can.
   `InvalidCiphertextException`; `CryptographicException` is the base type of both. `BouncyCastleChaCha20Poly1305`,
   `BouncyCastleXChaCha20Poly1305` and `BouncyCastleAesKeyWrap` still raise the exception of Bouncy Castle
   (`Org.BouncyCastle.Crypto.InvalidCipherTextException`, with a capital T), which is not a `CryptographicException`.
+- **`IPfxReader`**, in the namespace `DevOnBike.Heimdall.Certificates` (owner's order of 2027-01-02): reads a PFX file (PKCS #12)
+  with its password and puts the private key into a `SecretVault`, with no copy of it in ordinary memory.
+  `MicrosoftPfxReader` and `BouncyCastlePfxReader` give the same answer for the same file, except for 3DES and RC2 on a
+  platform that does not have them (`UnsupportedPlatformException`, the first one only):
+
+  ```csharp
+  using var vault = SecretVault.Create();
+  using var invoice = new MicrosoftPfxReader().Read("invoice.pfx", password, vault); // password: an ISecret, UTF-8
+
+  var options = new PdfSigningOptions { Certificate = invoice.Certificate, PrivateKey = invoice.PrivateKey };
+  ```
+
+  They read files with PBES2 (PBKDF2, AES-CBC) and with the older encryption of PKCS #12 (3DES, RC2), and a key of each
+  type. They refuse a file without a MAC, with more than one private key, above 1 MiB, or with an iteration count above 600,000
+  (`InvalidPfxException`), and PBMAC1 and protection by a public key (`UnsupportedAlgorithmException`). Measurements and limits:
+  `Sources/Main/Primitives/README.md`, "Two PDF keys in a console application".
 - `PdfValidationOptions.TrustedTimestampCertificates`.
 - `RequestTimeout` on the time-stamp clients (`AbstractTimestampClient`).
 - `AbstractStreamingAesGcm.MinKeySizeInBytes`.

@@ -8,7 +8,7 @@ namespace DevOnBike.Heimdall.Exceptions
     /// </summary>
     public sealed class UnsupportedPlatformException : PlatformNotSupportedException
     {
-        private UnsupportedPlatformException(string message) : base(message)
+        private UnsupportedPlatformException(string message, Exception? cause = null) : base(message, cause)
         {
         }
 
@@ -18,6 +18,11 @@ namespace DevOnBike.Heimdall.Exceptions
             {
                 throw new UnsupportedPlatformException("This platform has no AES-GCM, which the vault encrypts its secrets with.");
             }
+        }
+
+        internal static UnsupportedPlatformException PfxCipher(string cipher, Exception cause)
+        {
+            return new($"This platform does not decrypt with {cipher}, which the PFX file uses. BouncyCastlePfxReader has this cipher on each platform.", cause);
         }
     }
 }

@@ -62,7 +62,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         public void ThePdfClasses_Should_TakeATextOfALibrary_OnlyThroughTheRule()
         {
             // the exception types hold their texts themselves, so the search reads their folder too
-            string[] directories = ["PdfSigning", "Exceptions"];
+            string[] directories = ["PdfSigning", "Certificates", "Exceptions"];
             var sources = directories.SelectMany(x => Directory.EnumerateFiles(Path.Combine(InteropBoundaryTests.LibraryDirectory(), x), "*.cs", SearchOption.AllDirectories))
                 .Where(path => Path.GetFileName(path) != "LibraryText.cs")
                 .ToList();
@@ -95,8 +95,9 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Assert.True(found.Count == 0, "a text of a library goes into a text of ours without LibraryText: " + string.Join(" | ", found));
 
-            // control: the places exist (5 in the shared validator, 1 chain status, 1 sub-filter, 2 and 2 in the subclasses, 1 in InvalidTimestampException, 1 in UnsupportedPdfException)
-            Assert.Equal(13, viaTheRule);
+            // control: the places exist (5 in the shared validator, 1 chain status, 1 sub-filter, 2 and 2 in the subclasses, 1 in InvalidTimestampException, 1 in UnsupportedPdfException,
+            // 3 identifiers of a PFX file in UnsupportedAlgorithmException)
+            Assert.Equal(16, viaTheRule);
         }
 
         // control of the search itself: it reports the forms that it is for, and not the form that is correct

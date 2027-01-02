@@ -20,6 +20,7 @@ namespace DevOnBike.Security.Tests
         {
             [typeof(DamagedSecretException)] = typeof(CryptographicException),
             [typeof(InvalidCiphertextException)] = typeof(CryptographicException),
+            [typeof(InvalidPfxException)] = typeof(CryptographicException),
             [typeof(InvalidTimestampException)] = typeof(CryptographicException),
             [typeof(MalformedPdfException)] = typeof(FormatException),
             [typeof(PdfSignatureSizeException)] = typeof(InvalidOperationException),

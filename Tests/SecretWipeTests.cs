@@ -11,6 +11,7 @@ using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
 using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
+using DevOnBike.Security.Tests.Certificates;
 using DevOnBike.Security.Tests.PdfSigning;
 using DevOnBike.Security.Tests.Pqc;
 using Microsoft.AspNetCore.DataProtection;
@@ -814,7 +815,7 @@ namespace DevOnBike.Security.Tests
                 return () => [HChaCha20.DeriveSubKey(key, nonce)];
             });
 
-            foreach (var row in PdfSignersWithASecret())
+            foreach (var row in PdfSignersWithASecret().Concat(PfxReaders()))
             {
                 yield return row;
             }
@@ -853,6 +854,61 @@ namespace DevOnBike.Security.Tests
                     yield return new($"pdf signer of {name} ({algorithm}): sign with a secret that is no key", true, () => Sign(PdfSigningWithSecretTests.WrongKey(algorithm, "no key")));
                     yield return new($"pdf signer of {name} ({algorithm}): sign with the key of another certificate", true, () => Sign(PdfSigningWithSecretTests.WrongKey(algorithm, "another key of the type")));
                 }
+            }
+        }
+
+        // the password, the keys that it gives and the private key of a PFX file, and the failures at each of these moments
+        private static IEnumerable<SecretWipeCase> PfxReaders()
+        {
+            var ecdsa = TestCertificates.Ecdsa;
+            var certificate = PfxWriter.Certificate(ecdsa.RawData);
+            var key = PdfSigningWithSecretTests.Pkcs8(ecdsa);
+            var shrouded = PfxWriter.ShroudedKey(PfxWriter.Pbes2(), PfxWriter.EncryptPbes2(key));
+            var wrongPadding = PfxWriter.ShroudedKey(PfxWriter.Pbes2(), PfxWriter.EncryptPbes2([.. key, .. new byte[32 - key.Length % 16]], padding: PaddingMode.None));
+
+            foreach (var name in new[] { "microsoft", "bouncy castle" })
+            {
+                SecretWipeCase Row(string what, bool fails, byte[] pfx, string password) => new($"pfx reader of {name}: {what}", fails, () =>
+                {
+                    var vault = SecretVault.Create();
+
+                    return Do(() => PfxFixture.Reader(name).Read(pfx, PfxReaderTests.Utf8(password), vault).Dispose());
+                });
+
+                byte[] Written(params byte[][] bags) => PfxWriter.File(PfxWriter.Sequence(PfxWriter.Plain(bags)));
+
+                foreach (var file in new[] { "openssl-rsa", "openssl-legacy-ec" })
+                {
+                    yield return Row($"read {file}", false, PfxFixtures.Get(file).Bytes, "fixture");
+                }
+
+                yield return Row("a wrong password", true, PfxFixtures.Get("openssl-rsa").Bytes, "another");
+                yield return Row("a key that is not encrypted", false, Written(certificate, PfxWriter.PlainKey(key)), PfxWriter.Password);
+                yield return Row("no certificate for the key", true, Written(shrouded), PfxWriter.Password);
+                yield return Row("a second key", true, Written(certificate, shrouded, shrouded), PfxWriter.Password);
+                yield return Row("a key with a wrong padding", true, Written(certificate, wrongPadding), PfxWriter.Password);
+                yield return Row("a certificate that is none, in an encrypted part", true,
+                    PfxWriter.File(PfxWriter.Sequence(PfxWriter.Encrypted(PfxWriter.Pbes2(), PfxWriter.EncryptPbes2(PfxWriter.Sequence(PfxWriter.Certificate([1, 2, 3])))))), PfxWriter.Password);
+
+                yield return new($"pfx reader of {name}: a file by its path", false, () =>
+                {
+                    var vault = SecretVault.Create();
+                    var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+
+                    return Do(() =>
+                    {
+                        File.WriteAllBytes(path, Written(certificate, PfxWriter.PlainKey(key)));
+
+                        try
+                        {
+                            PfxFixture.Reader(name).Read(path, PfxReaderTests.Utf8(PfxWriter.Password), vault).Dispose();
+                        }
+                        finally
+                        {
+                            File.Delete(path);
+                        }
+                    });
+                });
             }
         }
 
