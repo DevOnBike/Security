@@ -46,6 +46,7 @@ For a user of the library:
 - [The problem](#the-problem)
 - [Which type for which case](#which-type-for-which-case)
 - [`SecretVault` and `SealedSecret`](#secretvault-and-sealedsecret): any number of secrets under one protected master key
+- [Two secrets in an ASP.NET Core application](#two-secrets-in-an-aspnet-core-application): the start, a request, the stop
 - [`SafeByteSpan`](#safebytespan): a secret on the stack, for one method
 - [`SafeByteArray`](#safebytearray): a secret in an array that never moves, for one method
 - [`SafeByteSpan` or `SafeByteArray`](#safebytespan-or-safebytearray): the differences, side by side
@@ -132,7 +133,9 @@ were read in the source of OpenSSH on 2027-01-02, and which are from knowledge o
 **Examples.**
 
 ```csharp
-// a key from a stream: no ordinary array holds it on the way into the vault
+// a key from a file: no ordinary array holds it on the way into the vault. bufferSize: 0 is necessary, because
+// File.OpenRead keeps a copy of a small file in an array of the stream
+using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0);
 using var buffer = SafeByteArray.Create(32);
 
 stream.ReadExactly(buffer.Span);
@@ -242,6 +245,107 @@ Windows `SetProcessWorkingSetSize` does.
 - The platform must have AES-GCM (`PlatformNotSupportedException` otherwise).
 - One use costs about 17 microseconds on Linux and 29 on Windows for a key of 32 bytes (measured), and a record
   takes 144 bytes of heap for such a key. That is some ten thousand uses per second on one thread.
+
+## Two secrets in an ASP.NET Core application
+
+The application keeps two secrets from its start to its stop: an AES key, and the secret with which a partner signs its
+webhooks. One class holds both. Its constructor reads them, and its `Dispose` ends them.
+
+```csharp
+using System.Security.Cryptography;
+using System.Text;
+using DevOnBike.Heimdall.Primitives;
+
+public sealed class AppSecrets : IDisposable
+{
+    private readonly SecretVault _vault = SecretVault.Create();
+
+    public SealedSecret DataKey { get; }       // an AES key of 32 bytes
+    public SealedSecret WebhookSecret { get; } // the key of an HMAC
+
+    public AppSecrets(IConfiguration configuration)
+    {
+        // the configuration holds the paths of the two files, not the secrets: a value of the configuration is a
+        // string, and nobody can wipe a string
+        DataKey = SealFile(configuration["Secrets:DataKeyFile"]!);
+        WebhookSecret = SealFile(configuration["Secrets:WebhookFile"]!);
+    }
+
+    public bool IsFromPartner(byte[] body, string signature)
+    {
+        using var open = WebhookSecret.Open(); // the secret is readable from here to the end of the method
+
+        var expected = Convert.ToHexStringLower(HMACSHA256.HashData(open.Span, body));
+
+        return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(signature));
+    }
+
+    public void Dispose() => _vault.Dispose(); // wipes the master key: nobody opens the two secrets after it
+
+    private SealedSecret SealFile(string path)
+    {
+        // bufferSize: 0, because File.OpenRead keeps a copy of a small file in an ordinary array of the stream
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0);
+        using var buffer = SafeByteArray.Create((int)file.Length);
+
+        file.ReadExactly(buffer.Span);
+
+        return _vault.Seal(buffer); // encrypts a copy; the using wipes the buffer
+    }
+}
+```
+
+```csharp
+using DevOnBike.Heimdall.Cryptography;
+using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Randomization;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddSingleton<AppSecrets>(); // the container makes the object, so the container disposes it
+builder.Services.AddSingleton<IAesGcm>(_ => new MicrosoftAesGcm(new DefaultRandom()));
+
+var app = builder.Build();
+
+app.Services.GetRequiredService<AppSecrets>(); // a missing or empty file stops the start, and not the first request
+
+app.MapPost("/encrypt", async (HttpRequest request, AppSecrets secrets, IAesGcm aes) =>
+{
+    var body = await ReadAsync(request);
+
+    return Results.Bytes(aes.Encrypt(secrets.DataKey, body)); // a cipher opens the key itself, for this call
+});
+
+app.MapPost("/webhook", async (HttpRequest request, AppSecrets secrets) =>
+{
+    var body = await ReadAsync(request); // first the await, then the open read
+
+    return secrets.IsFromPartner(body, request.Headers["X-Signature"].ToString()) ? Results.Ok() : Results.Unauthorized();
+});
+
+app.Run();
+
+static async Task<byte[]> ReadAsync(HttpRequest request)
+{
+    using var copy = new MemoryStream();
+
+    await request.Body.CopyToAsync(copy);
+
+    return copy.ToArray();
+}
+```
+
+| Moment | The two secrets in the memory of the process |
+|---|---|
+| Between two uses | Two encrypted records, and the master key in pages without access |
+| During a use | One decrypted copy of the secret in use, until the end of `Encrypt` or of the `using`. The platform makes copies in its own objects for the cipher and the HMAC; the library does not wipe those. For some tens of microseconds the master key is readable too (see the limits above) |
+| After a normal stop (Ctrl+C, SIGTERM, `StopApplication`) | `app.Run()` disposes the container, the container disposes `AppSecrets`, and the vault wipes its master key. A use after that is an `ObjectDisposedException` |
+| After a crash or a forced stop | `Dispose` does not run, and the system takes the memory back. For a dump of the crash the first two rows hold |
+
+- `AddSingleton(new AppSecrets(...))` is not the same: the container does not dispose an object that it did not make.
+- The files hold the bytes of the secrets and nothing else. A text file often ends with a line break, and that byte is
+  then a part of the secret.
+- The vault does not protect the files. That is the work of their access rights, or of the store that supplies them.
 
 ## `SafeByteSpan`
 

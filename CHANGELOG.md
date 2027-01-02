@@ -250,7 +250,7 @@ first one stops a build, and the second and the third one can.
   without `AllowUnsafeBlocks`. Nothing changes for a caller; it is stated here because a reviewer of the package may
   look for it.
 - `Sources/Main/Primitives/README.md` is the guide for these types: a start in ten lines, the problem, when to use
-  which type, examples and limits.
+  which type, examples (one is an ASP.NET Core application with two secrets, from its start to its stop) and limits.
 
 ### Key material in memory
 
