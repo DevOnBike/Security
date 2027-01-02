@@ -315,11 +315,8 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var fields = string.Join(' ', Enumerable.Repeat("5 0 R", 30_000));
             var pdf = TestPdf.Create(catalogExtras: $"/AcroForm << /Fields [{fields}] >>", extraObjects: big);
 
-            var stopwatch = Stopwatch.StartNew();
-
-            validator.Validate(pdf);
-
-            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"took {stopwatch.Elapsed}");
+            // no clock: an object that is parsed for each reference spends the budget of the document, which refuses it
+            Assert.Empty(validator.Validate(pdf));
         }
 
         [Theory]
@@ -1232,17 +1229,14 @@ namespace DevOnBike.Security.Tests.PdfSigning
         [Fact]
         public void Validate_Should_NotLetOneFieldTreeBeWalkedOverAndOverAgain()
         {
-            // a field whose /Kids is a 100 000 entry array of references to itself: parsed once, not once per entry
+            // a field whose /Kids is a 100 000 entry array of references to itself: parsed once, not once per entry. No clock:
+            // a second walk over the array lists too many fields or spends the budget, and both refuse the document
             var kids = "[" + string.Join(' ', Enumerable.Repeat("5 0 R", 100_000)) + "]";
             var pdf = TestPdf.Create(catalogExtras: "/AcroForm << /Fields [5 0 R] >>", extraObjects: ["<< /FT /Sig /T (a) /Kids 6 0 R >>", kids]);
 
             foreach (var validator in BothValidators())
             {
-                var stopwatch = Stopwatch.StartNew();
-
-                validator.Validate(pdf);
-
-                Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(3), $"took {stopwatch.Elapsed}");
+                Assert.Empty(validator.Validate(pdf));
             }
         }
 
