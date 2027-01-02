@@ -111,7 +111,7 @@ foreach (var signature in validator.Validate("report.signed.pdf", new PdfValidat
   `Create()` throws where the system cannot keep the master key out of a dump. It does not protect a secret during a use, and it does not stop code that runs in the process, a debugger or an administrator; on Windows and macOS the master key has no memory lock by default. Read the limits in the guide below.
 - `SafeByteArray` / `SafeByteSpan` — buffers for a key inside one operation, zeroed on dispose. `SafeByteSpan` is stack memory (a small constant size, no `await`, no allocation); `SafeByteArray` is an array that never moves (a size from run time, `async` methods, an API that takes `byte[]`). The two side by side: [SafeByteSpan or SafeByteArray](Sources/Main/Primitives/README.md#safebytespan-or-safebytearray).
 
-All of them are in the namespace `DevOnBike.Heimdall.Primitives`. Problem, architecture, examples and limits of each: [Sources/Main/Primitives/README.md](Sources/Main/Primitives/README.md), with [two secrets in an ASP.NET Core application](Sources/Main/Primitives/README.md#two-secrets-in-an-aspnet-core-application) from its start to its stop.
+All of them are in the namespace `DevOnBike.Heimdall.Primitives`. Problem, architecture, examples and limits of each: [Sources/Main/Primitives/README.md](Sources/Main/Primitives/README.md), with [two secrets in an ASP.NET Core application](Sources/Main/Primitives/README.md#two-secrets-in-an-aspnet-core-application) from its start to its stop, and [an API key for another system](Sources/Main/Primitives/README.md#an-api-key-for-another-system) that a dump does not show.
 
 ## Native AOT
 

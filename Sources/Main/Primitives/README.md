@@ -47,6 +47,7 @@ For a user of the library:
 - [Which type for which case](#which-type-for-which-case)
 - [`SecretVault` and `SealedSecret`](#secretvault-and-sealedsecret): any number of secrets under one protected master key
 - [Two secrets in an ASP.NET Core application](#two-secrets-in-an-aspnet-core-application): the start, a request, the stop
+- [An API key for another system](#an-api-key-for-another-system): a key that `HttpClient` sends, and that no dump shows
 - [`SafeByteSpan`](#safebytespan): a secret on the stack, for one method
 - [`SafeByteArray`](#safebytearray): a secret in an array that never moves, for one method
 - [`SafeByteSpan` or `SafeByteArray`](#safebytespan-or-safebytearray): the differences, side by side
@@ -346,6 +347,170 @@ static async Task<byte[]> ReadAsync(HttpRequest request)
 - The files hold the bytes of the secrets and nothing else. A text file often ends with a line break, and that byte is
   then a part of the secret.
 - The vault does not protect the files. That is the work of their access rights, or of the store that supplies them.
+
+## An API key for another system
+
+The application calls a payment system with an API key, for its whole life. When the process crashes, or when somebody
+makes a dump for the support, the dump leaves the machine. It may hold the API key encrypted, and not readable.
+
+The vault does its part: between two uses the dump holds the encrypted record, and not the master key that opens it. The
+use of the key needs care, because `HttpClient` takes the value of a header as a `string` only, and nobody can wipe a
+`string`. So `HttpClient` gets a placeholder: a random text that is not a secret. A stream under `HttpClient` writes the
+real key in its place, directly before TLS encrypts the request:
+
+```
+HttpClient writes      X-Api-Key: placeholder-7f3a...     a string; the dump can show it
+ApiKeyStream changes   X-Api-Key: <the real key>          one buffer, wiped after the write
+TLS sends              (encrypted)
+```
+
+```csharp
+using System.Text;
+using DevOnBike.Heimdall.Primitives;
+
+public sealed class PaymentGateway : IDisposable
+{
+    private readonly SecretVault _vault = SecretVault.Create();
+    private readonly SealedSecret _apiKey; // encrypted, for the life of the application
+    private readonly HttpClient _http;
+
+    public PaymentGateway(IConfiguration configuration)
+    {
+        var address = new Uri(configuration["Gateway:Url"]!);
+
+        if (address.Scheme != Uri.UriSchemeHttps)
+        {
+            throw new InvalidOperationException("The API key goes through TLS only.");
+        }
+
+        _apiKey = SealFile(configuration["Gateway:ApiKeyFile"]!);
+
+        var placeholder = "placeholder-" + Guid.NewGuid().ToString("N"); // not a secret: HttpClient sees this, and not the key
+
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false, // the key goes to this one host only
+            PlaintextStreamFilter = (context, _) => ValueTask.FromResult<Stream>(
+                new ApiKeyStream(context.PlaintextStream, Encoding.ASCII.GetBytes(placeholder), _apiKey))
+        };
+
+        _http = new HttpClient(handler) { BaseAddress = address };
+        _http.DefaultRequestHeaders.Add("X-Api-Key", placeholder);
+    }
+
+    public Task<HttpResponseMessage> PayAsync(HttpContent order) => _http.PostAsync("/payments", order);
+
+    public void Dispose()
+    {
+        _http.Dispose();
+        _vault.Dispose(); // wipes the master key
+    }
+
+    private SealedSecret SealFile(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0);
+        using var buffer = SafeByteArray.Create((int)file.Length);
+
+        file.ReadExactly(buffer.Span);
+
+        return _vault.Seal(buffer);
+    }
+}
+```
+
+```csharp
+using DevOnBike.Heimdall.Primitives;
+
+public sealed class ApiKeyStream(Stream tls, byte[] placeholder, SealedSecret key) : Stream
+{
+    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
+    {
+        var at = bytes.Span.IndexOf(placeholder);
+
+        if (at < 0)
+        {
+            await tls.WriteAsync(bytes, cancellationToken);
+
+            return;
+        }
+
+        using var real = SafeByteArray.Create(bytes.Length - placeholder.Length + key.Length); // wiped after the write
+
+        bytes.Span[..at].CopyTo(real.Span);
+        bytes.Span[(at + placeholder.Length)..].CopyTo(real.Span[(at + key.Length)..]);
+
+        using (var open = key.Open()) // not across the await: the key is copied, and this read ends
+        {
+            open.Span.CopyTo(real.Span[at..]);
+        }
+
+        await tls.WriteAsync((byte[])real, cancellationToken);
+    }
+
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => tls.ReadAsync(buffer, cancellationToken);
+    public override Task FlushAsync(CancellationToken cancellationToken) => tls.FlushAsync(cancellationToken);
+
+    public override bool CanRead => true;
+    public override bool CanWrite => true;
+    public override bool CanSeek => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override void Flush() => throw new NotSupportedException();
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            tls.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+}
+```
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddSingleton<PaymentGateway>();
+
+var app = builder.Build();
+
+app.Services.GetRequiredService<PaymentGateway>(); // a missing or empty file stops the start
+
+app.MapPost("/pay", async (HttpRequest request, PaymentGateway gateway) =>
+{
+    using var answer = await gateway.PayAsync(new StreamContent(request.Body));
+
+    return Results.StatusCode((int)answer.StatusCode);
+});
+
+app.Run();
+```
+
+What a full dump of the process held after the requests, with a search for the readable API key:
+
+| How the key goes to the other system | Readable copies of the key in the dump |
+|---|---|
+| The usual way, `request.Headers.Add("X-Api-Key", key)`, 10 requests | 10 or 11 strings, and one or two more in a buffer |
+| The placeholder, as above, 21 requests | none |
+| No key: an HMAC of the request, made with `open.Span`, 10 requests | none |
+
+Measured on 2027-01-02 on Windows (.NET 10 and 11) and on Linux (.NET 11), by hand; no test of this repository repeats it.
+
+- During a request the key is readable in one buffer, until the write ends. A dump of that moment holds it.
+- If the other system takes an HMAC of the request in place of the key, use that. It needs no placeholder:
+  `HMACSHA256.HashData(open.Span, body)`.
+- The stream is for HTTP/1.1, which is the version that `HttpClient` uses when you do not set another one, and for the
+  `async` methods. With HTTP/2 the changed length breaks the connection. The synchronous `Send` throws
+  `NotSupportedException`.
+- Where the stream does not find the placeholder, the placeholder goes out, and the other system refuses the request. The key does
+  not go out by mistake.
+- The file holds the key and nothing else. A line break at its end would become a part of the header.
 
 ## `SafeByteSpan`
 
