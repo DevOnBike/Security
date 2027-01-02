@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+
 namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>
@@ -12,7 +13,9 @@ namespace DevOnBike.Heimdall.Primitives
     /// the runtime does not manage. <see cref="Bytes"/> makes a span from an address, and the compiler checks nothing
     /// about that span. It is correct because <see cref="_secret"/> and <see cref="_length"/> are set once, from one
     /// allocation, and because <see cref="ProtectedSecret"/> gives the span to a reader only between <c>Open</c> and
-    /// <c>Close</c> and frees the pages only when no reader is inside.
+    /// <c>Close</c> and frees the pages only when no reader is inside. The finalizer cannot run under a reader
+    /// either: a read of <c>Expose</c> holds the secret on its stack, and a read of <see cref="ProtectedSecret.Open"/>
+    /// that nobody ended keeps the secret in a static set.
     /// </remarks>
     internal sealed class SecretPages : SafeHandle
     {
@@ -20,7 +23,7 @@ namespace DevOnBike.Heimdall.Primitives
         /// For the tests: gets the address and the length of each secret after its wipe and before its pages go back
         /// to the system. <c>null</c> in a product; the library never sets it.
         /// </summary>
-        internal static Action<nint, int> Observer;
+        internal static Action<nint, int>? Observer;
 
         private nint _data;
         private nuint _dataSize;
@@ -45,18 +48,23 @@ namespace DevOnBike.Heimdall.Primitives
 
         public nint Address => _secret;
 
+        /// <summary>
+        /// What the system gave when it mapped these pages: the pages and their guard pages, the lock and the mark
+        /// for a core dump where that call succeeded. It is set once, in <see cref="Allocate"/>. What the
+        /// secret has later (no access at rest, a lock that was given back) is the matter of the owner.
+        /// </summary>
+        public SecretProtection Granted { get; private set; }
+
         public unsafe Span<byte> Bytes => new((void*)_secret, _length);
 
         /// <summary>
         /// Gives pages with write access for a secret of <paramref name="length"/> bytes, or <c>null</c> where the
         /// platform has none for this class (not Windows, Linux or macOS, or a 32-bit process) or the system refused.
         /// </summary>
-        public static SecretPages TryAllocate(int length, out SecretProtection protection)
+        public static SecretPages? Allocate(int length)
         {
             // The size arithmetic below, and the place of the secret at the end of its pages, need a length of 1 or more.
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
-
-            protection = SecretProtection.None;
 
             if (!Environment.Is64BitProcess || !(OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()))
             {
@@ -88,17 +96,20 @@ namespace DevOnBike.Heimdall.Primitives
                 return null;
             }
 
-            protection = SecretProtection.SystemPages | SecretProtection.GuardPages;
+            var granted = SecretProtection.SystemPages | SecretProtection.GuardPages;
 
             if (pages._locked)
             {
-                protection |= SecretProtection.LockedInMemory;
+                granted |= SecretProtection.LockedInMemory;
             }
 
             if (OperatingSystem.IsLinux() && UnsafeNativeMethods.MAdvise(pages._data, dataSize, UnsafeNativeMethods.MADV_DONTDUMP) == 0)
             {
-                protection |= SecretProtection.ExcludedFromCoreDump;
+                granted |= SecretProtection.ExcludedFromCoreDump;
             }
+
+            // with the pages, so that no caller can pair the pages of one secret with the protection of another
+            pages.Granted = granted;
 
             return pages;
         }

@@ -11,3 +11,11 @@ HMD003 | Reliability | Warning | culture-sensitive interpolation
 HMD004 | Reliability | Warning | new exception without its cause
 HMD005 | Reliability | Warning | default is not null here
 HMD006 | Security | Warning | secret bytes in an array that can move
+HMD007 | Security | Warning | secret buffer without using
+HMD008 | Security | Warning | SafeByteArray outside one method
+HMD009 | Security | Warning | secret into an array that can move
+HMD010 | Security | Warning | wiped buffer leaves its method
+HMD011 | Security | Warning | copy of an exposed secret
+HMD012 | Design | Warning | out parameter
+HMD013 | Design | Warning | Try method that does not return bool
+HMD014 | Design | Warning | null from a method whose return type is not nullable

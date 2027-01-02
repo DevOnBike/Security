@@ -52,8 +52,8 @@ namespace DevOnBike.Heimdall.Cryptography
         public (byte[] EncapsulatedSecret, byte[] Ciphertext) Seal(
             byte[] recipientEncapsulationKey,
             byte[] plaintext,
-            byte[] associatedData = null,
-            byte[] info = null)
+            byte[]? associatedData = null,
+            byte[]? info = null)
         {
             using var hpke = Hpke.ImportEncapsulationKey(_suite, recipientEncapsulationKey);
 
@@ -70,8 +70,8 @@ namespace DevOnBike.Heimdall.Cryptography
             byte[] recipientDecapsulationKey,
             byte[] encapsulatedSecret,
             byte[] ciphertext,
-            byte[] associatedData = null,
-            byte[] info = null)
+            byte[]? associatedData = null,
+            byte[]? info = null)
         {
             using var hpke = Hpke.ImportDecapsulationKey(_suite, recipientDecapsulationKey);
 

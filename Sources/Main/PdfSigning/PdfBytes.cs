@@ -13,10 +13,10 @@ namespace DevOnBike.Heimdall.PdfSigning
         private const int PageSize = 64 * 1024;
         private const int MaxCachedPages = 64;
 
-        private readonly byte[] _array;
-        private readonly Stream _stream;
+        private readonly byte[]? _array;
+        private readonly Stream? _stream;
         private readonly long _origin;
-        private readonly byte[][] _pages;
+        private readonly byte[]?[]? _pages;
         private readonly Queue<int> _loaded = new();
 
         public PdfBytes(byte[] array)
@@ -136,7 +136,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>
         /// Writes the whole document to <paramref name="destination"/> and feeds it to <paramref name="hash"/> (when given), in chunks.
         /// </summary>
-        public void CopyTo(Stream destination, IncrementalHash hash)
+        public void CopyTo(Stream destination, IncrementalHash? hash)
         {
             var buffer = new byte[PageSize];
 
@@ -154,7 +154,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>Asynchronous variant of <see cref="CopyTo"/>.</summary>
-        public async Task CopyToAsync(Stream destination, IncrementalHash hash, CancellationToken cancellationToken)
+        public async Task CopyToAsync(Stream destination, IncrementalHash? hash, CancellationToken cancellationToken)
         {
             var buffer = new byte[PageSize];
 
@@ -190,13 +190,16 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         private void ReadAt(int position, Span<byte> destination)
         {
-            _stream.Position = _origin + position;
-            _stream.ReadExactly(destination);
+            var stream = _stream!; // a document over an array does not come here: the callers tested _array
+
+            stream.Position = _origin + position;
+            stream.ReadExactly(destination);
         }
 
         private byte[] GetPage(int index)
         {
-            var page = _pages[index];
+            var pages = _pages!; // a document over a stream has pages; the callers tested _array
+            var page = pages[index];
 
             if (page is not null)
             {
@@ -205,7 +208,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             if (_loaded.Count >= MaxCachedPages)
             {
-                _pages[_loaded.Dequeue()] = null;
+                pages[_loaded.Dequeue()] = null;
             }
 
             var length = Math.Min(PageSize, Length - index * PageSize);
@@ -214,7 +217,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             ReadAt(index * PageSize, page);
 
-            _pages[index] = page;
+            pages[index] = page;
             _loaded.Enqueue(index);
 
             return page;

@@ -135,7 +135,7 @@ namespace DevOnBike.Heimdall.Analyzers
             }
 
             // a tuple: each element has a name of its own, in the type that the tuple goes to
-            if (Unwrap(value) is ITupleOperation tuple)
+            if (Operations.Unwrap(value) is ITupleOperation tuple)
             {
                 var names = (value.Type as INamedTypeSymbol)?.TupleElements ?? default;
 
@@ -157,11 +157,11 @@ namespace DevOnBike.Heimdall.Analyzers
                 return;
             }
 
-            var source = OrdinaryArray(value, own, collector);
+            var source = OrdinaryByteArray.Find(value, own, collector);
 
             if (source != null)
             {
-                context.ReportDiagnostic(Diagnostic.Create(Rule, source.Syntax.GetLocation(), name, Describe(source)));
+                context.ReportDiagnostic(Diagnostic.Create(Rule, source.Syntax.GetLocation(), name, OrdinaryByteArray.Describe(source)));
             }
         }
 
@@ -244,149 +244,6 @@ namespace DevOnBike.Heimdall.Analyzers
             }
 
             return words;
-        }
-
-        /// <summary>The operation that makes a new ordinary byte array for <paramref name="value"/>, or null.</summary>
-        private static IOperation OrdinaryArray(IOperation value, IAssemblySymbol own, INamedTypeSymbol collector)
-        {
-            value = Unwrap(value);
-
-            switch (value)
-            {
-                case IArrayCreationOperation array when IsByteArray(array.Type):
-                    return array;
-
-                case IInvocationOperation call when MakesAnOrdinaryArray(call, own, collector):
-                    return call;
-
-                // byte[] key = [.. span]; a collection expression for a span does not make an array on the heap
-                case ICollectionExpressionOperation collection when IsByteArray(collection.Type):
-                    return collection;
-
-                // data[..16] copies the range into a new array
-                case IArrayElementReferenceOperation range when IsByteArray(range.Type) && IsByteArray(range.ArrayReference.Type):
-                    return range;
-
-                case IConditionalAccessOperation access:
-                    return OrdinaryArray(access.WhenNotNull, own, collector);
-
-                case IAwaitOperation awaited when IsByteArray(awaited.Type) && Awaited(awaited.Operation) is { } task && IsFromOutside(task.TargetMethod, own):
-                    return awaited;
-
-                // one ordinary branch is enough: the secret is in it when that branch runs
-                case IConditionalOperation conditional:
-                    return OrdinaryArray(conditional.WhenTrue, own, collector)
-                        ?? (conditional.WhenFalse == null ? null : OrdinaryArray(conditional.WhenFalse, own, collector));
-
-                case ICoalesceOperation coalesce:
-                    return OrdinaryArray(coalesce.Value, own, collector) ?? OrdinaryArray(coalesce.WhenNull, own, collector);
-
-                case ISwitchExpressionOperation choice:
-                    return choice.Arms.Select(x => OrdinaryArray(x.Value, own, collector)).FirstOrDefault(x => x != null);
-
-                default:
-                    return null;
-            }
-        }
-
-        private static IOperation Unwrap(IOperation value)
-        {
-            while (true)
-            {
-                switch (value)
-                {
-                    case IConversionOperation conversion:
-                        value = conversion.Operand;
-                        break;
-                    case IParenthesizedOperation parenthesized:
-                        value = parenthesized.Operand;
-                        break;
-                    default:
-                        return value;
-                }
-            }
-        }
-
-        /// <summary>
-        /// A call of a method of the platform or of another library that returns a byte array: no such method gives
-        /// an array that never moves, except the allocation of the garbage collector with <c>pinned: true</c>. A
-        /// method of this compilation is not reported here: the rule reads its body where it makes its array.
-        /// </summary>
-        private static bool MakesAnOrdinaryArray(IInvocationOperation call, IAssemblySymbol own, INamedTypeSymbol collector)
-        {
-            var method = call.TargetMethod;
-
-            if (!IsFromOutside(method, own))
-            {
-                return false;
-            }
-
-            // Array.Clone returns object, so the type of the call says nothing: the type of the array does
-            if (method.Name == "Clone" && method.ContainingType?.SpecialType == SpecialType.System_Array)
-            {
-                return call.Instance != null && IsByteArray(Unwrap(call.Instance).Type);
-            }
-
-            if (!IsByteArray(call.Type))
-            {
-                return false;
-            }
-
-            if (collector != null && SymbolEqualityComparer.Default.Equals(method.ContainingType, collector))
-            {
-                return !call.Arguments.Any(x => x.Parameter?.Name == "pinned" && x.Value.ConstantValue is { HasValue: true, Value: true });
-            }
-
-            return true;
-        }
-
-        private static bool IsFromOutside(IMethodSymbol method, IAssemblySymbol own)
-        {
-            // a delegate is a type of the platform, but the method behind it can be one of this compilation
-            return !SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, own)
-                && method.MethodKind != MethodKind.DelegateInvoke;
-        }
-
-        /// <summary>The call that made the awaited task: <c>ConfigureAwait</c> is not that call.</summary>
-        private static IInvocationOperation Awaited(IOperation operation)
-        {
-            var call = Unwrap(operation) as IInvocationOperation;
-
-            while (call is { TargetMethod.Name: "ConfigureAwait", Instance: not null })
-            {
-                call = Unwrap(call.Instance) as IInvocationOperation;
-            }
-
-            return call;
-        }
-
-        private static bool IsByteArray(ITypeSymbol type)
-        {
-            return type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Byte };
-        }
-
-        private static string Describe(IOperation source)
-        {
-            switch (source)
-            {
-                case IArrayCreationOperation:
-                    return "new byte[]";
-                case ICollectionExpressionOperation:
-                    return "a collection expression";
-                case IArrayElementReferenceOperation:
-                    return "a range of an array";
-                case IAwaitOperation awaited:
-                    source = Awaited(awaited.Operation);
-                    break;
-            }
-
-            var call = (IInvocationOperation)source;
-
-            var method = call.TargetMethod;
-
-            return method.ContainingType?.Name == "GC"
-                ? "GC." + method.Name + "() without pinned: true"
-                : (method.ContainingType == null || method.IsExtensionMethod || method.ReducedFrom != null ? string.Empty : method.ContainingType.Name + ".") + method.Name + "()";
         }
     }
 }

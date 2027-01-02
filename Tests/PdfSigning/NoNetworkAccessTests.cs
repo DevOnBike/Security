@@ -31,7 +31,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             using var probe = new ConnectionProbe();
 
-            var signed = SignWithCertificatePointingAt(probe, out _);
+            var (signed, _) = SignWithCertificatePointingAt(probe);
 
             IPdfSignatureValidator[] validators = [new MicrosoftPdfSignatureValidator(), new BouncyCastlePdfSignatureValidator()];
 
@@ -68,7 +68,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             using var probe = new ConnectionProbe();
 
-            var signed = SignWithCertificatePointingAt(probe, out _);
+            var (signed, _) = SignWithCertificatePointingAt(probe);
             var options = new PdfValidationOptions { AllowCertificateDownloads = true, UrlRetrievalTimeout = TimeSpan.FromSeconds(5) };
 
             var result = Assert.Single(new MicrosoftPdfSignatureValidator().Validate(signed, options));
@@ -87,7 +87,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             using var probe = new ConnectionProbe();
 
-            var signed = SignWithCertificatePointingAt(probe, out var issuer);
+            var (signed, issuer) = SignWithCertificatePointingAt(probe);
 
             using (issuer)
             {
@@ -113,7 +113,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             using var probe = new ConnectionProbe();
 
-            var signed = SignWithCertificatePointingAt(probe, out var issuer);
+            var (signed, issuer) = SignWithCertificatePointingAt(probe);
 
             using (issuer)
             {
@@ -132,7 +132,8 @@ namespace DevOnBike.Security.Tests.PdfSigning
             }
         }
 
-        private static byte[] SignWithCertificatePointingAt(ConnectionProbe probe, out X509Certificate2 issuerCertificate)
+        /// <summary>A signed document, and the certificate of the issuer that the document leaves out.</summary>
+        private static (byte[] Signed, X509Certificate2 Issuer) SignWithCertificatePointingAt(ConnectionProbe probe)
         {
             var notBefore = DateTimeOffset.UtcNow.AddDays(-1);
             var notAfter = DateTimeOffset.UtcNow.AddDays(30);
@@ -146,7 +147,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             using var issuer = issuerRequest.CreateSelfSigned(notBefore, notAfter);
 
-            issuerCertificate = X509CertificateLoader.LoadCertificate(issuer.RawData);
+            var issuerCertificate = X509CertificateLoader.LoadCertificate(issuer.RawData);
 
             using var leafKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             var leafRequest = new CertificateRequest("CN=Signer With Download Addresses", leafKey, HashAlgorithmName.SHA256);
@@ -168,7 +169,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             // the signature itself is genuine
             Assert.True(Assert.Single(new MicrosoftPdfSignatureValidator().Validate(signed, TestPdf.IntegrityOnly)).IsValid);
 
-            return signed;
+            return (signed, issuerCertificate);
         }
 
         /// <summary>A loopback listener that counts the connections made to it and answers each with 404.</summary>

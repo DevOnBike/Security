@@ -28,15 +28,15 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
         /// Validates every signature in the PDF held in <paramref name="pdf"/>, in file order. An unsigned
         /// document yields an empty list.
         /// </summary>
-        IReadOnlyList<PdfSignatureInfo> Validate(byte[] pdf, PdfValidationOptions options = null);
+        IReadOnlyList<PdfSignatureInfo> Validate(byte[] pdf, PdfValidationOptions? options = null);
 
         /// <summary>
         /// Validates the PDF read from <paramref name="input"/>. The stream is read to its end, or until it has given
         /// more than <see cref="PdfValidationOptions.MaxDocumentLength"/> bytes.
         /// </summary>
-        IReadOnlyList<PdfSignatureInfo> Validate(Stream input, PdfValidationOptions options = null);
+        IReadOnlyList<PdfSignatureInfo> Validate(Stream input, PdfValidationOptions? options = null);
 
         /// <summary>Validates the PDF file at <paramref name="path"/>.</summary>
-        IReadOnlyList<PdfSignatureInfo> Validate(string path, PdfValidationOptions options = null);
+        IReadOnlyList<PdfSignatureInfo> Validate(string path, PdfValidationOptions? options = null);
     }
 }

@@ -69,7 +69,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         public PdfRef? Info { get; private set; }
 
         /// <summary>Raw text of the trailer's <c>/ID</c> value, or null.</summary>
-        public string Id { get; private set; }
+        public string? Id { get; private set; }
 
         public static PdfStructure Parse(byte[] data)
         {
@@ -100,7 +100,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             var structure = new PdfStructure(data);
             var scanner = new PdfScanner(data, tailStart + marker + "startxref".Length);
 
-            if (!scanner.TryReadInt(out var startXref) || startXref <= 0 || startXref >= data.Length)
+            if (scanner.ReadInt() is not int startXref || startXref <= 0 || startXref >= data.Length)
             {
                 throw new FormatException("Malformed PDF: invalid startxref offset.");
             }
@@ -172,7 +172,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                     throw new FormatException("Malformed PDF: unterminated array.");
                 }
 
-                if (!scanner.TryReadRef(out var reference))
+                if (scanner.ReadRef() is not PdfRef reference)
                 {
                     scanner.SkipValue();
 
@@ -191,7 +191,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// </summary>
         public List<PdfRef> ReadReferenceArray(PdfDictionary dictionary, string key)
         {
-            if (!dictionary.TryGet(key, out var entry))
+            if (dictionary.Find(key) is not PdfEntry entry)
             {
                 return [];
             }
@@ -210,14 +210,14 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// Value of <paramref name="key"/> as a dictionary, whether it is written inline or as an indirect
         /// reference; null when the key is missing or holds something else.
         /// </summary>
-        public PdfDictionary ReadDictionaryValue(PdfDictionary owner, string key)
+        public PdfDictionary? ReadDictionaryValue(PdfDictionary owner, string key)
         {
-            if (!owner.TryGet(key, out var entry))
+            if (owner.Find(key) is not PdfEntry entry)
             {
                 return null;
             }
 
-            if (owner.TryGetRef(key, out var reference))
+            if (owner.GetRef(key) is PdfRef reference)
             {
                 return ReadObject(reference).Dictionary;
             }
@@ -235,7 +235,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             var result = new List<PdfDictionary>();
 
-            if (!owner.TryGet(key, out var entry))
+            if (owner.Find(key) is not PdfEntry entry)
             {
                 return result;
             }
@@ -271,7 +271,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 {
                     result.Add(scanner.ReadDictionary());
                 }
-                else if (scanner.TryReadRef(out var reference))
+                else if (scanner.ReadRef() is PdfRef reference)
                 {
                     result.Add(ReadObject(reference).Dictionary);
                 }
@@ -327,12 +327,12 @@ namespace DevOnBike.Heimdall.PdfSigning
             return signatures;
         }
 
-        private void WalkFields(PdfDictionary acroForm, Action<string, PdfDictionary, string> visit)
+        private void WalkFields(PdfDictionary acroForm, Action<string, PdfDictionary, string?> visit)
         {
             var budget = 10000;
             var seen = new HashSet<int>(); // each field object once: no cycles, and a huge /Kids array is parsed once, not once per reference
 
-            void Walk(List<PdfRef> fields, string prefix, string inheritedType, int depth)
+            void Walk(List<PdfRef> fields, string prefix, string? inheritedType, int depth)
             {
                 foreach (var reference in fields)
                 {
@@ -352,7 +352,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                         var name = prefix;
                         var type = field.GetName("/FT") ?? inheritedType;
 
-                        if (field.TryGet("/T", out var title) && PdfText.Decode(field.Text(title)) is { } partial)
+                        if (field.Find("/T") is PdfEntry title && PdfText.Decode(field.Text(title)) is { } partial)
                         {
                             name = prefix.Length == 0 ? partial : prefix + "." + partial;
                         }
@@ -410,7 +410,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             var position = (int)entry.Field2;
             var scanner = new PdfScanner(Data, position);
 
-            if (!scanner.TryReadInt(out var number) || !scanner.TryReadInt(out var generation) || scanner.ReadToken() != "obj")
+            if (scanner.ReadInt() is not int number || scanner.ReadInt() is not int generation || scanner.ReadToken() != "obj")
             {
                 throw new FormatException($"Malformed PDF: object header expected at offset {position}.");
             }
@@ -425,7 +425,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         public PdfRef ReadRef(PdfDictionary dictionary, string key)
         {
-            if (!dictionary.TryGetRef(key, out var reference))
+            if (dictionary.GetRef(key) is not PdfRef reference)
             {
                 throw new FormatException($"Malformed PDF: an indirect reference was expected for {key}.");
             }
@@ -434,21 +434,17 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>The first leaf page of the page tree.</summary>
-        public PdfObject FindFirstPage(PdfRef pagesRoot) => FindPage(pagesRoot, 0, out _);
+        public PdfObject FindFirstPage(PdfRef pagesRoot) => FindPage(pagesRoot, 0);
 
         /// <summary>
-        /// Finds the leaf page at the zero-based <paramref name="index"/> in document order. <paramref name="pageCount"/>
-        /// is the number of pages when the whole tree had to be walked, otherwise the root's <c>/Count</c> or -1.
+        /// Finds the leaf page at the zero-based <paramref name="index"/> in document order.
         /// Throws <see cref="ArgumentOutOfRangeException"/> when the document has fewer pages.
         /// </summary>
-        public PdfObject FindPage(PdfRef pagesRoot, int index, out int pageCount)
+        public PdfObject FindPage(PdfRef pagesRoot, int index)
         {
             var budget = 100000;
             var remaining = index;
             var root = ReadObject(pagesRoot);
-
-            pageCount = root.Dictionary.TryGetInt("/Count", out var declared) ? declared : -1;
-
             var found = Descend(root, ref remaining, ref budget, 0);
 
             if (found is null && index == 0)
@@ -465,7 +461,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             return found;
         }
 
-        private PdfObject Descend(PdfObject node, ref int remaining, ref int budget, int depth)
+        private PdfObject? Descend(PdfObject node, ref int remaining, ref int budget, int depth)
         {
             if (--budget < 0 || depth > 64)
             {
@@ -489,7 +485,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 var child = ReadObject(kid);
 
                 // skip a whole subtree when its declared page count says the wanted page is not inside
-                if (child.Dictionary.Contains("/Kids") && child.Dictionary.TryGetInt("/Count", out var count) && count >= 0 && remaining >= count)
+                if (child.Dictionary.Contains("/Kids") && child.Dictionary.GetInt("/Count") is int count && count >= 0 && remaining >= count)
                 {
                     remaining -= count;
 
@@ -542,7 +538,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new FormatException($"Malformed PDF: object {number} is not an object stream.");
             }
 
-            if (!dictionary.TryGetInt("/N", out var count) || !dictionary.TryGetInt("/First", out var first) || count < 0 || first < 0)
+            if (dictionary.GetInt("/N") is not int count || dictionary.GetInt("/First") is not int first || count < 0 || first < 0)
             {
                 throw new FormatException($"Malformed PDF: object stream {number} lacks /N or /First.");
             }
@@ -560,7 +556,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             for (var i = 0; i < count; i++)
             {
-                if (!header.TryReadInt(out var objectNumber) || !header.TryReadInt(out var relative) || (long)first + relative > data.Length)
+                if (header.ReadInt() is not int objectNumber || header.ReadInt() is not int relative || (long)first + relative > data.Length)
                 {
                     throw new FormatException($"Malformed PDF: object stream {number} has a damaged header.");
                 }
@@ -579,7 +575,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             var scanner = new PdfScanner(Data, offset);
 
-            if (!scanner.TryReadInt(out var number) || !scanner.TryReadInt(out _) || scanner.ReadToken() != "obj")
+            if (scanner.ReadInt() is not int number || scanner.ReadInt() is null || scanner.ReadToken() != "obj")
             {
                 throw new FormatException($"Malformed PDF: object header expected at offset {offset}.");
             }
@@ -614,7 +610,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             int length;
 
-            if (dictionary.TryGetInt("/Length", out var declared) && declared >= 0 && (long)position + declared <= Data.Length
+            if (dictionary.GetInt("/Length") is int declared && declared >= 0 && (long)position + declared <= Data.Length
                 && new PdfScanner(Data, position + declared).Peek("endstream"))
             {
                 length = declared;
@@ -676,7 +672,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                     trailer = scanner.ReadDictionary();
 
-                    if (trailer.TryGetInt("/XRefStm", out var hybrid))
+                    if (trailer.GetInt("/XRefStm") is int hybrid)
                     {
                         // Hybrid-reference file: the stream supplements the table and takes precedence over /Prev.
                         if (hybrid <= 0 || hybrid >= Data.Length || !visited.Add(hybrid))
@@ -700,15 +696,17 @@ namespace DevOnBike.Heimdall.PdfSigning
                     newest = false;
                 }
 
-                if (!trailer.TryGet("/Prev", out _))
+                if (!trailer.Contains("/Prev"))
                 {
                     return;
                 }
 
-                if (!trailer.TryGetInt("/Prev", out offset) || offset <= 0 || offset >= Data.Length)
+                if (trailer.GetInt("/Prev") is not int previous || previous <= 0 || previous >= Data.Length)
                 {
                     throw new FormatException("Malformed PDF: invalid /Prev offset.");
                 }
+
+                offset = previous;
             }
         }
 
@@ -726,7 +724,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                     return freed;
                 }
 
-                if (!scanner.TryReadInt(out var first) || !scanner.TryReadInt(out var count))
+                if (scanner.ReadInt() is not int first || scanner.ReadInt() is not int count)
                 {
                     throw new FormatException($"Malformed PDF: xref subsection header expected at offset {scanner.Position}.");
                 }
@@ -764,7 +762,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>Reads a cross-reference stream: fills the entry table and returns the stream dictionary (the trailer).</summary>
-        private PdfDictionary ReadXrefStream(int offset, HashSet<int> redefinable)
+        private PdfDictionary ReadXrefStream(int offset, HashSet<int>? redefinable)
         {
             var (dictionary, raw) = ReadStreamObject(offset);
 
@@ -780,7 +778,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new FormatException("Malformed PDF: invalid /W in a cross-reference stream.");
             }
 
-            if (!dictionary.TryGetInt("/Size", out var size) || size <= 0)
+            if (dictionary.GetInt("/Size") is not int size || size <= 0)
             {
                 throw new FormatException("Malformed PDF: a cross-reference stream has no valid /Size.");
             }
@@ -860,17 +858,17 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             Root = ReadRef(trailer, "/Root");
 
-            if (trailer.TryGetRef("/Info", out var info))
+            if (trailer.GetRef("/Info") is PdfRef info)
             {
                 Info = info;
             }
 
-            if (trailer.TryGet("/ID", out var id))
+            if (trailer.Find("/ID") is PdfEntry id)
             {
                 Id = trailer.Text(id);
             }
 
-            if (!trailer.TryGetInt("/Size", out var size) || size <= 0)
+            if (trailer.GetInt("/Size") is not int size || size <= 0)
             {
                 throw new FormatException("Malformed PDF: the trailer has no valid /Size.");
             }

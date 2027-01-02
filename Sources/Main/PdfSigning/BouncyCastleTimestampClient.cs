@@ -15,7 +15,7 @@ namespace DevOnBike.Heimdall.PdfSigning
     public sealed class BouncyCastleTimestampClient : AbstractTimestampClient
     {
         /// <inheritdoc />
-        public BouncyCastleTimestampClient(Uri authority, HttpClient httpClient = null)
+        public BouncyCastleTimestampClient(Uri authority, HttpClient? httpClient = null)
             : base(authority, httpClient)
         {
         }

@@ -70,9 +70,9 @@ namespace DevOnBike.Heimdall.PdfSigning
             };
         }
 
-        private static List<string> SignedContentTypes(CryptographicAttributeObjectCollection attributes)
+        private static List<string?> SignedContentTypes(CryptographicAttributeObjectCollection attributes)
         {
-            var found = new List<string>();
+            var found = new List<string?>();
 
             foreach (var attribute in attributes)
             {
@@ -95,7 +95,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             return found;
         }
 
-        private static TimestampCheck CheckTimestamp(SignerInfo signer)
+        private static TimestampCheck? CheckTimestamp(SignerInfo signer)
         {
             var raw = FindAttribute(signer.UnsignedAttributes, SignatureTimeStampOid);
 
@@ -106,9 +106,9 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             // The same bound as in the Bouncy Castle class, so that one file has one answer. It comes before TryDecode:
             // that call verifies the signature of the token already.
-            if (PublicKeyBounds.ErrorOfTheSignerOf(raw, "The timestamp authority's", out var named, out var carried, out var stated) is { } unfit)
+            if (PublicKeyBounds.UnfitSignerOf(raw, "The timestamp authority's") is { } unfit)
             {
-                return new TimestampCheck { Time = stated, Certificate = named, Certificates = carried, Error = unfit };
+                return new TimestampCheck { Time = unfit.Time, Certificate = unfit.Certificate, Certificates = unfit.Certificates, Error = unfit.Error };
             }
 
             if (!Rfc3161TimestampToken.TryDecode(raw, out var token, out _))
@@ -145,7 +145,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
         }
 
-        private static byte[] FindAttribute(CryptographicAttributeObjectCollection attributes, string oid)
+        private static byte[]? FindAttribute(CryptographicAttributeObjectCollection attributes, string oid)
         {
             foreach (var attribute in attributes)
             {

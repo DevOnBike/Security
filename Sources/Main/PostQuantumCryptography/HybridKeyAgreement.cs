@@ -83,7 +83,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         /// low-order point, a key of another type or curve) is a <see cref="CryptographicException"/>, the same type
         /// a failed authentication tag gives.
         /// </remarks>
-        public static byte[] Agree(byte[] recipientPrivateKeyDer, byte[] ephemeralPublicKeyDer)
+        public static byte[] Agree(byte[] recipientPrivateKeyDer, byte[]? ephemeralPublicKeyDer)
         {
             var privateKey = PrivateKeyFactory.CreateKey(recipientPrivateKeyDer);
 

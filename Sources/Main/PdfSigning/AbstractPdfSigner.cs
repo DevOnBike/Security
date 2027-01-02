@@ -186,7 +186,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             EnsureNotCertified(structure, root);
 
             var appearance = options.Appearance;
-            var page = structure.FindPage(structure.ReadRef(root.Dictionary, "/Pages"), (appearance?.PageNumber ?? 1) - 1, out _);
+            var page = structure.FindPage(structure.ReadRef(root.Dictionary, "/Pages"), (appearance?.PageNumber ?? 1) - 1);
 
             var signatureNumber = structure.Size;
             var widgetNumber = structure.Size + 1;
@@ -221,7 +221,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             var catalog = RewriteDictionary(root);
             string fieldName;
 
-            if (!root.Dictionary.TryGet("/AcroForm", out var acroFormEntry))
+            if (root.Dictionary.Find("/AcroForm") is not PdfEntry acroFormEntry)
             {
                 fieldName = options.FieldName ?? "Signature1";
 
@@ -232,7 +232,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 PdfDictionary acroForm;
                 PdfObjectRewrite acroFormTarget;
 
-                if (root.Dictionary.TryGetRef("/AcroForm", out var acroFormReference))
+                if (root.Dictionary.GetRef("/AcroForm") is PdfRef acroFormReference)
                 {
                     var acroFormObject = structure.ReadObject(acroFormReference);
 
@@ -258,11 +258,11 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 AppendReference(structure, acroForm, "/Fields", acroFormTarget, widgetReference, Rewrite);
 
-                if (!acroForm.TryGet("/SigFlags", out var sigFlags))
+                if (acroForm.Find("/SigFlags") is not PdfEntry sigFlags)
                 {
                     acroFormTarget.Insert(acroForm.End - 2, " /SigFlags 3 ");
                 }
-                else if (acroForm.TryGetInt("/SigFlags", out var flags))
+                else if (acroForm.GetInt("/SigFlags") is int flags)
                 {
                     if ((flags & 3) != 3)
                     {
@@ -395,9 +395,9 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new ArgumentException("The input and output streams must be different.", nameof(output));
             }
 
-            using var source = OpenSource(input, out var bytes);
+            using var source = OpenSource(input);
 
-            WriteSigned(Prepare(bytes, options), output, options);
+            WriteSigned(Prepare(source.Bytes, options), output, options);
         }
 
         /// <inheritdoc />
@@ -422,7 +422,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
             catch
             {
-                TryDelete(temporaryPath);
+                DeleteIfPossible(temporaryPath);
 
                 throw;
             }
@@ -467,7 +467,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
             catch
             {
-                TryDelete(temporaryPath);
+                DeleteIfPossible(temporaryPath);
 
                 throw;
             }
@@ -479,9 +479,9 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// </summary>
         private sealed class SourceDocument : IDisposable
         {
-            private readonly FileStream _spool;
+            private readonly FileStream? _spool;
 
-            public SourceDocument(PdfBytes bytes, FileStream spool)
+            public SourceDocument(PdfBytes bytes, FileStream? spool)
             {
                 Bytes = bytes;
                 _spool = spool;
@@ -492,13 +492,11 @@ namespace DevOnBike.Heimdall.PdfSigning
             public void Dispose() => _spool?.Dispose();
         }
 
-        private static SourceDocument OpenSource(Stream input, out PdfBytes bytes)
+        private static SourceDocument OpenSource(Stream input)
         {
             if (input.CanSeek)
             {
-                bytes = new PdfBytes(input, input.Position, input.Length - input.Position);
-
-                return new SourceDocument(bytes, null);
+                return new SourceDocument(new PdfBytes(input, input.Position, input.Length - input.Position), null);
             }
 
             var spool = CreateSpool();
@@ -514,9 +512,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw;
             }
 
-            bytes = new PdfBytes(spool, 0, spool.Length);
-
-            return new SourceDocument(bytes, spool);
+            return new SourceDocument(new PdfBytes(spool, 0, spool.Length), spool);
         }
 
         private static async Task<SourceDocument> OpenSourceAsync(Stream input, CancellationToken cancellationToken)
@@ -585,7 +581,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         private static void AppendReference(PdfStructure structure, PdfDictionary dictionary, string key, PdfObjectRewrite owner,
             string reference, Func<PdfRef, PdfBytes, int, int, PdfObjectRewrite> rewrite)
         {
-            if (!dictionary.TryGet(key, out var entry))
+            if (dictionary.Find(key) is not PdfEntry entry)
             {
                 owner.Insert(dictionary.End - 2, $" {key} [{reference}] ");
             }
@@ -601,7 +597,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
         }
 
-        private static string ChooseFieldName(string requested, HashSet<string> existing)
+        private static string ChooseFieldName(string? requested, HashSet<string> existing)
         {
             if (requested is not null)
             {
@@ -630,14 +626,14 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// </summary>
         private static void EnsureNotCertified(PdfStructure structure, PdfObject root)
         {
-            if (!root.Dictionary.TryGet("/Perms", out var permsEntry))
+            if (root.Dictionary.Find("/Perms") is not PdfEntry permsEntry)
             {
                 return;
             }
 
             PdfDictionary perms;
 
-            if (root.Dictionary.TryGetRef("/Perms", out var permsReference))
+            if (root.Dictionary.GetRef("/Perms") is PdfRef permsReference)
             {
                 perms = structure.ReadObject(permsReference).Dictionary;
             }
@@ -669,7 +665,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 var parameters = structure.ReadDictionaryValue(reference, "/TransformParams");
 
-                if (parameters is not null && parameters.TryGetInt("/P", out var level) && level == 1)
+                if (parameters is not null && parameters.GetInt("/P") is int level && level == 1)
                 {
                     throw new NotSupportedException("The document is certified (DocMDP level 1) and allows no changes, so it cannot be signed again.");
                 }
@@ -788,7 +784,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             return Path.Combine(Path.GetDirectoryName(fullPath)!, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
         }
 
-        private static void TryDelete(string path)
+        private static void DeleteIfPossible(string path)
         {
             try
             {

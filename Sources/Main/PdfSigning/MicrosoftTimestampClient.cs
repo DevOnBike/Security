@@ -11,7 +11,7 @@ namespace DevOnBike.Heimdall.PdfSigning
     public sealed class MicrosoftTimestampClient : AbstractTimestampClient
     {
         /// <inheritdoc />
-        public MicrosoftTimestampClient(Uri authority, HttpClient httpClient = null)
+        public MicrosoftTimestampClient(Uri authority, HttpClient? httpClient = null)
             : base(authority, httpClient)
         {
         }
@@ -41,7 +41,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// names; null when it says nothing, and also when the answer cannot be read here: then
         /// <c>ProcessResponse</c> refuses it with its own reason.
         /// </summary>
-        private static string AuthorityKeyError(byte[] response)
+        private static string? AuthorityKeyError(byte[] response)
         {
             try
             {
@@ -55,7 +55,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                     return null;
                 }
 
-                return PublicKeyBounds.ErrorOfTheSignerOf(answer.ReadEncodedValue().ToArray(), "The time-stamping authority's", out _, out _, out _);
+                return PublicKeyBounds.UnfitSignerOf(answer.ReadEncodedValue().ToArray(), "The time-stamping authority's")?.Error;
             }
             catch (AsnContentException)
             {

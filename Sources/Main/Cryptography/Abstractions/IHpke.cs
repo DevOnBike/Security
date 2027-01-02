@@ -28,8 +28,8 @@ namespace DevOnBike.Heimdall.Cryptography.Abstractions
         (byte[] EncapsulatedSecret, byte[] Ciphertext) Seal(
             byte[] recipientEncapsulationKey,
             byte[] plaintext,
-            byte[] associatedData = null,
-            byte[] info = null);
+            byte[]? associatedData = null,
+            byte[]? info = null);
 
         /// <summary>
         /// Opens a sealed message with the recipient's decapsulation (private) key.
@@ -39,7 +39,7 @@ namespace DevOnBike.Heimdall.Cryptography.Abstractions
             byte[] recipientDecapsulationKey,
             byte[] encapsulatedSecret,
             byte[] ciphertext,
-            byte[] associatedData = null,
-            byte[] info = null);
+            byte[]? associatedData = null,
+            byte[]? info = null);
     }
 }

@@ -9,7 +9,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// Decodes the source text of a PDF string. UTF-16 (byte order mark) is honoured, anything else is read as Latin-1,
         /// which is exact for the ASCII names used in practice. Returns null when the token is not a string.
         /// </summary>
-        public static string Decode(string token)
+        public static string? Decode(string token)
         {
             token = token.Trim();
 

@@ -11,7 +11,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         private const double Leading = 1.2;
         private const double Padding = 3;
 
-        public static string DefaultText(string signerName, DateTimeOffset time, string reason, string location)
+        public static string DefaultText(string signerName, DateTimeOffset time, string? reason, string? location)
         {
             var lines = new List<string>();
 

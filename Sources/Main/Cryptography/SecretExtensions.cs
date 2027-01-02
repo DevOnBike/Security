@@ -1,4 +1,5 @@
-﻿using System.Runtime.CompilerServices;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using DevOnBike.Heimdall.Primitives;
 
 // ReSharper disable once CheckNamespace
@@ -7,7 +8,7 @@ namespace Microsoft.AspNetCore.DataProtection
 {
     public static class SecretExtensions
     {
-        public static bool IsNullOrEmpty(this ISecret secret)
+        public static bool IsNullOrEmpty([NotNullWhen(false)] this ISecret? secret)
         {
             return secret is null || secret.Length < 1;
         }

@@ -56,7 +56,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Assert.Equal(8, structure.Size);
             Assert.Equal("[50 60 250 130]", widget.Text(widget.Entries.Single(e => e.Key == "/Rect")));
-            Assert.True(widget.TryGetRef("/AP", out _) || widget.Text().Contains("/AP << /N 7 0 R >>", StringComparison.Ordinal));
+            Assert.True(widget.GetRef("/AP") is not null || widget.Text().Contains("/AP << /N 7 0 R >>", StringComparison.Ordinal));
             Assert.Equal("/Form", form.GetName("/Subtype"));
             Assert.Equal("[0 0 200 70]", form.Text(form.Entries.Single(e => e.Key == "/BBox")));
         }

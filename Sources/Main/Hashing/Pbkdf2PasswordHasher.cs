@@ -72,7 +72,7 @@ namespace DevOnBike.Heimdall.Hashing
         /// is malformed or outside the configured bounds; it throws only for real failures (for example out of memory),
         /// which must not be mistaken for "wrong password".
         /// </summary>
-        public bool Verify(string password, string storedHash)
+        public bool Verify(string? password, string? storedHash)
         {
             try
             {

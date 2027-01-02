@@ -34,7 +34,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>The reason why the key of <paramref name="certificate"/> goes to no CMS library; null when it may.</summary>
         /// <param name="certificate">The certificate whose public key is judged.</param>
         /// <param name="whose">Start of the sentence, for example "The signer's".</param>
-        public static string Error(X509Certificate2 certificate, string whose)
+        public static string? Error(X509Certificate2 certificate, string whose)
         {
             ArgumentNullException.ThrowIfNull(certificate);
 
@@ -47,20 +47,13 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// The same for the certificate that the one signer of the time-stamp token <paramref name="token"/> names, read
         /// with the CMS class of the platform, which verifies nothing when it decodes. For the classes of the platform:
         /// <c>Rfc3161TimestampToken</c> verifies the signature of a token already when it decodes the token.
-        /// Null also when the token cannot be read here; the caller's next step then refuses it with its own reason.
+        /// Null when the key is not refused, and also when the token cannot be read here; the caller's next step then
+        /// refuses it with its own reason.
         /// </summary>
         /// <param name="token">The encoded token (CMS SignedData).</param>
         /// <param name="whose">Start of the sentence.</param>
-        /// <param name="signer">The certificate that the signer names; null when the result is null.</param>
-        /// <param name="certificates">The certificates that the token carries; null when the result is null.</param>
-        /// <param name="time">The time that the token states; the default value when it cannot be read.</param>
-        public static string ErrorOfTheSignerOf(byte[] token, string whose, out X509Certificate2 signer, out X509Certificate2Collection certificates,
-            out DateTimeOffset time)
+        public static UnfitTokenSigner? UnfitSignerOf(byte[] token, string whose)
         {
-            signer = null;
-            certificates = null;
-            time = default;
-
             try
             {
                 var cms = new SignedCms();
@@ -72,15 +65,11 @@ namespace DevOnBike.Heimdall.PdfSigning
                     return null;
                 }
 
-                signer = named;
-                certificates = new X509Certificate2Collection(cms.Certificates);
+                var time = Rfc3161TimestampTokenInfo.TryDecode(cms.ContentInfo.Content, out var info, out _)
+                    ? info.Timestamp
+                    : default;
 
-                if (Rfc3161TimestampTokenInfo.TryDecode(cms.ContentInfo.Content, out var info, out _))
-                {
-                    time = info.Timestamp;
-                }
-
-                return error;
+                return new UnfitTokenSigner(error, named, new X509Certificate2Collection(cms.Certificates), time);
             }
             catch (CryptographicException)
             {
@@ -93,7 +82,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <param name="parameters">The encoded parameters of the algorithm; null or empty when it has none.</param>
         /// <param name="key">The content of the bit string that holds the key.</param>
         /// <param name="whose">Start of the sentence, for example "The signer's".</param>
-        public static string Error(string algorithm, byte[] parameters, byte[] key, string whose)
+        public static string? Error(string? algorithm, byte[]? parameters, byte[]? key, string whose)
         {
             switch (algorithm)
             {
@@ -120,7 +109,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>ML-DSA-44/65/87 are 2.16.840.1.101.3.4.3.17 to .19, the twelve SLH-DSA parameter sets are .20 to .31.</summary>
-        public static bool IsMlDsaOrSlhDsa(string algorithm)
+        public static bool IsMlDsaOrSlhDsa(string? algorithm)
         {
             const string nist = "2.16.840.1.101.3.4.3.";
 
@@ -140,7 +129,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             return integer.Length == 0 ? 0 : (integer.Length * 8) - BitOperations.LeadingZeroCount((uint)integer[0] << 24);
         }
 
-        private static string RsaError(byte[] key, string whose)
+        private static string? RsaError(byte[]? key, string whose)
         {
             int modulus, exponent;
 
@@ -180,7 +169,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// states the numbers of a curve of its own gives the library numbers of any size to compute with, and no
         /// limit here is asked of them.
         /// </summary>
-        private static string EcError(byte[] parameters, string whose)
+        private static string? EcError(byte[]? parameters, string whose)
         {
             try
             {
@@ -197,7 +186,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
         }
 
-        private static string DsaError(byte[] parameters, byte[] key, string whose)
+        private static string? DsaError(byte[]? parameters, byte[]? key, string whose)
         {
             int p, q, g, y;
 

@@ -70,66 +70,69 @@ namespace DevOnBike.Heimdall.PdfSigning
             return _data.Latin1(start, Position - start);
         }
 
-        public bool TryReadInt(out int value)
+        /// <summary>
+        /// Reads an integer at the current position. Null, with the position unchanged, when the token there is
+        /// not one.
+        /// </summary>
+        public int? ReadInt()
         {
             var saved = Position;
             var token = ReadToken();
 
             if (token.Length > 0 && int.TryParse(token, System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out value))
+                    System.Globalization.CultureInfo.InvariantCulture, out var value))
             {
-                return true;
+                return value;
             }
 
             Position = saved;
-            value = 0;
 
-            return false;
+            return null;
         }
 
         /// <summary>
-        /// Reads an integer that is not the start of an indirect reference (<c>12 0 R</c> is rejected).
+        /// Reads an integer that is not the start of an indirect reference (<c>12 0 R</c> is rejected). Null, with
+        /// the position unchanged, when no such integer is there.
         /// </summary>
-        public bool TryReadDirectInt(out int value)
+        public int? ReadDirectInt()
         {
             var saved = Position;
 
-            if (!TryReadInt(out value))
+            if (ReadInt() is not int value)
             {
-                return false;
+                return null;
             }
 
             var afterNumber = Position;
 
-            if (TryReadInt(out _) && Peek("R") && IsReferenceEnd(Position + 1))
+            if (ReadInt() is not null && Peek("R") && IsReferenceEnd(Position + 1))
             {
                 Position = saved;
-                value = 0;
 
-                return false;
+                return null;
             }
 
             Position = afterNumber;
 
-            return true;
+            return value;
         }
 
-        /// <summary>Reads <c>number generation R</c> at the current position.</summary>
-        public bool TryReadRef(out PdfRef reference)
+        /// <summary>
+        /// Reads <c>number generation R</c> at the current position. Null, with the position unchanged, when no
+        /// reference is there.
+        /// </summary>
+        public PdfRef? ReadRef()
         {
             var saved = Position;
 
-            if (TryReadInt(out var number) && TryReadInt(out var generation) && ReadToken() == "R")
+            if (ReadInt() is int number && ReadInt() is int generation && ReadToken() == "R")
             {
-                reference = new PdfRef(number, generation);
-
-                return true;
+                return new PdfRef(number, generation);
             }
 
             Position = saved;
-            reference = default;
 
-            return false;
+            return null;
         }
 
         private bool IsReferenceEnd(int index) => index >= _data.Length || IsWhitespace(_data[index]) || IsDelimiter(_data[index]);
@@ -300,7 +303,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 var afterNumber = Position;
 
-                if (TryReadInt(out _))
+                if (ReadInt() is not null)
                 {
                     SkipWhitespace();
 
@@ -404,24 +407,21 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         public List<PdfEntry> Entries { get; }
 
-        public bool TryGet(string key, out PdfEntry entry)
+        /// <summary>The first entry with the key; null when the dictionary has none.</summary>
+        public PdfEntry? Find(string key)
         {
             foreach (var candidate in Entries)
             {
                 if (candidate.Key == key)
                 {
-                    entry = candidate;
-
-                    return true;
+                    return candidate;
                 }
             }
 
-            entry = default;
-
-            return false;
+            return null;
         }
 
-        public bool Contains(string key) => TryGet(key, out _);
+        public bool Contains(string key) => Find(key) is not null;
 
         /// <summary>The dictionary's own source text (Latin-1, one char per byte).</summary>
         public string Text() => Data.Latin1(Start, End - Start);
@@ -429,26 +429,18 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>The source text of one entry's value.</summary>
         public string Text(PdfEntry entry) => Data.Latin1(entry.ValueStart, entry.ValueEnd - entry.ValueStart);
 
-        /// <summary>Reads the entry as a direct integer; false when absent or not a plain integer.</summary>
-        public bool TryGetInt(string key, out int value)
-        {
-            value = 0;
+        /// <summary>Reads the entry as a direct integer; null when absent or not a plain integer.</summary>
+        public int? GetInt(string key) =>
+            Find(key) is PdfEntry entry ? new PdfScanner(Data, entry.ValueStart).ReadDirectInt() : null;
 
-            return TryGet(key, out var entry) && new PdfScanner(Data, entry.ValueStart).TryReadDirectInt(out value);
-        }
-
-        /// <summary>Reads the entry as an indirect reference; false when absent or not a reference.</summary>
-        public bool TryGetRef(string key, out PdfRef reference)
-        {
-            reference = default;
-
-            return TryGet(key, out var entry) && new PdfScanner(Data, entry.ValueStart).TryReadRef(out reference);
-        }
+        /// <summary>Reads the entry as an indirect reference; null when absent or not a reference.</summary>
+        public PdfRef? GetRef(string key) =>
+            Find(key) is PdfEntry entry ? new PdfScanner(Data, entry.ValueStart).ReadRef() : null;
 
         /// <summary>Reads the entry as a direct array of integers; null when absent or malformed.</summary>
-        public int[] GetIntArray(string key)
+        public int[]? GetIntArray(string key)
         {
-            if (!TryGet(key, out var entry))
+            if (Find(key) is not PdfEntry entry)
             {
                 return null;
             }
@@ -466,7 +458,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             while (!scanner.Peek("]"))
             {
-                if (!scanner.TryReadDirectInt(out var value))
+                if (scanner.ReadDirectInt() is not int value)
                 {
                     return null;
                 }
@@ -478,9 +470,9 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>The name value of an entry such as <c>/Type /XRef</c>, or null.</summary>
-        public string GetName(string key)
+        public string? GetName(string key)
         {
-            if (!TryGet(key, out var entry) || Data[entry.ValueStart] != (byte)'/')
+            if (Find(key) is not PdfEntry entry || Data[entry.ValueStart] != (byte)'/')
             {
                 return null;
             }

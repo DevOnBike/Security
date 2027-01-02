@@ -463,6 +463,32 @@ namespace DevOnBike.Security.Tests
                 return Do(() => secret.Expose(0, static (ReadOnlySpan<byte> _, int _) => throw new InvalidOperationException("the reader failed")));
             });
 
+            yield return new("vault: a read in the form of a using", false, () =>
+            {
+                var vault = SecretVault.Create();
+                var secret = vault.Seal(Data);
+
+                return Do(() =>
+                {
+                    using var access = secret.Open();
+
+                    Assert.True(access.Span.SequenceEqual(Data));
+                });
+            });
+
+            yield return new("vault: the code under a read in the form of a using fails", true, () =>
+            {
+                var vault = SecretVault.Create();
+                var secret = vault.Seal(Data);
+
+                return Do(() =>
+                {
+                    using var access = secret.Open();
+
+                    throw new InvalidOperationException("the code under the read failed, with " + access.Length + " bytes open");
+                });
+            });
+
             yield return new("vault: a damaged record", true, () =>
             {
                 var vault = SecretVault.Create();

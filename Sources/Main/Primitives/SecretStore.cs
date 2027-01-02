@@ -26,11 +26,9 @@ namespace DevOnBike.Heimdall.Primitives
         {
             if (!options.WithoutSystemPages)
             {
-                var pages = SecretPages.TryAllocate(length, out var protection);
-
-                if (pages != null)
+                if (SecretPages.Allocate(length) is { } pages)
                 {
-                    return new PageSecretStore(pages, protection);
+                    return new PageSecretStore(pages);
                 }
             }
 

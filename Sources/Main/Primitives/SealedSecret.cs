@@ -19,7 +19,7 @@ namespace DevOnBike.Heimdall.Primitives
     public sealed class SealedSecret : ISecret
     {
         private readonly SecretVault _vault;
-        private byte[] _record;
+        private byte[]? _record;
 
         internal SealedSecret(SecretVault vault, byte[] record, int length)
         {
@@ -32,7 +32,7 @@ namespace DevOnBike.Heimdall.Primitives
         public int Length { get; }
 
         // Internal for the tests: the encrypted record, salt (32) || tag (16) || ciphertext.
-        internal byte[] Record => Volatile.Read(ref _record);
+        internal byte[]? Record => Volatile.Read(ref _record);
 
         /// <summary>
         /// Decrypts the secret, gives it to the reader and wipes it when the reader returns, also when the reader
@@ -69,6 +69,38 @@ namespace DevOnBike.Heimdall.Primitives
             _vault.Open(record, plain.Span);
 
             reader(plain.ReadOnlySpan, state);
+        }
+
+        /// <summary>
+        /// Decrypts the secret into a buffer that the <see cref="SecretAccess.Dispose"/> of the result wipes: the
+        /// same read as <see cref="Expose{TState,TResult}"/>, in the form of a <c>using</c>.
+        /// <code>
+        /// using var access = sealedKey.Open();
+        /// </code>
+        /// The caller ends this read, and the compiler does not check that: without <c>Dispose</c> the decrypted
+        /// secret is never wiped. Read the remarks of <see cref="SecretAccess"/> before the first use; where a
+        /// delegate fits, prefer <c>Expose</c>.
+        /// </summary>
+        /// <exception cref="ObjectDisposedException">The secret or its vault is disposed.</exception>
+        /// <exception cref="System.Security.Cryptography.CryptographicException">The record or the pre-key is damaged.</exception>
+        /// <exception cref="InvalidOperationException">The system refused to open the pages of the pre-key.</exception>
+        public SecretAccess Open()
+        {
+            var record = LiveRecord();
+            var plain = SecretBytes.Allocate(Length);
+
+            try
+            {
+                _vault.Open(record, plain);
+            }
+            catch
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(plain);
+
+                throw;
+            }
+
+            return new SecretAccess(plain);
         }
 
         /// <summary>

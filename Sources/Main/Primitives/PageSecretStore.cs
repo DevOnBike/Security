@@ -7,10 +7,10 @@ namespace DevOnBike.Heimdall.Primitives
         private SecretProtection _protection;
         private bool _closedAtRest;
 
-        public PageSecretStore(SecretPages pages, SecretProtection protection)
+        public PageSecretStore(SecretPages pages)
         {
             _pages = pages;
-            _protection = protection;
+            _protection = pages.Granted;
         }
 
         public override SecretProtection Protection => _protection;

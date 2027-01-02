@@ -58,7 +58,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             var parameters = ReadDecodeParameters(dictionary);
 
-            if (parameters is null || !parameters.TryGetInt("/Predictor", out var predictor) || predictor == 1)
+            if (parameters is null || parameters.GetInt("/Predictor") is not int predictor || predictor == 1)
             {
                 return inflated;
             }
@@ -68,13 +68,10 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new NotSupportedException($"The TIFF predictor ({predictor}) is not supported in structural streams.");
             }
 
-            parameters.TryGetInt("/Colors", out var colors);
-            parameters.TryGetInt("/BitsPerComponent", out var bits);
-            parameters.TryGetInt("/Columns", out var columns);
-
-            colors = colors == 0 ? 1 : colors;
-            bits = bits == 0 ? 8 : bits;
-            columns = columns == 0 ? 1 : columns;
+            // an entry that is absent, that is not a plain integer, or that is 0 gets the default of the format
+            var colors = parameters.GetInt("/Colors") is int c && c != 0 ? c : 1;
+            var bits = parameters.GetInt("/BitsPerComponent") is int b && b != 0 ? b : 8;
+            var columns = parameters.GetInt("/Columns") is int n && n != 0 ? n : 1;
 
             // the row length is computed from numbers in the file: keep them in a sane range (and compute it in long below)
             if (colors is < 1 or > 32 || bits is not (1 or 2 or 4 or 8 or 16) || columns is < 1 or > (1 << 24))
@@ -89,7 +86,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             var filters = new List<string>();
 
-            if (!dictionary.TryGet("/Filter", out var entry))
+            if (dictionary.Find("/Filter") is not PdfEntry entry)
             {
                 return filters;
             }
@@ -102,9 +99,9 @@ namespace DevOnBike.Heimdall.PdfSigning
             return filters;
         }
 
-        private static PdfDictionary ReadDecodeParameters(PdfDictionary dictionary)
+        private static PdfDictionary? ReadDecodeParameters(PdfDictionary dictionary)
         {
-            if (!dictionary.TryGet("/DecodeParms", out var entry))
+            if (dictionary.Find("/DecodeParms") is not PdfEntry entry)
             {
                 return null;
             }

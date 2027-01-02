@@ -53,7 +53,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
             using var key = SafeByteArray.Create(KeySizeInBytes);
 
-            IEncapsulationResult pqcResult = null;
+            IEncapsulationResult? pqcResult = null;
 
             try
             {

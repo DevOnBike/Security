@@ -47,7 +47,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         private protected abstract CmsCheck CheckDetachedSignature(byte[] content, byte[] cms);
 
         /// <inheritdoc />
-        public IReadOnlyList<PdfSignatureInfo> Validate(byte[] pdf, PdfValidationOptions options = null)
+        public IReadOnlyList<PdfSignatureInfo> Validate(byte[] pdf, PdfValidationOptions? options = null)
         {
             ArgumentNullException.ThrowIfNull(pdf);
 
@@ -110,7 +110,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                     continue;
                 }
 
-                string error = null;
+                string? error = null;
 
                 if (!tailSigned)
                 {
@@ -131,7 +131,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <inheritdoc />
-        public IReadOnlyList<PdfSignatureInfo> Validate(Stream input, PdfValidationOptions options = null)
+        public IReadOnlyList<PdfSignatureInfo> Validate(Stream input, PdfValidationOptions? options = null)
         {
             ArgumentNullException.ThrowIfNull(input);
 
@@ -141,7 +141,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <inheritdoc />
-        public IReadOnlyList<PdfSignatureInfo> Validate(string path, PdfValidationOptions options = null)
+        public IReadOnlyList<PdfSignatureInfo> Validate(string path, PdfValidationOptions? options = null)
         {
             ArgumentException.ThrowIfNullOrEmpty(path);
 
@@ -305,7 +305,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 errors.Add(check.Error ?? "The signature does not match the signed bytes.");
             }
-            else if (!MatchesSigningCertificate(check, subFilter, out var bindingError))
+            else if (SigningCertificateError(check, subFilter) is { } bindingError)
             {
                 integrity = false;
                 errors.Add(bindingError);
@@ -338,7 +338,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 }
             }
 
-            PdfTimestampInfo timestamp = null;
+            PdfTimestampInfo? timestamp = null;
 
             if (check.Timestamp is { } stamp)
             {
@@ -394,7 +394,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             return Finish(info, errors, null, integrity);
         }
 
-        private static PdfSignatureInfo Finish(PdfSignatureInfo info, List<string> errors, string error, bool integrity)
+        private static PdfSignatureInfo Finish(PdfSignatureInfo info, List<string> errors, string? error, bool integrity)
         {
             if (error is not null)
             {
@@ -449,9 +449,9 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// The field is read from the bytes here: after it decoded a detached signature, the class of the platform
         /// reports the type that its caller gave, not the type in the structure.
         /// </summary>
-        private static string ContentTypeError(CmsCheck check, byte[] cms)
+        private static string? ContentTypeError(CmsCheck check, byte[] cms)
         {
-            var field = EncapsulatedContentType(cms, out var carriesContent);
+            var (field, carriesContent) = EncapsulatedContentType(cms);
 
             if (field != DataContentTypeOid)
             {
@@ -485,13 +485,11 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>
-        /// The <c>eContentType</c> of the CMS SignedData <paramref name="cms"/>; null when it cannot be read.
-        /// <paramref name="carriesContent"/> says whether anything follows it in <c>encapContentInfo</c>.
+        /// The <c>eContentType</c> of the CMS SignedData <paramref name="cms"/>, null when it cannot be read, and
+        /// whether anything follows it in <c>encapContentInfo</c>.
         /// </summary>
-        private static string EncapsulatedContentType(byte[] cms, out bool carriesContent)
+        private static (string? Type, bool CarriesContent) EncapsulatedContentType(byte[] cms)
         {
-            carriesContent = false;
-
             try
             {
                 // ContentInfo { contentType, [0] SignedData { version, digestAlgorithms, encapContentInfo { eContentType, ... } ... } }
@@ -507,18 +505,16 @@ namespace DevOnBike.Heimdall.PdfSigning
                 var encapsulated = signedData.ReadSequence();
                 var type = encapsulated.ReadObjectIdentifier();
 
-                carriesContent = encapsulated.HasData;
-
-                return type;
+                return (type, encapsulated.HasData);
             }
             catch (AsnContentException)
             {
-                return null;
+                return (null, false);
             }
         }
 
         /// <summary>The object identifier in an encoded attribute value; null when the value is not one.</summary>
-        private protected static string ReadObjectIdentifier(byte[] value)
+        private protected static string? ReadObjectIdentifier(byte[] value)
         {
             try
             {
@@ -530,7 +526,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
         }
 
-        private static string WeakAlgorithm(CmsCheck check) =>
+        private static string? WeakAlgorithm(CmsCheck check) =>
             WeakDigest(check.DigestAlgorithmOid, "The signature")
             ?? (check.Signer is null ? null : WeakKey(check.Signer, "The signer's"));
 
@@ -538,7 +534,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// What makes the time stamp <paramref name="stamp"/>, whose signature and imprint are in order, unfit to move the
         /// time of the signer's check; null when nothing does.
         /// </summary>
-        private static string TimestampPolicyError(TimestampCheck stamp, DateTimeOffset now, PdfValidationOptions options)
+        private static string? TimestampPolicyError(TimestampCheck stamp, DateTimeOffset now, PdfValidationOptions options)
         {
             // A token of the future would make a certificate valid that is not valid yet, and with it a signature that
             // nobody can have made at the time of this check.
@@ -578,7 +574,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// RFC 3161, section 2.3: the certificate of a time-stamping authority has one extended key usage,
         /// id-kp-timeStamping, and nothing else. A key that may also sign code or documents is not a time-stamping key.
         /// </summary>
-        private static string TimestampPurposeError(X509Certificate2 certificate)
+        private static string? TimestampPurposeError(X509Certificate2 certificate)
         {
             var usages = certificate.Extensions.OfType<X509EnhancedKeyUsageExtension>().ToList();
 
@@ -589,7 +585,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         /// <param name="oid">The digest algorithm that <paramref name="what"/> names.</param>
         /// <param name="what">Start of the sentence, for example "The signature".</param>
-        internal static string WeakDigest(string oid, string what)
+        internal static string? WeakDigest(string? oid, string what)
         {
             // A list of what is accepted, not of what is refused. The digestAlgorithm field of a SignerInfo is not covered
             // by the signature, and both CMS libraries also read a weak digest under other names there (for example
@@ -621,7 +617,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// </summary>
         /// <param name="certificate">The certificate whose public key is judged.</param>
         /// <param name="whose">Start of the sentence, for example "The signer's".</param>
-        internal static string WeakKey(X509Certificate2 certificate, string whose)
+        internal static string? WeakKey(X509Certificate2 certificate, string whose)
         {
             var type = certificate.PublicKey.Oid.Value;
 
@@ -685,7 +681,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         private static readonly string[] DocumentSigningUsages =
             ["1.3.6.1.5.5.7.3.4", "1.3.6.1.4.1.311.10.3.12", "1.2.840.113583.1.1.5", "2.5.29.37.0"];
 
-        private static string PurposeError(X509Certificate2 certificate)
+        private static string? PurposeError(X509Certificate2 certificate)
         {
             var usage = certificate.Extensions.OfType<X509KeyUsageExtension>().FirstOrDefault();
 
@@ -705,7 +701,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         private static PdfSignatureInfo Copy(PdfSignatureInfo info, long? signedLength = null, bool? coversWhole = null,
-            X509Certificate2 certificate = null, PdfTimestampInfo timestamp = null, bool? chainValid = null)
+            X509Certificate2? certificate = null, PdfTimestampInfo? timestamp = null, bool? chainValid = null)
         {
             return new PdfSignatureInfo
             {
@@ -726,27 +722,21 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>
         /// The <c>signingCertificate(V2)</c> attribute pins the signer certificate; if it is present it must
         /// describe the certificate the signature was verified with (blocks certificate substitution).
+        /// Null when the binding holds; otherwise the reason why it does not.
         /// </summary>
-        private static bool MatchesSigningCertificate(CmsCheck check, string subFilter, out string error)
+        private static string? SigningCertificateError(CmsCheck check, string? subFilter)
         {
-            error = null;
-
             if (check.Signer is null)
             {
-                return true;
+                return null;
             }
 
             if (check.SigningCertificateV2 is null && check.SigningCertificateV1 is null)
             {
                 // ETSI.CAdES requires the attribute (it is what stops the certificate from being swapped); plain PKCS#7 may omit it
-                if (subFilter == "/ETSI.CAdES.detached")
-                {
-                    error = "An ETSI.CAdES.detached signature must carry the signingCertificate (V2) attribute.";
-
-                    return false;
-                }
-
-                return true;
+                return subFilter == "/ETSI.CAdES.detached"
+                    ? "An ETSI.CAdES.detached signature must carry the signingCertificate (V2) attribute."
+                    : null;
             }
 
             try
@@ -774,20 +764,13 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 var expected = certId.ReadOctetString();
 
-                if (CryptographicOperations.FixedTimeEquals(expected, check.Signer.GetCertHash(algorithm)))
-                {
-                    return true;
-                }
-
-                error = "The signingCertificate attribute does not match the certificate the signature was verified with.";
-
-                return false;
+                return CryptographicOperations.FixedTimeEquals(expected, check.Signer.GetCertHash(algorithm))
+                    ? null
+                    : "The signingCertificate attribute does not match the certificate the signature was verified with.";
             }
             catch (Exception exception) when (exception is AsnContentException or NotSupportedException or InvalidOperationException)
             {
-                error = $"The signingCertificate attribute could not be checked: {exception.Message}";
-
-                return false;
+                return $"The signingCertificate attribute could not be checked: {exception.Message}";
             }
         }
 
@@ -857,11 +840,11 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
         }
 
-        private static string ReadString(PdfDictionary dictionary, string key) =>
-            dictionary.TryGet(key, out var entry) ? PdfText.Decode(dictionary.Text(entry)) : null;
+        private static string? ReadString(PdfDictionary dictionary, string key) =>
+            dictionary.Find(key) is PdfEntry entry ? PdfText.Decode(dictionary.Text(entry)) : null;
 
         /// <summary>Parses a PDF date such as <c>D:20260102030405+01'00'</c>; null when malformed.</summary>
-        internal static DateTimeOffset? ParseDate(string value)
+        internal static DateTimeOffset? ParseDate(string? value)
         {
             if (value is null)
             {
@@ -911,31 +894,31 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             public bool SignatureValid { get; init; }
 
-            public string Error { get; init; }
+            public string? Error { get; init; }
 
             /// <summary>The signer's certificate as embedded in the CMS.</summary>
-            public X509Certificate2 Signer { get; init; }
+            public X509Certificate2? Signer { get; init; }
 
             /// <summary>OID of the digest algorithm the signer used over the signed attributes.</summary>
-            public string DigestAlgorithmOid { get; init; }
+            public string? DigestAlgorithmOid { get; init; }
 
             /// <summary>All certificates embedded in the CMS (candidates for chain building).</summary>
             public X509Certificate2Collection Certificates { get; init; } = new();
 
             /// <summary>DER value of the signed <c>signingCertificateV2</c> attribute, or null.</summary>
-            public byte[] SigningCertificateV2 { get; init; }
+            public byte[]? SigningCertificateV2 { get; init; }
 
             /// <summary>DER value of the signed <c>signingCertificate</c> (SHA-1) attribute, or null.</summary>
-            public byte[] SigningCertificateV1 { get; init; }
+            public byte[]? SigningCertificateV1 { get; init; }
 
             /// <summary>The signature timestamp token found in the unsigned attributes, verified, or null when absent.</summary>
-            public TimestampCheck Timestamp { get; init; }
+            public TimestampCheck? Timestamp { get; init; }
 
             /// <summary>
             /// Every value of every signed <c>content-type</c> attribute, as an OID (null for a value that is not one).
             /// Empty when the signature has no such attribute.
             /// </summary>
-            public IReadOnlyList<string> SignedContentTypeOids { get; init; } = [];
+            public IReadOnlyList<string?> SignedContentTypeOids { get; init; } = [];
 
             /// <summary>Whether the signature has signed attributes at all (without them it is over the content itself).</summary>
             public bool HasSignedAttributes { get; init; }
@@ -949,17 +932,17 @@ namespace DevOnBike.Heimdall.PdfSigning
             /// <summary>Token signature valid and message imprint equal to the digest of the stamped signature value.</summary>
             public bool Valid { get; init; }
 
-            public string Error { get; init; }
+            public string? Error { get; init; }
 
-            public X509Certificate2 Certificate { get; init; }
+            public X509Certificate2? Certificate { get; init; }
 
             public X509Certificate2Collection Certificates { get; init; } = new();
 
             /// <summary>OID of the digest algorithm the authority used over the signed attributes of the token.</summary>
-            public string DigestAlgorithmOid { get; init; }
+            public string? DigestAlgorithmOid { get; init; }
 
             /// <summary>OID of the hash algorithm of the message imprint (the digest of the stamped signature value).</summary>
-            public string ImprintAlgorithmOid { get; init; }
+            public string? ImprintAlgorithmOid { get; init; }
         }
     }
 }

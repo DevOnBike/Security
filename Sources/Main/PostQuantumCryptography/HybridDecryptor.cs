@@ -52,7 +52,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             var classicalSecret = HybridKeyAgreement.Agree(
                 classicalPrivateKey.Content, hybridCiphertext.ClassicalEncapsulation);
 
-            byte[] pqcSecret = null;
+            byte[]? pqcSecret = null;
 
             try
             {

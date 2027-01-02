@@ -33,7 +33,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// Text to show; lines are separated by <c>\n</c>. By default: who signed, when (UTC), and the reason and
         /// location when given. Long lines are wrapped.
         /// </summary>
-        public string Text { get; init; }
+        public string? Text { get; init; }
 
         /// <summary>Largest font size in points; the text is shrunk (down to 4 pt) until it fits the rectangle.</summary>
         public double FontSize { get; init; } = 9;

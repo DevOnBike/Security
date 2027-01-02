@@ -17,7 +17,7 @@ namespace DevOnBike.Heimdall.Primitives
         /// that stays inside one method. A buffer on the stack is not an array and is not reported. It is <c>null</c> in a product and the library never sets it. It opens
         /// nothing: code that can set an internal field of a process can read the memory of that process.
         /// </summary>
-        internal static Action<byte[]> Observer;
+        internal static Action<byte[]>? Observer;
 
         /// <summary>A zeroed array of <paramref name="length"/> bytes that never moves.</summary>
         public static byte[] Allocate(int length)

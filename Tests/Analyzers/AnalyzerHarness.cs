@@ -21,25 +21,31 @@ namespace DevOnBike.Security.Tests.Analyzers
             "System.Console.dll",
             "System.Security.Cryptography.dll",
             "System.Collections.dll",
+            "System.Memory.dll",
         };
 
         /// <summary>The ids of the diagnostics that the analyzer reports for <paramref name="source"/>, in source order.</summary>
-        public static async Task<IReadOnlyList<string>> RunAsync(DiagnosticAnalyzer analyzer, string source)
+        /// <param name="withLibrary">
+        /// <c>true</c>: the snippet is compiled against the built library and against ASP.NET Core Data Protection,
+        /// so a rule about the types of <c>Sources/Main/Primitives</c> is tested with those types themselves. Such a
+        /// rule finds them by name; after a change of a name its tests here fail, and the rule is not silent unseen.
+        /// </param>
+        public static async Task<IReadOnlyList<string>> RunAsync(DiagnosticAnalyzer analyzer, string source, bool withLibrary = false)
         {
-            var results = await RunDiagnosticsAsync(analyzer, source);
+            var results = await RunDiagnosticsAsync(analyzer, source, withLibrary);
 
             return results.Select(x => x.Id).ToArray();
         }
 
         /// <summary>The messages of the diagnostics that the analyzer reports for <paramref name="source"/>, in source order.</summary>
-        public static async Task<IReadOnlyList<string>> RunMessagesAsync(DiagnosticAnalyzer analyzer, string source)
+        public static async Task<IReadOnlyList<string>> RunMessagesAsync(DiagnosticAnalyzer analyzer, string source, bool withLibrary = false)
         {
-            var results = await RunDiagnosticsAsync(analyzer, source);
+            var results = await RunDiagnosticsAsync(analyzer, source, withLibrary);
 
             return results.Select(x => x.GetMessage(CultureInfo.InvariantCulture)).ToArray();
         }
 
-        private static async Task<IReadOnlyList<Diagnostic>> RunDiagnosticsAsync(DiagnosticAnalyzer analyzer, string source)
+        private static async Task<IReadOnlyList<Diagnostic>> RunDiagnosticsAsync(DiagnosticAnalyzer analyzer, string source, bool withLibrary)
         {
             ArgumentNullException.ThrowIfNull(analyzer);
             ArgumentNullException.ThrowIfNull(source);
@@ -59,6 +65,12 @@ namespace DevOnBike.Security.Tests.Analyzers
                 {
                     references.Add(MetadataReference.CreateFromFile(path));
                 }
+            }
+
+            if (withLibrary)
+            {
+                references.Add(MetadataReference.CreateFromFile(typeof(DevOnBike.Heimdall.Primitives.SafeByteArray).Assembly.Location));
+                references.Add(MetadataReference.CreateFromFile(typeof(Microsoft.AspNetCore.DataProtection.ISecret).Assembly.Location));
             }
 
             var compilation = CSharpCompilation.Create(

@@ -101,7 +101,7 @@ namespace DevOnBike.Heimdall.Primitives
         /// </param>
         /// <exception cref="InvalidOperationException">The system did not give a protection that the options require.</exception>
         /// <exception cref="PlatformNotSupportedException">The platform has no AES-GCM.</exception>
-        public static SecretVault Create(ProtectedSecretOptions options = null)
+        public static SecretVault Create(ProtectedSecretOptions? options = null)
         {
             if (!AesGcm.IsSupported)
             {

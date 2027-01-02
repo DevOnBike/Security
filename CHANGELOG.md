@@ -15,13 +15,24 @@ wrote, and 11.2.0 reads what 11.3.0 writes. The version is a minor one because i
 ### Read before you update
 
 These changes can turn a call that worked into an exception, or a result that was "valid" into "not valid". The
-first one stops a build.
+first one stops a build, and the second one can.
 
 - **`SafeByteArray` and `SafeByteSpan` have another namespace.** They moved from `DevOnBike.Heimdall` to
   `DevOnBike.Heimdall.Primitives` (owner's decision of 2027-01-02). Code that names one of them does not compile
   until it has `using DevOnBike.Heimdall.Primitives;`. An assembly that was compiled against 11.2.0 and uses one of
   them must be compiled again; without that the runtime does not find the type. Code that gives its keys as
   `ISecret` and does not name the two types needs no change.
+- **The public API says where a value can be `null`.** The library is now compiled with nullable reference types,
+  so its signatures carry that information for the first time. Nothing changes at run time. A caller whose project
+  has `<Nullable>enable</Nullable>` can get new warnings, and a build that treats warnings as errors stops. Where
+  to expect them: a property of a result that can be absent (`PdfSignatureInfo.SignerName`, `Reason`, `Location`,
+  `SubFilter`, `SignerCertificate`, `Timestamp`; `PdfTimestampInfo.Certificate` and `Error`;
+  `PqcEnvelopedEncryptedData.Aad`), and an implementation of `IPasswordHasher` of your own, because
+  `Verify(string? password, string? storedHash)` now says that both can be `null` (the hashers of the library
+  return `false` for them, as before). A parameter with the default `null` (`options`, `associatedData`, `info`,
+  `httpClient`) is nullable and needs no change. The properties that every result has (`HybridCiphertext`,
+  `PqcEnvelopedEncryptedData`, `StatefulSignatureResult`, `PdfSignatureInfo.FieldName`) are not nullable and are
+  not `required`: the compiler does not ask a caller to set them, as before.
 - **Streaming AES-GCM refuses a key shorter than 32 bytes.** `MicrosoftStreamingAesGcm` and
   `BouncyCastleStreamingAesGcm` raise `ArgumentException` for it, before they read or write anything. Before, a key
   of any length was accepted, also an empty one. 11.3.0 cannot read a stream that was written under a shorter key:
@@ -192,6 +203,22 @@ first one stops a build.
   - One use costs one SHA-512 pass over 16 KB, two changes of page protection and one decryption: about 17
     microseconds on Linux and 24 on Windows for a key of 32 bytes (measured).
   - The platform must have AES-GCM.
+- `ProtectedSecret.Open()` and `SealedSecret.Open()`, with the new type `SecretAccess`: the read of `Expose` in the
+  form of a `using`, for code where a delegate is awkward (two secrets at one time, an early `return`).
+  `SecretAccess` is a `ref struct` with `Span`, `Length` and `Dispose`. `Expose` stays the form to prefer: there
+  the library ends the read. Read these limits before you use `Open`:
+  - Without `Dispose` the read never ends, and no error shows it: the pages of a `ProtectedSecret` stay readable
+    and its own `Dispose` wipes nothing while the read is open; the decrypted copy of a `SealedSecret` is never
+    wiped. Write `using`.
+  - `Span` is valid until `Dispose`. A read of it after that stops the process for a `ProtectedSecret` without
+    access at rest (`AccessViolationException`, which no `catch` sees), and gives zeros for a `SealedSecret`. Where
+    the pages of a `ProtectedSecret` stay readable between two uses, the read still gives the secret until the
+    secret is disposed.
+  - A second `Dispose` does nothing. A copy of the value is the same read: the `Dispose` of one copy ends the read
+    for all of them, and it cannot end another read of the same secret.
+  - The library keeps a `ProtectedSecret` alive while one of its reads is open, so a read that nobody ends also
+    keeps the pages of that secret until the process ends.
+  - The compiler rules that check these points in the code of this library are not part of the package.
 - `Sources/Main/Primitives/README.md` describes each type that holds key material: the problem, the architecture,
   when to use it, examples and limits.
 
@@ -225,11 +252,17 @@ allocates for that key, and does not try the earlier key derivation for it. The 
 
 ### Packaging
 
-- The build of the library now runs six compiler rules of this repository (`Sources/Analyzers`): `async void`, a
+- The build of the library now runs fourteen compiler rules of this repository (`Sources/Analyzers`): `async void`, a
   thread that blocks on a task, an interpolated string that depends on the culture of the machine, a new exception
   without the caught one, `default` that is not `null` in a nullable value type, and a new ordinary `byte[]` for a
-  value that is a secret by its name. Each is a build error. The first five reported nothing in the code of 11.2.0.
+  value that is a secret by its name; five rules for the types that hold key material (a buffer or an open read
+  without `using`, a `SafeByteArray` that outlives one method, a secret that goes into an ordinary array, a buffer
+  that leaves the method of its `using`, a copy of an open secret); and three rules for the form of a method (no
+  `out` parameter in a declaration, a `Try` method returns `bool`, a method that returns `null` has a nullable
+  return type). Each is a build error. The first five reported nothing in the code of 11.2.0.
   The rules are build-time tooling: the package has the same files and the same dependencies as 11.2.0.
+- The library is compiled with nullable reference types, and a warning of that analysis is a build error (see
+  "Read before you update" for what a caller sees).
 - The tests now read every secret buffer that the library allocates on the heap after each operation, also after an
   operation that failed, and require zeros in each buffer that the caller does not get (`Tests/SecretWipeTests.cs`).
   The library reports these buffers to the tests through one internal field, which is `null` in a product. A buffer

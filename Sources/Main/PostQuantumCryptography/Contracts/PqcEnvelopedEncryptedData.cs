@@ -18,7 +18,7 @@
         /// With ML-KEM a blob of the right length that was altered does not fail by itself: it gives another KEK, and
         /// the envelope then fails authentication.
         /// </summary>
-        public byte[] Encapsulation { get; init; }
+        public byte[] Encapsulation { get; init; } = null!; // required: the type does not enforce it
 
         /// <summary>
         /// The classical (ECDH) encapsulation: the ephemeral public key
@@ -27,45 +27,45 @@
         /// classical half of the hybrid secret (ephemeral-static ECDH,
         /// NIST SP 800-56A).
         /// </summary>
-        public byte[] ClassicalEncapsulation { get; init; }
+        public byte[] ClassicalEncapsulation { get; init; } = null!; // required: the type does not enforce it
 
         /// <summary>
         /// The Data Encryption Key (DEK), which was used to encrypt the actual data, wrapped by the KEK.
         /// This is a critical component of envelope encryption.
         /// </summary>
-        public byte[] WrappedDek { get; init; }
+        public byte[] WrappedDek { get; init; } = null!; // required: the type does not enforce it
 
         /// <summary>
         /// The nonce (or Initialization Vector) used for the AES-GCM encryption of the DEK (12 bytes).
         /// </summary>
-        public byte[] KekNonce { get; init; }
+        public byte[] KekNonce { get; init; } = null!; // required: the type does not enforce it
 
         /// <summary>
         /// The authentication tag for the DEK's encryption (16 bytes). Used to verify its integrity.
         /// </summary>
-        public byte[] KekTag { get; init; }
+        public byte[] KekTag { get; init; } = null!; // required: the type does not enforce it
 
         /// <summary>
         /// The nonce (or Initialization Vector) used for the AES-GCM encryption of the main data (12 bytes).
         /// </summary>
-        public byte[] DataNonce { get; init; }
+        public byte[] DataNonce { get; init; } = null!; // required: the type does not enforce it
 
         /// <summary>
         /// The authentication tag for the main data's encryption (16 bytes). Used to verify its integrity.
         /// </summary>
-        public byte[] DataTag { get; init; }
+        public byte[] DataTag { get; init; } = null!; // required: the type does not enforce it
 
         /// <summary>
         /// The actual encrypted payload (the ciphertext), as long as the data.
         /// </summary>
-        public byte[] Encrypted { get; init; }
+        public byte[] Encrypted { get; init; } = null!; // required: the type does not enforce it
         
         /// <summary>
         /// Authenticated Associated Data: the value given to <c>Encrypt</c>, or <c>null</c>. It is authenticated with
         /// the data and with the wrapped key, so an envelope whose <see cref="Aad"/> was changed does not open. It is
         /// not encrypted: it is stored here, and travels, in the clear. Do not put secrets in it.
         /// </summary>
-        public byte[] Aad { get; init; }
+        public byte[]? Aad { get; init; }
     }
 
 }

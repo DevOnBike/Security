@@ -220,7 +220,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         }
 
         /// <summary>A genuine detached SHA-256 signature over <paramref name="content"/> under a new DSA key of 1024 bits.</summary>
-        public static byte[] SignWithDsa(byte[] content, out X509Certificate2 certificate)
+        public static byte[] SignWithDsa(byte[] content)
         {
             var random = new SecureRandom();
             var parameters = new DsaParametersGenerator();
@@ -237,8 +237,6 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             generator.AddSigner(pair.Private, self, CmsSignedGenerator.DigestSha256);
             generator.AddCertificates(CollectionUtilities.CreateStore(new[] { self }));
-
-            certificate = X509CertificateLoader.LoadCertificate(self.GetEncoded());
 
             return generator.Generate(new CmsProcessableByteArray(content), false).GetEncoded("DER");
         }

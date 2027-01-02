@@ -30,16 +30,16 @@ namespace DevOnBike.Heimdall.PdfSigning
         public HashAlgorithmName HashAlgorithm { get; init; } = HashAlgorithmName.SHA256;
 
         /// <summary>Signer name shown by viewers. Defaults to the certificate's simple name.</summary>
-        public string Name { get; init; }
+        public string? Name { get; init; }
 
         /// <summary>Reason for signing (<c>/Reason</c>).</summary>
-        public string Reason { get; init; }
+        public string? Reason { get; init; }
 
         /// <summary>Place of signing (<c>/Location</c>).</summary>
-        public string Location { get; init; }
+        public string? Location { get; init; }
 
         /// <summary>Contact information of the signer (<c>/ContactInfo</c>).</summary>
-        public string ContactInfo { get; init; }
+        public string? ContactInfo { get; init; }
 
         /// <summary>Signing time stored in <c>/M</c>. Defaults to the current time.</summary>
         public DateTimeOffset? SigningTime { get; init; }
@@ -49,12 +49,12 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <c>Signature1</c>, <c>Signature2</c>, ... is used, so documents that already carry signatures
         /// can be signed again. An explicit name that is already taken is rejected.
         /// </summary>
-        public string FieldName { get; init; }
+        public string? FieldName { get; init; }
 
         /// <summary>
         /// Makes the signature visible (a box with text on a page). Null (default) keeps it invisible.
         /// </summary>
-        public PdfSignatureAppearance Appearance { get; init; }
+        public PdfSignatureAppearance? Appearance { get; init; }
 
         /// <summary>
         /// Signature container: <c>adbe.pkcs7.detached</c> (default, accepted by every viewer) or
@@ -67,7 +67,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// unsigned attribute: PAdES-B-T. Proves the signature existed at that time, even after the signer certificate expires.
         /// The token (with the authority's certificate) enlarges the signature: raise <see cref="SignatureSize"/> if signing fails to fit.
         /// </summary>
-        public ITimestampClient TimestampClient { get; init; }
+        public ITimestampClient? TimestampClient { get; init; }
 
         /// <summary>
         /// Bytes reserved for the DER-encoded signature. Raise it when embedding long certificate chains;

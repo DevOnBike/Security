@@ -295,8 +295,10 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var structure = PdfStructureFor(signed);
             var page = structure.ReadObject(new(3, 0));
 
-            Assert.True(page.Dictionary.TryGet("/Annots", out var annots));
-            Assert.Contains("6 0 R", page.Dictionary.Text(annots));
+            var annots = page.Dictionary.Find("/Annots");
+
+            Assert.NotNull(annots);
+            Assert.Contains("6 0 R", page.Dictionary.Text(annots.Value));
         }
 
         [Theory]
@@ -309,9 +311,11 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             var structure = PdfStructureFor(signed);
 
-            Assert.True(structure.ReadObject(new(3, 0)).Dictionary.TryGet("/Annots", out var annots));
+            var annots = structure.ReadObject(new(3, 0)).Dictionary.Find("/Annots");
 
-            var text = structure.ReadObject(new(3, 0)).Dictionary.Text(annots);
+            Assert.NotNull(annots);
+
+            var text = structure.ReadObject(new(3, 0)).Dictionary.Text(annots.Value);
 
             Assert.Contains("4 0 R", text);
             Assert.Contains("6 0 R", text);

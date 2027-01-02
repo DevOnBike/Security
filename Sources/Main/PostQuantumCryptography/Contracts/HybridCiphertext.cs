@@ -14,15 +14,15 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Contracts
     public class HybridCiphertext : IHybridCiphertext
     {
         /// <inheritdoc />
-        public byte[] ClassicalEncapsulation { get; init; }
+        public byte[] ClassicalEncapsulation { get; init; } = null!; // required: the type does not enforce it
 
         /// <inheritdoc />
-        public byte[] PqcEncapsulation { get; init; }
+        public byte[] PqcEncapsulation { get; init; } = null!; // required: the type does not enforce it
 
         /// <inheritdoc />
-        public byte[] Ciphertext { get; init; }
+        public byte[] Ciphertext { get; init; } = null!; // required: the type does not enforce it
 
         /// <inheritdoc />
-        public byte[] Nonce { get; init; }
+        public byte[] Nonce { get; init; } = null!; // required: the type does not enforce it
     }
 }

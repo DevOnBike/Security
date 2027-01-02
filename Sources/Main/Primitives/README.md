@@ -16,9 +16,12 @@ Read the section "What none of these types do" before you rely on one of them.
 - [`SecretBytes`](#secretbytes-internal) (internal): the one place that allocates such arrays
 - [`ProtectedSecret`](#protectedsecret): a key in pages of the operating system, between two uses
 - [`SecretVault` and `SealedSecret`](#secretvault-and-sealedsecret): any number of keys under one protected pre-key
+- [A read in a `using`: `SecretAccess`](#a-read-in-a-using-secretaccess)
+- [Use from several threads](#use-from-several-threads)
 - [The internal parts](#the-internal-parts)
 - [What none of these types do](#what-none-of-these-types-do)
 - [Tests and measurements](#tests-and-measurements)
+- [Compiler rules](#compiler-rules)
 
 ## The problem
 
@@ -322,6 +325,98 @@ var vault = SecretVault.Create(new ProtectedSecretOptions
 - One use costs about 17 microseconds on Linux and 24 on Windows for a key of 32 bytes (measured), and a record
   takes 144 bytes of heap for such a key. That is some ten thousand uses per second on one thread.
 
+## A read in a `using`: `SecretAccess`
+
+**The problem it solves.** `Expose` takes a delegate, and the library opens and closes the secret around it. That
+is the safe form, and it is awkward in three cases: two secrets at one time (one delegate inside the other), a
+method with an early `return`, and a long method whose local variables the delegate must get through its state
+argument.
+
+**Architecture.** `ProtectedSecret.Open()` and `SealedSecret.Open()` return a `SecretAccess`: one open read, whose
+`Dispose` ends it. It is the same read as `Expose`: the same reader count and the same pages for a
+`ProtectedSecret`, the same decryption into a wiped buffer for a `SealedSecret`.
+
+```csharp
+using var signingKey = signing.Open();
+using var wrappingKey = wrapping.Open();
+
+if (message.IsEmpty)
+{
+    return null; // both reads end here
+}
+
+byte[] tag = HMACSHA256.HashData(signingKey.Span, message);
+```
+
+What the type does itself:
+
+- It is a `ref struct`. It cannot be a field of a class, cannot be boxed, cannot be captured by a lambda and cannot
+  live across an `await`, so the compiler keeps it on the stack of one method.
+- A second `Dispose` does nothing, and a `Dispose` cannot end another read of the same secret. Each read of a
+  `ProtectedSecret` has a ticket, and the secret ends a ticket once; each read of a `SealedSecret` has a buffer of
+  its own. A copy of the value (`var other = access;`) is the same read and not a second one: the `Dispose` of one
+  copy ends the read for all of them.
+- The library keeps a `ProtectedSecret` alive while one of its reads is open. So the garbage collector never
+  frees the pages under a span, also when the caller holds the span and nothing else.
+
+**When.** Where a delegate is awkward. In every other place use `Expose`: there the library ends the read, and no
+mistake of the caller can leave it open.
+
+**Limits.** With this form the caller ends the read, and the compiler does not check that.
+
+- **Without `Dispose` the read never ends, and no error shows it.** The pages of a `ProtectedSecret` stay readable
+  for the whole process, the `Dispose` of that secret wipes nothing, because it waits for this read, and the
+  secret is never collected (see above): its pages are lost until the process ends. The decrypted copy of a
+  `SealedSecret` is never wiped.
+- **`Span` is valid until `Dispose`, and a read of it after that is a defect whatever it gives.** For a
+  `ProtectedSecret` without access at rest it is a span over pages without access: the read stops the process with
+  `AccessViolationException`, which no `catch` sees. Where the pages stay readable between two uses
+  (`NoAccessAtRest = false`, or `Protection` is `None`) it still gives the secret, until the secret is disposed;
+  then it gives zeros, or memory that was freed and can belong to something else. For a `SealedSecret` it gives
+  zeros. `ref struct` keeps the `SecretAccess` in its method, but not a span that the method returns.
+- The value belongs to the thread that made it. Each thread opens a read of its own.
+- A read allocates what `Expose` allocates: one wiped buffer for a `SealedSecret`, and for a `ProtectedSecret`
+  nothing after the first read (its list of tickets grows only with the number of reads that are open at one
+  time). The time of a read in this form was not measured.
+
+The compiler rules of this repository cover the first two limits for the code of the library: `HMD007` reports a
+`SecretAccess` without `using`, `HMD010` reports a `Span` that leaves the method of its `using`, and `HMD011`
+reports a copy of the `Span` into an ordinary array or a `string`. A user of the package does not get these rules.
+
+## Use from several threads
+
+`ProtectedSecret`, `SecretVault` and `SealedSecret` are safe for use from several threads: every member can be
+called at any time from any thread, with no lock of the caller. `SafeByteArray` and `SafeByteSpan` are not: they are
+buffers for one method and have no lock.
+
+| Type | From several threads | What that means |
+|---|---|---|
+| `ProtectedSecret` | safe | Several threads read at one time (`Expose`, `WriteSecretIntoBuffer`), and a reader can read again inside its read. The pages open for the first reader and close after the last one. `Dispose` from any thread, also several at one time, also inside a read: it returns at once, the wipe and the release come once, when the last reader returns, and a read that starts after it is an `ObjectDisposedException` |
+| `SecretVault` | safe | Several threads seal and read at one time. Each call has buffers of its own for the derived key and the secret. `Dispose` during seals and reads: a call that races with it gives its result or an `ObjectDisposedException`, never another key and never the error of a damaged record |
+| `SealedSecret` | safe | Several threads read one secret at one time, and each reader gets a buffer of its own. `Dispose` of one secret does not change the other secrets of the vault |
+| `SafeByteArray` | not synchronized | A struct over one array. Two threads can read the array at one time, as every array. A `Dispose` on one thread wipes the array under a reader on another thread, and that reader then has a key of zeros. Keep it inside one method, as HMD008 and HMD010 require in the library |
+| `SafeByteSpan` | one thread | The memory is the stack of one thread, and the type cannot leave it |
+| `SecretAccess` | one thread | One open read on the stack of one method. The secret behind it is safe: each thread calls `Open()` for a read of its own, and the end of one read does not close the pages under another |
+| `SecretBytes` (internal) | safe | Each call makes a new array and shares nothing |
+
+What "safe" does not cover:
+
+- **The reader is your code.** Several readers of one `ProtectedSecret` get a span over the same pages at one time.
+  The span is read-only, so they cannot disturb each other, but what a reader does with its own state is its own
+  matter.
+- **A reader that does not return keeps the secret open.** The pages stay readable for all threads while one reader
+  is inside, and a `Dispose` waits with the wipe for that reader. Keep a reader short, and do not block in it. The
+  same holds for a `SecretAccess` that is not disposed.
+- **`Protection` is the value of that moment.** A read of it needs no lock; the value can change when the system
+  refuses a call at the end of a use.
+- **The order of `Dispose` is yours.** Dispose the vault last: a sealed secret of a disposed vault cannot be read.
+
+The evidence is the design (one lock and a reader count in `ProtectedSecret`; no shared buffer in the vault) and
+the tests in `Tests/ProtectedSecretThreadTests.cs`, `Tests/SecretVaultThreadTests.cs` and
+`Tests/SecretBufferThreadTests.cs`. A test of a race is evidence and not a proof: it shows that the defects it was
+run against are found (each test fails for at least one defect that was put into the class), not that no
+interleaving is wrong.
+
 ## The internal parts
 
 | Type | Role |
@@ -361,6 +456,26 @@ of the operating system.
 | `Tests/SecretVaultTests.cs` | Behaviour of the vault, the record against HKDF and AES-GCM computed by other calls, every damaged bit of a record, 20 000 secrets in one vault |
 | `Tests/SecretVaultDumpTests.cs` | A full dump holds the records, and neither a sealed secret nor the pre-key |
 | `Tests/InteropBoundaryTests.cs` | `unsafe` code and system calls are in two files only |
+| `Tests/ProtectedSecretThreadTests.cs` | Several threads in every way to read at one time, `Dispose` from several threads, `Dispose` during reads of the real pages, secrets that several threads make at one time |
+| `Tests/SecretVaultThreadTests.cs` | Several threads that seal and read at one time, `Dispose` of the vault during seals, the end of one secret beside the readers of the others |
+| `Tests/SecretBufferThreadTests.cs` | Each thread gets buffers of its own from `SafeByteArray.Create` and `SecretBytes`; they never move, and a wipe touches one buffer only |
+| `Tests/SecretAccessTests.cs` | A read in a `using` opens and closes the store once; a second `Dispose` and the `Dispose` of a copy do not end another read; a refused opening changes no count; a secret with an open read is not collected, and one without is; the copy of a sealed secret is wiped when the read ends |
+| `Tests/Analyzers/PrimitivesAnalyzersTests.cs` | The compiler rules `HMD007` to `HMD011` report the wrong shapes of these types and stay silent on the correct ones |
+
+## Compiler rules
+
+The build of the library stops for these shapes (`Sources/Analyzers`, with the limits of each rule in its
+`README.md`). The rules read the code of the library only; a user of the package does not get them, so the table
+is also a list of what to look for in a review of code that uses these types.
+
+| Rule | Shape | What happens without the rule |
+|---|---|---|
+| `HMD006` | `var key = new byte[32];` for a value that is a secret by its name | the garbage collector moves the array, and a wipe clears one copy of two |
+| `HMD007` | `var key = SafeByteArray.Create(32);` or `var access = secret.Open();` without `using` | an exception before `Dispose` leaves the key in memory, or the secret open |
+| `HMD008` | a `SafeByteArray` in a field or in a public signature | a copy of the struct is read after another copy was wiped: a key of zeros |
+| `HMD009` | `new SafeByteArray(new byte[32])`, `secret.Fill(new byte[n])` | as `HMD006`, under a neutral name |
+| `HMD010` | `using var key = ...; return key;`, `return access.Span;` and `return WorkAsync(key);` without `await` | the caller or the task works with zeros, or with a span over pages without access |
+| `HMD011` | `secret.Expose(0, static (bytes, _) => bytes.ToArray())`, `access.Span.ToArray()` | the key is in an ordinary array, or in a `string`, that no code wipes |
 
 The measurements behind the numbers of this file, with their dates, and what was not measured (macOS beyond the
 automatic tests, a real Arm64 machine, a hibernation file, a page size other than 4 KB) are in

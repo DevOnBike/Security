@@ -25,7 +25,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         /// <param name="authority">URL of the time-stamping authority (http or https).</param>
         /// <param name="httpClient">Client to use; a shared client with a 30 second timeout when null.</param>
-        protected AbstractTimestampClient(Uri authority, HttpClient httpClient = null)
+        protected AbstractTimestampClient(Uri authority, HttpClient? httpClient = null)
         {
             ArgumentNullException.ThrowIfNull(authority);
 
@@ -42,7 +42,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         public Uri Authority { get; }
 
         /// <summary>Optional TSA policy OID to request (<c>reqPolicy</c>); the authority's default when null.</summary>
-        public string PolicyOid { get; init; }
+        public string? PolicyOid { get; init; }
 
         /// <summary>
         /// Time limit for one exchange with the authority: the request, the headers of the answer and its body together.
@@ -102,7 +102,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 // A synchronous read takes no cancellation token and the timeout of the HttpClient ended with the headers:
                 // when the deadline passes, close the response under the read, which then fails.
-                using var abort = deadline.Token.Register(static state => ((HttpResponseMessage)state).Dispose(), response);
+                using var abort = deadline.Token.Register(static state => ((HttpResponseMessage)state!).Dispose(), response);
                 using var stream = response.Content.ReadAsStream(deadline.Token);
 
                 answer = ReadLimited(stream);
@@ -168,7 +168,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             && exception is not OutOfMemoryException;
 
         /// <summary>The exception of a passed deadline: what <see cref="HttpClient"/> raises for its own timeout.</summary>
-        private TaskCanceledException TimedOut(Exception cause)
+        private TaskCanceledException TimedOut(Exception? cause)
         {
             var message = FormattableString.Invariant(
                 $"The time-stamping authority did not answer completely within {RequestTimeout.TotalSeconds} seconds.");

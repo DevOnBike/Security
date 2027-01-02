@@ -72,7 +72,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         }
 
         /// <summary>The ML-KEM recipient of the envelope that names <paramref name="certificate"/>, or null.</summary>
-        private static KemRecipientInfo FindRecipient(RecipientInfoCollection recipients, X509Certificate2 certificate)
+        private static KemRecipientInfo? FindRecipient(RecipientInfoCollection recipients, X509Certificate2 certificate)
         {
             foreach (var recipient in recipients)
             {

@@ -638,6 +638,21 @@ namespace DevOnBike.Security.Tests
             Assert.Throws<FormatException>(() => secret.Expose<int, int>(0, static (_, _) => throw new FormatException("the reader failed")));
             Assert.Equal(PageState.NoAccess, SecretPagesProbe.StateOf(address));
 
+            // a read in the form of a using: readable until the last of two reads ends, and never writable
+            var first = secret.Open();
+            var second = secret.Open();
+
+            Assert.Equal(PageState.ReadOnly, SecretPagesProbe.StateOf(address));
+
+            first.Dispose();
+            first.Dispose();
+
+            Assert.Equal(PageState.ReadOnly, SecretPagesProbe.StateOf(address));
+
+            second.Dispose();
+
+            Assert.Equal(PageState.NoAccess, SecretPagesProbe.StateOf(address));
+
             if (OperatingSystem.IsWindows())
             {
                 // what a debugger and a dump writer get
@@ -732,7 +747,7 @@ namespace DevOnBike.Security.Tests
         public void ThePages_Should_RefuseALengthBelowOne(int length)
         {
             // the place of the secret at the end of its pages is computed from the length
-            Assert.Throws<ArgumentOutOfRangeException>(() => SecretPages.TryAllocate(length, out _));
+            Assert.Throws<ArgumentOutOfRangeException>(() => SecretPages.Allocate(length));
         }
 
         [RequiresSystemFact(SystemFeature.MemoryLockOnLinux)]

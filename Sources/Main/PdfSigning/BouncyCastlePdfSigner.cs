@@ -33,7 +33,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 using (rsa)
                 {
-                    privateKey = ImportKey(rsa.TryExportPkcs8PrivateKey);
+                    privateKey = ImportKey(rsa);
                 }
 
                 algorithm = options.HashAlgorithm.Name + "withRSA";
@@ -42,7 +42,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 using (ecdsa)
                 {
-                    privateKey = ImportKey(ecdsa.TryExportPkcs8PrivateKey);
+                    privateKey = ImportKey(ecdsa);
                 }
 
                 algorithm = options.HashAlgorithm.Name + "withECDSA";
@@ -92,16 +92,14 @@ namespace DevOnBike.Heimdall.PdfSigning
             return CmsSignedData.ReplaceSigners(data, new SignerInformationStore(updated)).GetEncoded("DER");
         }
 
-        private delegate bool TryExport(Span<byte> destination, out int bytesWritten);
-
-        private static AsymmetricKeyParameter ImportKey(TryExport tryExport)
+        private static AsymmetricKeyParameter ImportKey(AsymmetricAlgorithm key)
         {
             // Export into a pinned, wiped-on-dispose buffer; CreateKey needs an exact-length array.
             for (var size = 4096; size <= 1 << 16; size *= 2)
             {
                 using var scratch = SafeByteArray.Create(size);
 
-                if (!tryExport(scratch.Span, out var written))
+                if (!key.TryExportPkcs8PrivateKey(scratch.Span, out var written))
                 {
                     continue;
                 }

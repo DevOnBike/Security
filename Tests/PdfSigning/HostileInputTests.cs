@@ -805,7 +805,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         public void Validate_Should_RefuseASignerKeyOfATypeThatThePolicyDoesNotKnow(IPdfSignatureValidator validator)
         {
             var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
-            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithDsa(content, out _));
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", CmsForge.SignWithDsa);
 
             var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
 

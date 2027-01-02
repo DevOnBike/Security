@@ -85,7 +85,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         {
             // 1. Generate a new, random Data Encryption Key (DEK) for this session.
             var dek = GenerateDataEncryptionKey();
-            byte[] kek = null;
+            byte[]? kek = null;
 
             try
             {
@@ -122,7 +122,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         {
             // 1. Regenerate the KEK from the private master keys and the stored encapsulations.
             var kek = CreateKeyWrappingKeyForDecryption(encrypted.Encapsulation, encrypted.ClassicalEncapsulation);
-            byte[] dek = null;
+            byte[]? dek = null;
 
             try
             {
@@ -177,7 +177,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             var ephemeral = GenerateEphemeralKeyPair(staticPublic.Parameters);
 
             var classicSecret = HybridKeyAgreement.AgreeEc(ephemeral.Private, staticPublic);
-            byte[] pqcSecret = null;
+            byte[]? pqcSecret = null;
 
             try
             {
@@ -215,7 +215,8 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             // before the secrets exist, so that nothing secret is left behind when an encapsulation is missing
             var context = HybridKeyAgreement.BindingInfo(BoundContextLabel, classicalEncapsulation ?? [], pqcEncapsulation ?? []);
 
-            var (classicSecret, pqcSecret) = RecoverSecrets(pqcEncapsulation, classicalEncapsulation);
+            // an envelope from outside can lack an encapsulation; the key agreement and the decapsulation refuse it
+            var (classicSecret, pqcSecret) = RecoverSecrets(pqcEncapsulation!, classicalEncapsulation!);
 
             return CombineAndDerive(classicSecret, pqcSecret, context);
         }
@@ -256,7 +257,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         /// NIST SP 800-56C Rev. 2 hybrid construction: Z' = Z_classic || Z_pqc fed into an approved KDF.
         /// With a <paramref name="context"/> the key is bound to it; without one it is the derivation used before 11.2.0.
         /// </summary>
-        private byte[] CombineAndDerive(byte[] classicSecret, byte[] pqcSecret, byte[] context)
+        private byte[] CombineAndDerive(byte[] classicSecret, byte[] pqcSecret, byte[]? context)
         {
             // never moved by the garbage collector, so the wipe below removes the only copy
             var combinedKey = SecretBytes.Allocate(classicSecret.Length + pqcSecret.Length);
@@ -305,7 +306,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
         // "secret" is true when the result is a key: it then goes into an array that the garbage collector never moves,
         // so that the wipe of the caller removes the only copy. The data of the caller is not put there.
-        private static byte[] Decrypt(byte[] key, byte[] encrypted, byte[] nonce, byte[] tag, byte[] aad, bool secret)
+        private static byte[] Decrypt(byte[] key, byte[] encrypted, byte[] nonce, byte[] tag, byte[]? aad, bool secret)
         {
             var decryptedBytes = secret ? SecretBytes.Allocate(encrypted.Length) : new byte[encrypted.Length];
 

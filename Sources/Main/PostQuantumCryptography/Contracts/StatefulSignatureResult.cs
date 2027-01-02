@@ -9,13 +9,13 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Contracts
         /// <summary>
         /// The signature over the data.
         /// </summary>
-        public byte[] Signature { get; init; }
+        public byte[] Signature { get; init; } = null!; // every result of a signer has it
 
         /// <summary>
         /// The advanced private key state, in the encoding of the key that was passed in. MUST overwrite the previously stored
         /// private key — reusing the old state forfeits all security. It is secret material, like the key it replaces.
         /// </summary>
-        public byte[] UpdatedPrivateKey { get; init; }
+        public byte[] UpdatedPrivateKey { get; init; } = null!; // every result of a signer has it
 
         /// <summary>
         /// Signatures still available after this one.

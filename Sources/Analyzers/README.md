@@ -16,9 +16,27 @@ and it does not appear in the SBOM of the package.
 | `HMD004` | a `catch` block that throws a new exception without the caught one | the library translates exceptions into documented types; without the inner exception the cause is gone |
 | `HMD005` | `condition ? value : default` that goes into a nullable value type | `default` is the zero value there and not `null`, so "not set" becomes a real value |
 | `HMD006` | a new ordinary `byte[]` (`new byte[n]`, or a call of the platform or of another library that returns one) for a local, field, property, parameter or return value that is a secret by its name (`key`, `secret`, `seed`, `password`, `ikm`, `dek`, `kek` and similar) | the garbage collector moves an ordinary array and leaves the earlier bytes behind, so a wipe clears one copy of two; `SecretBytes` and `SafeByteArray.Create` give a buffer that never moves |
+| `HMD007` | a `SafeByteArray`, a `SafeByteSpan` or a `SecretAccess` that is made and that no `using` holds: `new` (also `new(...)` with the type on the left), `SafeByteArray.Create`, `Open()`, a call or a property that gives one, and the `await` of a task that gives one | the first two are structs without a finalizer, so the wipe is the call of `Dispose`; the third is an open read of a secret, and its `Dispose` ends the read. Only `using` makes that call on every path |
+| `HMD008` | a `SafeByteArray` in a field, in a property that stores it, or in a parameter, return value or property that a caller of the library sees | each assignment copies the struct, and a copy does not know that another copy was wiped: the key is then zeros, and a cipher takes it without an error |
+| `HMD009` | a new ordinary `byte[]` that a secret goes into by its destination: the array of `new SafeByteArray(...)` or `new SafeByteSpan(...)`, of `ISecret.WriteSecretIntoBuffer` and of `secret.Fill(...)` | the same defect as `HMD006`, for an array under a neutral name (`buffer`, `plain`) |
+| `HMD010` | a buffer or an open read in a `using` that leaves its method: `return key;` (also as one branch of `?:`, one arm of a `switch` expression, one element of a tuple), `_key = key;` and `_key ??= key;` for a field, a property of this compilation, an indexer, an element of an array that is a member, a `ref` or `out` parameter, and a local that is declared outside the scope of the `using`; the same for its span, a part of the span (`Slice`, a range), and a local that got one of these in its declaration; and `return WorkAsync(key);` in a method that is not `async` (also inside `Task.WhenAll(...)`) | the `using` wipes the array, or ends the read, when the method ends: the caller, the object or the task then works with zeros, or with a span over pages without access |
+| `HMD011` | a copy of a secret that is open: in a reader of `ProtectedSecret.Expose` or `SealedSecret.Expose`, and from the `Span` of a `SecretAccess`. The copies are `ToArray()`, and every method of the platform or of another library that takes the span and returns a `string` (`Convert.ToBase64String`, `Convert.ToHexString`, `Encoding.GetString`, `Base64Url.EncodeToString`, `PemEncoding.WriteString` and the like) | the copy is an ordinary array or a `string` that no code wipes, so the protection of the pages ends at that line |
+| `HMD012` | an `out` parameter in a declaration of this repository: a method, a constructor, an operator, a local function, a delegate type | the variable holds a default also after a failure, and nothing makes the caller read the answer of the call first. A value that can be absent is a nullable return type; several results are one type |
+| `HMD013` | a method or a local function with the name `Try...` that does not return `bool` (or a task of `bool`) | the name is the Try pattern of the platform: the caller writes `if (TryX(...))`. A method that returns an object or `null` under that name is read wrongly |
+| `HMD014` | a method, an accessor or a local function that returns `null` (the literal, or `default` of a reference type, also in a branch of `?:`, an arm of a `switch` expression and the right side of `??`) and whose return type is not nullable | the caller reads the type and not the body. `T?` makes the compiler ask the caller for the check |
 
-All six are errors in `Sources/Main` (`WarningsAsErrors` in `Sources/Main/Main.csproj`). The tests and the benchmark
-project are not analysed.
+All fourteen are errors in `Sources/Main` (`WarningsAsErrors` in `Sources/Main/Main.csproj`). `HMD012` and `HMD013` are
+the rules for the form of a method, and they are errors in the tests and in the benchmark project too. The other
+twelve are switched off there (`NoWarn`): test code blocks on tasks, holds keys in ordinary arrays and does not turn
+nullable reference types on.
+
+`HMD014` is one half of a pair. The other half is the compiler: `Sources/Main` has `<Nullable>enable</Nullable>`, and
+a warning of that analysis is an error there. The compiler finds a `null` that goes through a variable; the rule also
+finds a `return null;` in a file or project where the analysis is off, and says so.
+
+`HMD007` to `HMD011` are the rules for the types of `Sources/Main/Primitives`. They find those types by their full
+names (`SecretTypes.cs`) and do nothing in a compilation that does not have them. They read the code of the library
+only: a user of the package does not get them.
 
 ## When a rule reports your code
 
@@ -40,17 +58,24 @@ project are not analysed.
    a type name.
 2. Add a row to `AnalyzerReleases.Unshipped.md` and to the table above.
 3. Add the number to `WarningsAsErrors` in `Sources/Main/Main.csproj`.
-4. Add tests to `Tests/Analyzers/AnalyzersTests.cs`: the shapes that must report, and the correct shapes that look
+4. Add tests to `Tests/Analyzers/AnalyzersTests.cs` (the rules for the form of a method are in
+   `Tests/Analyzers/MethodFormAnalyzersTests.cs`): the shapes that must report, and the correct shapes that look
    like them and must stay silent. Add the class to `EveryRule_Should_HaveItsOwnId_AndBeAnErrorInTheLibrary`; that
-   test fails when a rule of this assembly is missing from it or is not an error in the library.
+   test fails when a rule of this assembly is missing from it or is not an error in the library. A rule about a type
+   of the library goes into `Tests/Analyzers/PrimitivesAnalyzersTests.cs`, whose snippets are compiled against the
+   built library (`withLibrary: true`): a rule that finds a type by its name is silent after a change of that name,
+   and only a test with the type itself fails then.
 
 ## How it is wired
 
 - `Sources/Main/Main.csproj` references this project with `OutputItemType="Analyzer"`,
   `ReferenceOutputAssembly="false"` and `PrivateAssets="all"`: the compiler loads the rules, and nothing of this
   project reaches the package.
-- `Tests/Tests.csproj` references it as a normal assembly and runs each rule over snippets that it compiles in memory
-  (`Tests/Analyzers/AnalyzerHarness.cs`).
+- `Tests/Tests.csproj` references it twice in one item: as a normal assembly, to run each rule over snippets that it
+  compiles in memory (`Tests/Analyzers/AnalyzerHarness.cs`), and as an analyzer of the test code. The benchmark
+  project references it as an analyzer only.
+- `Operations.cs`, `OrdinaryByteArray.cs` and `SecretTypes.cs` are shared parts and no rules: the steps through the
+  operation tree, the search for a new ordinary `byte[]` (`HMD006` and `HMD009`), and the types of the library.
 - The versions of `Microsoft.CodeAnalysis.CSharp` and `Microsoft.CodeAnalysis.Analyzers` are in
   `Directory.Packages.props`. They must not be newer than the compiler of the oldest SDK that builds the repository.
   When they are, the compiler refuses the whole analyzer with `CS9057` and every rule is silent. Dependabot does not
@@ -73,3 +98,31 @@ project are not analysed.
   (`Interlocked.Exchange`), and a new array for a parameter `key` of a collection (`ContainsKey(span.ToArray())`). For an array that the platform or another library made, the shape that the
   rule accepts is `SecretBytes.Own(call())`. `Tests/SecretWipeTests.cs` covers the other half: it reads every buffer
   that does come from `SecretBytes` or `SafeByteArray.Create` after each operation.
+- `HMD007` accepts `using` only. A `try` with `Dispose` in its `finally` is reported; a method that returns its
+  buffer is not checked for a wipe on its own failure path; a copy of the struct (`var other = key;`) is not seen.
+  A buffer that a method returns through a second local (`var other = key; return other;`) is reported without need.
+- `HMD008` does not read a public delegate type, and it does not see a local that a lambda captures. A parameter of
+  a primary constructor of a class or a struct is reported also when no member reads it.
+- `HMD009` reads a local at its declaration only, one step back. It does not follow a parameter, a field, or an
+  array that a method of this compilation made.
+- `HMD010` reads the local of the `using`, a conversion of it, its span, a part of the span, and a local that got
+  one of these in its declaration (eight steps at most). It does not see a local that gets the value in a later
+  assignment (`ReadOnlySpan<byte> span; span = key.Span; return span;`), a lambda that captures the buffer, a task
+  that is stored and not returned, an iterator, or an object that got the buffer in its constructor. It does not follow an object that is a local of the method (`holder.Key = key;`,
+  `var holder = new Holder { Key = key };`), also when the method then returns or stores that object. A property
+  of another library is not reported where it is no indexer: some of them copy (`aes.Key = key`) and the rule
+  cannot know which.
+- `HMD011` reads a reader that is a lambda or an anonymous method. It does not read a reader that is a method group
+  or a delegate in a variable. It does not see a copy by other means (`CopyTo` into an ordinary array, a collection
+  expression, a loop). `BitConverter.ToString` takes an array, so the copy that the rule reports there is the
+  `ToArray()` before it. A method of this repository that takes the span and returns a `string` is not reported:
+  the rule does not read its body.
+- `HMD012` reads declarations. A call of a method of the platform with `out var` is not reported
+  (`key.TryExportPkcs8PrivateKey(destination, out var written)`). Not reported, because the signature is not ours to
+  choose: an `extern` method, an override, an implementation of an interface member, a `Deconstruct` method, and a
+  lambda (its delegate type decides). A `ref` parameter is not reported.
+- `HMD013` reads the name only: `Try`, then an upper-case letter, a digit or the end. It does not check that a `Try`
+  method that returns `bool` reports a failure with `false` and not with an exception.
+- `HMD014` reads the `return` statements of one function. It does not follow a variable (`string text = null; return
+  text;`); the nullable analysis of the compiler does, where it is on. It does not read a lambda, a value type, a
+  `yield return`, or a member whose base declaration is in another assembly.
