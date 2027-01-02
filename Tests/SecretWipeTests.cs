@@ -574,6 +574,22 @@ namespace DevOnBike.Security.Tests
 
                     return () => [kem.Decapsulate(pair.Private, encapsulation)];
                 });
+
+                yield return new(kemName + ": decapsulate with a secret", false, () =>
+                {
+                    var pair = generator.GenerateKeyPair();
+                    var encapsulation = kem.Encapsulate(pair.Public).Encapsulation;
+
+                    return () => [kem.Decapsulate(new Secret(pair.Private.Content), encapsulation)];
+                });
+
+                yield return new(kemName + ": decapsulate with a secret, and the encapsulation is too short", true, () =>
+                {
+                    var pair = generator.GenerateKeyPair();
+                    var encapsulation = kem.Encapsulate(pair.Public).Encapsulation[..^1];
+
+                    return () => [kem.Decapsulate(new Secret(pair.Private.Content), encapsulation)];
+                });
             }
 
 #if NET11_0_OR_GREATER
@@ -627,6 +643,32 @@ namespace DevOnBike.Security.Tests
                     var message = new HybridEncryptor().Encrypt(Data, classical.Public, pqc.Public);
 
                     return Do(() => new HybridDecryptor().Decrypt(message, classical.Private, pqc.Private));
+                });
+
+                yield return new($"hybrid ({agreementName}): decrypt with two secrets", false, () =>
+                {
+                    var classical = generator.GenerateKeyPair();
+                    var pqc = new MlKemKeysGenerator().GenerateKeyPair();
+                    var message = new HybridEncryptor().Encrypt(Data, classical.Public, pqc.Public);
+
+                    return Do(() => new HybridDecryptor().Decrypt(message, new Secret(classical.Private.Content), new Secret(pqc.Private.Content)));
+                });
+
+                yield return new($"hybrid ({agreementName}): decrypt with two secrets, and the classical encapsulation is no key", true, () =>
+                {
+                    var classical = generator.GenerateKeyPair();
+                    var pqc = new MlKemKeysGenerator().GenerateKeyPair();
+                    var message = new HybridEncryptor().Encrypt(Data, classical.Public, pqc.Public);
+
+                    var changed = new HybridCiphertext
+                    {
+                        ClassicalEncapsulation = [0x30],
+                        PqcEncapsulation = message.PqcEncapsulation,
+                        Ciphertext = message.Ciphertext,
+                        Nonce = message.Nonce
+                    };
+
+                    return Do(() => new HybridDecryptor().Decrypt(changed, new Secret(classical.Private.Content), new Secret(pqc.Private.Content)));
                 });
 
                 yield return new($"hybrid ({agreementName}): decrypt, and the KEM fails", true, () =>

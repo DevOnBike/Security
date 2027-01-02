@@ -4,6 +4,7 @@ using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
 using DevOnBike.Heimdall.Primitives;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography
 {
@@ -60,6 +61,12 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             }
 
             return sharedSecret;
+        }
+
+        /// <inheritdoc />
+        public byte[] Decapsulate(ISecret privateKey, byte[] encapsulation)
+        {
+            return DecapsulationWithSecret.Decapsulate(this, privateKey, encapsulation);
         }
     }
 }

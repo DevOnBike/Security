@@ -1,4 +1,6 @@
-﻿using DevOnBike.Heimdall.Cryptography.Abstractions;
+﻿using DevOnBike.Heimdall.Cryptography;
+using DevOnBike.Heimdall.Cryptography.Abstractions;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography.Abstractions
 {
@@ -35,6 +37,46 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Abstractions
             IHybridCiphertext hybridCiphertext, 
             IAsymmetricPrivateKey classicalPrivateKey,
             IAsymmetricPrivateKey pqcPrivateKey);
+
+        /// <summary>
+        /// Decrypts a hybrid ciphertext with private keys that are held as secrets, for example two
+        /// <see cref="Primitives.SealedSecret"/>. The bytes of each secret are the same as for the other overload:
+        /// DER-encoded PKCS#8 PrivateKeyInfo.
+        /// <para>
+        /// The keys are open during this call only, in buffers that never move and that are wiped at the end, also after a
+        /// failure. <see cref="HybridDecryptor"/> opens each key for its own step, one after the other, and opens none for a
+        /// ciphertext whose payload is missing. The copies that the algorithms make in objects of their own are not wiped
+        /// by this method.
+        /// </para>
+        /// <para>
+        /// An implementation of this interface that has only the other overload gets this method from the interface: both
+        /// keys are then open until it returns, and their <see cref="IAsymmetricKey.AlgorithmName"/> is empty. The
+        /// exceptions are those of the other overload, and a secret can also refuse to open; for a sealed secret these are
+        /// the last three exceptions below.
+        /// </para>
+        /// </summary>
+        /// <param name="hybridCiphertext">The hybrid ciphertext object.</param>
+        /// <param name="classicalPrivateKey">The recipient's classical private key as a secret: EC or X25519.</param>
+        /// <param name="pqcPrivateKey">The recipient's post-quantum private key as a secret.</param>
+        /// <returns>The original plaintext data.</returns>
+        /// <exception cref="ArgumentNullException">An argument is <c>null</c>.</exception>
+        /// <exception cref="ObjectDisposedException">A secret, or the vault of a sealed secret, is disposed.</exception>
+        /// <exception cref="System.Security.Cryptography.CryptographicException">A sealed secret, or the master key of its vault, is damaged; also the cases of the other overload.</exception>
+        /// <exception cref="InvalidOperationException">The system refused to open the master key of the vault.</exception>
+        byte[] Decrypt(
+            IHybridCiphertext hybridCiphertext,
+            ISecret classicalPrivateKey,
+            ISecret pqcPrivateKey)
+        {
+            ArgumentNullException.ThrowIfNull(hybridCiphertext);
+            ArgumentNullException.ThrowIfNull(classicalPrivateKey);
+            ArgumentNullException.ThrowIfNull(pqcPrivateKey);
+
+            using var classical = PrivateKeyFromSecret.Open(classicalPrivateKey);
+            using var pqc = PrivateKeyFromSecret.Open(pqcPrivateKey);
+
+            return Decrypt(hybridCiphertext, classical, pqc);
+        }
     }
 }
 

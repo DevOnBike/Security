@@ -45,7 +45,7 @@ For a user of the library:
 
 - [The problem](#the-problem)
 - [Which type for which case](#which-type-for-which-case)
-- [`SecretVault` and `SealedSecret`](#secretvault-and-sealedsecret): any number of secrets under one protected master key
+- [`SecretVault` and `SealedSecret`](#secretvault-and-sealedsecret): any number of secrets under one protected master key, with examples for ciphers, signatures and decryption
 - [Two secrets in an ASP.NET Core application](#two-secrets-in-an-aspnet-core-application): the start, a request, the stop
 - [An API key for another system](#an-api-key-for-another-system): a key that `HttpClient` sends, and that a dump between two requests does not show
 - [Two PDF keys in a console application](#two-pdf-keys-in-a-console-application): signatures with a key from the vault
@@ -81,7 +81,7 @@ The public types answer these defects in two steps:
 |---|---|---|
 | A move leaves a copy | no move (stack, or Pinned Object Heap) | no move: a use decrypts into a buffer that never moves |
 | No wipe | wiped by `Dispose` | the buffers of each use are wiped; the master key is wiped with the vault |
-| A dump holds the key | yes, while the method runs | not between two uses: the dump holds the encrypted record (measured on Windows and Linux) |
+| A dump holds the key | yes, while the method runs | not before the first use and not between two reads: the dump holds the encrypted record (measured on Windows and Linux). An algorithm can keep a copy of a private key that it used (see the two tables below) |
 | The page file holds the key | possible | it can hold the encrypted record, and the master key unless that has a memory lock (see the limits) |
 | Cost of one use | none, or one small allocation | 17 to 30 microseconds |
 | How many | any | any |
@@ -169,7 +169,39 @@ byte[] signature = signer.CreateSignature(data, privateKey);
 ```
 
 `HssSigner` has no such overload: each signature of HSS/LMS changes the private key, and a sealed secret does not
-change.
+change. `PqcEnvelopedCryptoService` takes its keys as key objects only.
+
+```csharp
+// the private keys of a recipient: a KEM (IKeyDecapsulator) and the hybrid scheme (IHybridDecryptor) take them in the
+// same way, as the PKCS#8 bytes of the key generators
+using SealedSecret classicalKey = vault.Seal(ecKeyPair.Private.Content);
+using SealedSecret mlKemKey = vault.Seal(mlKemKeyPair.Private.Content);
+
+ecKeyPair.Private.Dispose(); // wipes the bytes that were sealed
+mlKemKeyPair.Private.Dispose();
+
+byte[] sharedSecret = kem.Decapsulate(mlKemKey, encapsulation); // overwrite it after use
+byte[] plaintext = new HybridDecryptor(kem).Decrypt(ciphertext, classicalKey, mlKemKey);
+```
+
+The vault keeps a key that comes from outside (a file, a key service) out of a dump until its first use. A key that was
+generated in the same process, as in this example, can have left copies at its generation. After a use the copies count
+that the algorithm made in its own objects, and this library cannot wipe them:
+
+| Part of the key in a full dump after the call | Windows | Linux (glibc and musl) |
+|---|---|---|
+| ML-KEM-768 with `MicrosoftMlKemEncapsulation` | the seed, in 8 of 8 | 0 of 24 |
+| ML-KEM-768 with `MlKemEncapsulation` (Bouncy Castle) | 2 of 2 | 18 of 18 |
+| The EC key of `HybridDecryptor`, with each of the two KEM classes (this half is always Bouncy Castle) | 10 of 10 | 36 of 36 |
+| The X25519 key of `HybridDecryptor`, with `MlKemEncapsulation` | 2 of 2 | 18 of 18 |
+| A sealed key that was only opened (the control) | 0 of 8 | 0 of 18 |
+
+Measured on 2027-01-02 by hand, with programs that are not in this repository: 1 to 20 calls in a process that did other
+work on four threads, one dump per process, .NET 10 and 11 on Windows 11, .NET 11 on Linux. On Windows the platform
+itself keeps the seed, and the seed is the whole key: the import of a raw seed left it too, in 6 of 6. After a forced full
+garbage collection none of 18 dumps on Linux held the copies of Bouncy Castle, but a program does not know when such a
+collection comes. So take `MicrosoftMlKemEncapsulation` on Linux where the system has ML-KEM, and a hardware module or a
+key service where a dump after a use must not show the key.
 
 ```csharp
 // an API that wants the key as byte[], such as PrivateKeyFactory of Bouncy Castle: fill a buffer that its using
@@ -819,7 +851,7 @@ interleaving is wrong.
 ## What none of these types do
 
 - They do not protect a key from code that runs in the process. Such code asks for the key like every other caller.
-- They do not protect a key during its use. The libraries that do the cryptography (the provider of the operating
+- They do not protect a key during its use, and often not after it. The libraries that do the cryptography (the provider of the operating
   system, Bouncy Castle) make copies of a key in their own objects, and these types cannot reach those copies.
 - They do not protect a secret that the caller also holds in a `string`, in an array of their own or in a configuration
   object. Wipe the bytes that you gave to `Seal`. A `string` cannot be wiped.

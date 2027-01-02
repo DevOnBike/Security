@@ -11,7 +11,7 @@
     /// </para>
     /// <para>
     /// A KEM does not say who the sender was, and its secret is not yet a proof of anything: see
-    /// <see cref="IKeyDecapsulator.Decapsulate"/>.
+    /// <see cref="IKeyDecapsulator"/>.
     /// </para>
     /// </summary>
     public interface IEncapsulation : IKeyEncapsulator, IKeyDecapsulator

@@ -430,6 +430,7 @@ times are from a loop of 20 000 uses on one thread of a machine that did other w
 | Another pre-key does not open a record; two vaults have different pre-keys | `ARecord_Should_NotOpenWithTheMasterKeyOfAnotherVault` |
 | It is a key for a primitive | `ASealedSecret_Should_BeAKeyForAPrimitive` |
 | It is the private key of a signer (`ISigner.CreateSignature(data, ISecret)`, added on 2027-01-02) | `SigningWithSecretTests`, and the rows of `SecretWipeTests` whose name starts with `signer` |
+| It is the private key of a KEM and of the hybrid scheme (`IKeyDecapsulator.Decapsulate(ISecret, …)`, `IHybridDecryptor.Decrypt(…, ISecret, ISecret)`, added on 2027-01-02) | `DecapsulationWithSecretTests`, `HybridDecryptionWithSecretsTests`, and the rows `… with a secret` and `… with two secrets` of `SecretWipeTests` |
 | 20 000 secrets, one protected region, no pages per secret | `AVault_Should_HoldManySecrets_WithOneProtectedRegion` |
 | Several threads; `Dispose` of the secret or of the vault during reads gives the secret or `ObjectDisposedException` | `ManyThreads_Should_ReadTheirOwnSecrets`, `Dispose_DuringReads_Should_GiveTheSecretOrObjectDisposed` |
 | No use after `Dispose`; the error names the vault; the delegate does not run for a disposed vault | `ADisposedSecretOrVault_Should_RefuseEveryUse` |

@@ -918,7 +918,7 @@ namespace DevOnBike.Security.Tests.Pqc
 
             var ciphertext = kem.Encapsulate(MlKem.Value.Public).Encapsulation;
 
-            Assert.Throws<NullReferenceException>(() => kem.Decapsulate(null, ciphertext));
+            Assert.Throws<NullReferenceException>(() => kem.Decapsulate((IAsymmetricPrivateKey)null, ciphertext));
             Assert.Throws<NullReferenceException>(() => kem.Encapsulate(null));
         }
 

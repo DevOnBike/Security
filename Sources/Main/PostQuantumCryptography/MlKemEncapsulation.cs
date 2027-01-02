@@ -3,6 +3,7 @@ using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
 using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
+using Microsoft.AspNetCore.DataProtection;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 
@@ -77,6 +78,12 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             }
 
             return secret;
+        }
+
+        /// <inheritdoc />
+        public byte[] Decapsulate(ISecret privateKey, byte[] encapsulation)
+        {
+            return DecapsulationWithSecret.Decapsulate(this, privateKey, encapsulation);
         }
     }
 }

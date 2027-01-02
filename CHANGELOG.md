@@ -42,6 +42,19 @@ first one stops a build, and the second and the third one can.
     An extension method of your own with this signature still compiles and is no longer called.
   - A Visual Basic class that implements `ISigner` must add the method (BC30149): that language does not take a method
     body from an interface.
+- **`IKeyDecapsulator.Decapsulate` and `IHybridDecryptor.Decrypt` have one more overload too, with each private key as
+  `ISecret`** (see "Added"). The three points above hold for them too; the ambiguous call (CS0121) is one with a type of
+  your own that is an `ISecret` and also an `IAsymmetricPrivateKey`, or with the literal `null` for a key. These two
+  methods had one overload each until now, so there are more cases than for `ISigner`:
+  - An F# class that implements one of the interfaces without type annotations on the parameters does not compile
+    (FS0072). Write the types, for example `(privateKey: IAsymmetricPrivateKey, encapsulation: byte[])`.
+  - `var f = kem.Decapsulate;` and `var f = decryptor.Decrypt;` do not compile (CS8917). Write the delegate type.
+  - Reflection that finds the method by its name only (`GetMethod("Decapsulate")`, `GetMethod("Decrypt")`) raises
+    `AmbiguousMatchException`, also in an application that was not compiled again. Give the parameter types.
+  - `<see cref="IKeyDecapsulator.Decapsulate"/>` in a documentation comment gives the warning CS0419. Write the
+    parameter types in the reference.
+  - A subclass of `HybridDecryptor` that hides `Decrypt` with a method of its own, for example for a check before the
+    decryption, must hide the new overload too: it does not call the other one.
 - **Streaming AES-GCM refuses a key shorter than 32 bytes.** `MicrosoftStreamingAesGcm` and
   `BouncyCastleStreamingAesGcm` raise `ArgumentException` for it, before they read or write anything. Before, a key
   of any length was accepted, also an empty one. 11.3.0 cannot read a stream that was written under a shorter key:
@@ -194,6 +207,18 @@ first one stops a build, and the second and the third one can.
   make in their own objects. `data` or a key that is `null` is an `ArgumentNullException`. The interface supplies the
   method for an implementation that has only the earlier overloads, so such an implementation in C# or F# still
   compiles. `IStatefulSigner` (HSS/LMS) does not have it: each signature changes that private key.
+- `IKeyDecapsulator.Decapsulate(ISecret privateKey, byte[] encapsulation)`, and the same method on
+  `MlKemEncapsulation`, `MicrosoftMlKemEncapsulation` and `CompositeMlKemEncapsulation` (`net11.0`); and
+  `IHybridDecryptor.Decrypt(ciphertext, ISecret classicalPrivateKey, ISecret pqcPrivateKey)`, also on
+  `HybridDecryptor`. The secrets hold the same bytes as the `Content` of the key objects (PKCS#8 in DER). Each key is
+  open in a buffer that is wiped at the end, also after a failure; `HybridDecryptor` opens the two keys one after the
+  other, and none for a ciphertext without a payload. The interfaces supply both methods for an implementation that has
+  only the earlier overload. A dump after the call can still show the
+  key, because the algorithms keep copies that this library cannot wipe. Measured for ML-KEM-768: Windows keeps the seed
+  of a key that `MicrosoftMlKemEncapsulation` used, and Bouncy Castle (`MlKemEncapsulation`, and the classical key of
+  each `HybridDecryptor`) keeps the key on both systems; 24 dumps after `MicrosoftMlKemEncapsulation` on Linux showed no
+  part of it. Composite ML-KEM, the other sizes and macOS were not measured. The guide has the table.
+  `PqcEnvelopedCryptoService` has no such overload.
 - `PdfSigningOptions.PrivateKey`: the private key of a PDF signature as `ISecret` (an unencrypted PKCS#8 key in DER, RSA
   or EC), for example a `SealedSecret` (below). The certificate then needs its public part only; a private key that it
   has is not used. Null, the default, takes the key of the certificate, as before. A secret that is not the key of the

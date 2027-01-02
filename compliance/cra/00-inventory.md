@@ -122,6 +122,18 @@ status against the regulation; that is the job of `03-annex-I-mapping.md` (T7).
     the secret are the PKCS#8 structure of row P12. Tests:
     `Tests/Pqc/SigningWithSecretTests.cs` and the rows named `signer ...` in
     `Tests/SecretWipeTests.cs`.
+  - Added later on 2027-01-02: `IKeyDecapsulator.Decapsulate` and
+    `IHybridDecryptor.Decrypt` with the private keys as `ISecret`
+    (`Sources/Main/PostQuantumCryptography/Abstractions/IKeyDecapsulator.cs`,
+    `IHybridDecryptor.cs`, `DecapsulationWithSecret.cs`,
+    `Sources/Main/Cryptography/PrivateKeyFromSecret.cs`). They read no new
+    kind of input: the keys are those of row P12, and the ciphertext is that
+    of row P15, read by the same code for both overloads
+    (`HybridDecryptor.DecryptCore`). Tests:
+    `Tests/Pqc/DecapsulationWithSecretTests.cs`,
+    `Tests/Pqc/HybridDecryptionWithSecretsTests.cs` and the rows
+    `... with a secret` and `... with two secrets` in
+    `Tests/SecretWipeTests.cs`.
   - What the operating systems give a `ProtectedSecret` (the number of
     secrets that get a memory lock, the swap space, the two kinds of dump on
     Linux, the fault for a read of a closed page) was measured by the main

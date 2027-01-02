@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.Primitives;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography
 {
@@ -53,6 +55,36 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             ArgumentNullException.ThrowIfNull(classicalPrivateKey);
             ArgumentNullException.ThrowIfNull(pqcPrivateKey);
 
+            return DecryptCore(
+                hybridCiphertext,
+                encapsulation => HybridKeyAgreement.Agree(classicalPrivateKey.Content, encapsulation),
+                encapsulation => _decapsulator.Decapsulate(pqcPrivateKey, encapsulation));
+        }
+
+        /// <inheritdoc />
+        public byte[] Decrypt(
+            IHybridCiphertext hybridCiphertext,
+            ISecret classicalPrivateKey,
+            ISecret pqcPrivateKey)
+        {
+            ArgumentNullException.ThrowIfNull(hybridCiphertext);
+            ArgumentNullException.ThrowIfNull(classicalPrivateKey);
+            ArgumentNullException.ThrowIfNull(pqcPrivateKey);
+
+            return DecryptCore(
+                hybridCiphertext,
+                encapsulation =>
+                {
+                    using var key = PrivateKeyFromSecret.Open(classicalPrivateKey); // wiped before the KEM opens its key
+
+                    return HybridKeyAgreement.Agree(key.Content, encapsulation);
+                },
+                encapsulation => _decapsulator.Decapsulate(pqcPrivateKey, encapsulation));
+        }
+
+        // The two functions give the classical and the post-quantum shared secret, each from its encapsulation.
+        private byte[] DecryptCore(IHybridCiphertext hybridCiphertext, Func<byte[], byte[]> agree, Func<byte[], byte[]> decapsulate)
+        {
             // Each field is read one time: the object is an implementation of the caller, and a property can give
             // another value at its next read.
             var classicalEncapsulation = hybridCiphertext.ClassicalEncapsulation;
@@ -69,13 +101,13 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
                 throw new CryptographicException("The payload of the ciphertext is missing.");
             }
 
-            var classicalSecret = HybridKeyAgreement.Agree(classicalPrivateKey.Content, classicalEncapsulation);
+            var classicalSecret = agree(classicalEncapsulation);
 
             byte[]? pqcSecret = null;
 
             try
             {
-                pqcSecret = _decapsulator.Decapsulate(pqcPrivateKey, pqcEncapsulation);
+                pqcSecret = decapsulate(pqcEncapsulation);
 
                 using var key = SafeByteArray.Create(HybridEncryptor.KeySizeInBytes);
 
