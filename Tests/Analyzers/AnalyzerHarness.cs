@@ -38,19 +38,20 @@ namespace DevOnBike.Security.Tests.Analyzers
         }
 
         /// <summary>The messages of the diagnostics that the analyzer reports for <paramref name="source"/>, in source order.</summary>
-        public static async Task<IReadOnlyList<string>> RunMessagesAsync(DiagnosticAnalyzer analyzer, string source, bool withLibrary = false)
+        /// <param name="path">The path that the snippet has for the rule; empty for a source without a file.</param>
+        public static async Task<IReadOnlyList<string>> RunMessagesAsync(DiagnosticAnalyzer analyzer, string source, bool withLibrary = false, string path = "")
         {
-            var results = await RunDiagnosticsAsync(analyzer, source, withLibrary);
+            var results = await RunDiagnosticsAsync(analyzer, source, withLibrary, path);
 
             return results.Select(x => x.GetMessage(CultureInfo.InvariantCulture)).ToArray();
         }
 
-        private static async Task<IReadOnlyList<Diagnostic>> RunDiagnosticsAsync(DiagnosticAnalyzer analyzer, string source, bool withLibrary)
+        private static async Task<IReadOnlyList<Diagnostic>> RunDiagnosticsAsync(DiagnosticAnalyzer analyzer, string source, bool withLibrary, string path = "")
         {
             ArgumentNullException.ThrowIfNull(analyzer);
             ArgumentNullException.ThrowIfNull(source);
 
-            var tree = CSharpSyntaxTree.ParseText(source);
+            var tree = CSharpSyntaxTree.ParseText(source, path: path);
 
             var references = new List<MetadataReference>
             {
@@ -59,11 +60,11 @@ namespace DevOnBike.Security.Tests.Analyzers
 
             var runtime = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ?? string.Empty;
 
-            foreach (var path in runtime.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var assembly in runtime.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
             {
-                if (Referenced.Contains(Path.GetFileName(path)))
+                if (Referenced.Contains(Path.GetFileName(assembly)))
                 {
-                    references.Add(MetadataReference.CreateFromFile(path));
+                    references.Add(MetadataReference.CreateFromFile(assembly));
                 }
             }
 

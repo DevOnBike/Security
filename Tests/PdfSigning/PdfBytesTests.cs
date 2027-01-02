@@ -117,13 +117,8 @@ namespace DevOnBike.Security.Tests.PdfSigning
         [Fact]
         public void Constructor_Should_RejectUnusableStreams()
         {
-            Assert.Throws<ArgumentException>(() => new PdfBytes(new ForwardOnly(), 0, 10));
+            Assert.Throws<ArgumentException>(() => new PdfBytes(new NonSeekableMemoryStream(), 0, 10));
             Assert.Throws<UnsupportedPdfException>(() => new PdfBytes(new MemoryStream(), 0, (long)int.MaxValue + 1));
-        }
-
-        private sealed class ForwardOnly : MemoryStream
-        {
-            public override bool CanSeek => false;
         }
     }
 }

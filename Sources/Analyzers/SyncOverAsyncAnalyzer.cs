@@ -44,19 +44,6 @@ namespace DevOnBike.Heimdall.Analyzers
                 + "primitives (SemaphoreSlim.Wait and similar) are not reported: they are not tasks and "
                 + "have no continuation to starve.");
 
-        /// <summary>The awaiter types of <c>Task</c> and <c>ValueTask</c>, with and without <c>ConfigureAwait</c>.</summary>
-        private static readonly string[] AwaiterNames =
-        [
-            "System.Runtime.CompilerServices.TaskAwaiter",
-            "System.Runtime.CompilerServices.TaskAwaiter`1",
-            "System.Runtime.CompilerServices.ValueTaskAwaiter",
-            "System.Runtime.CompilerServices.ValueTaskAwaiter`1",
-            "System.Runtime.CompilerServices.ConfiguredTaskAwaitable+ConfiguredTaskAwaiter",
-            "System.Runtime.CompilerServices.ConfiguredTaskAwaitable`1+ConfiguredTaskAwaiter",
-            "System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable+ConfiguredValueTaskAwaiter",
-            "System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable`1+ConfiguredValueTaskAwaiter"
-        ];
-
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];
 
         public override void Initialize(AnalysisContext context)
@@ -68,7 +55,7 @@ namespace DevOnBike.Heimdall.Analyzers
 
         private static void OnCompilationStart(CompilationStartAnalysisContext context)
         {
-            var known = new KnownTypes(context.Compilation);
+            var known = new BlockingTypes(context.Compilation);
 
             // no Task in the compilation: there is nothing to block on
             if (known.Task == null)
@@ -81,7 +68,7 @@ namespace DevOnBike.Heimdall.Analyzers
         }
 
         /// <summary>Finds <c>Wait</c>, <c>WaitAll</c> and <c>WaitAny</c> of <c>Task</c>, and <c>GetResult</c> of an awaiter.</summary>
-        private static void AnalyzeInvocation(OperationAnalysisContext context, KnownTypes known)
+        private static void AnalyzeInvocation(OperationAnalysisContext context, BlockingTypes known)
         {
             var invocation = (IInvocationOperation)context.Operation;
             var method = invocation.TargetMethod;
@@ -96,15 +83,15 @@ namespace DevOnBike.Heimdall.Analyzers
             // checks the type that declares the method, and not the name of the method alone.
             switch (method.Name)
             {
-                case "Wait" when Same(owner, known.Task):
+                case "Wait" when BlockingTypes.Same(owner, known.Task):
                     Report(context, "Wait()");
                     break;
 
-                case "WaitAll" when Same(owner, known.Task):
+                case "WaitAll" when BlockingTypes.Same(owner, known.Task):
                     Report(context, "Task.WaitAll()");
                     break;
 
-                case "WaitAny" when Same(owner, known.Task):
+                case "WaitAny" when BlockingTypes.Same(owner, known.Task):
                     Report(context, "Task.WaitAny()");
                     break;
 
@@ -115,7 +102,7 @@ namespace DevOnBike.Heimdall.Analyzers
         }
 
         /// <summary>Finds a read of <c>Task&lt;T&gt;.Result</c> and <c>ValueTask&lt;T&gt;.Result</c>.</summary>
-        private static void AnalyzeProperty(OperationAnalysisContext context, KnownTypes known)
+        private static void AnalyzeProperty(OperationAnalysisContext context, BlockingTypes known)
         {
             var reference = (IPropertyReferenceOperation)context.Operation;
 
@@ -126,7 +113,7 @@ namespace DevOnBike.Heimdall.Analyzers
 
             var owner = reference.Property.ContainingType?.OriginalDefinition;
 
-            if (!Same(owner, known.TaskOfResult) && !Same(owner, known.ValueTaskOfResult))
+            if (!BlockingTypes.Same(owner, known.TaskOfResult) && !BlockingTypes.Same(owner, known.ValueTaskOfResult))
             {
                 return;
             }
@@ -143,56 +130,9 @@ namespace DevOnBike.Heimdall.Analyzers
             Report(context, "Result");
         }
 
-        private static bool Same(INamedTypeSymbol type, INamedTypeSymbol known)
-        {
-            return type != null && known != null && SymbolEqualityComparer.Default.Equals(type, known);
-        }
-
         private static void Report(OperationAnalysisContext context, string what)
         {
             context.ReportDiagnostic(Diagnostic.Create(Rule, context.Operation.Syntax.GetLocation(), what));
-        }
-
-        /// <summary>
-        /// The types of the base class library that the rule needs, resolved once per compilation. A null
-        /// entry means that the type is not in the compilation under analysis.
-        /// </summary>
-        private sealed class KnownTypes
-        {
-            private readonly INamedTypeSymbol[] _awaiters;
-
-            public KnownTypes(Compilation compilation)
-            {
-                Task = compilation.GetTypeByMetadataName("System.Threading.Tasks.Task");
-                TaskOfResult = compilation.GetTypeByMetadataName("System.Threading.Tasks.Task`1");
-                ValueTaskOfResult = compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask`1");
-
-                _awaiters = new INamedTypeSymbol[AwaiterNames.Length];
-
-                for (var i = 0; i < AwaiterNames.Length; i++)
-                {
-                    _awaiters[i] = compilation.GetTypeByMetadataName(AwaiterNames[i]);
-                }
-            }
-
-            public INamedTypeSymbol Task { get; }
-
-            public INamedTypeSymbol TaskOfResult { get; }
-
-            public INamedTypeSymbol ValueTaskOfResult { get; }
-
-            public bool IsAwaiter(INamedTypeSymbol type)
-            {
-                foreach (var awaiter in _awaiters)
-                {
-                    if (Same(type, awaiter))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
         }
     }
 }

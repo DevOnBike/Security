@@ -104,14 +104,14 @@ namespace DevOnBike.Heimdall.Analyzers
         /// </summary>
         private static void OnCompilationStart(CompilationStartAnalysisContext context)
         {
-            var known = new KnownTypes(context.Compilation);
+            var known = new CultureSensitiveTypes(context.Compilation);
 
             context.RegisterOperationAction(
                 operationContext => Analyze(operationContext, known),
                 OperationKind.InterpolatedString);
         }
 
-        private static void Analyze(OperationAnalysisContext context, KnownTypes known)
+        private static void Analyze(OperationAnalysisContext context, CultureSensitiveTypes known)
         {
             var interpolated = (IInterpolatedStringOperation)context.Operation;
 
@@ -230,7 +230,7 @@ namespace DevOnBike.Heimdall.Analyzers
         /// The caller chose a provider, or handed the text to something that will. A WRONG provider is
         /// another subject; this rule is about "nobody chose".
         /// </summary>
-        private static bool IsExempt(IOperation root, KnownTypes known)
+        private static bool IsExempt(IOperation root, CultureSensitiveTypes known)
         {
             var parent = root.Parent;
 
@@ -356,7 +356,7 @@ namespace DevOnBike.Heimdall.Analyzers
             return current;
         }
 
-        private static bool IsCultureSensitiveHole(ITypeSymbol type, string format, KnownTypes known)
+        private static bool IsCultureSensitiveHole(ITypeSymbol type, string format, CultureSensitiveTypes known)
         {
             var effective = UnwrapNullable(type);
 
@@ -398,7 +398,7 @@ namespace DevOnBike.Heimdall.Analyzers
             return type;
         }
 
-        private static bool IsRealNumber(ITypeSymbol type, KnownTypes known)
+        private static bool IsRealNumber(ITypeSymbol type, CultureSensitiveTypes known)
         {
             switch (type.SpecialType)
             {
@@ -412,7 +412,7 @@ namespace DevOnBike.Heimdall.Analyzers
                 || SymbolEqualityComparer.Default.Equals(type, known.BigInteger);
         }
 
-        private static bool IsDateLike(ITypeSymbol type, KnownTypes known)
+        private static bool IsDateLike(ITypeSymbol type, CultureSensitiveTypes known)
         {
             return type.SpecialType == SpecialType.System_DateTime
                 || SymbolEqualityComparer.Default.Equals(type, known.DateTimeOffset)
@@ -483,44 +483,6 @@ namespace DevOnBike.Heimdall.Analyzers
             }
 
             return true;
-        }
-
-        /// <summary>
-        /// The types of the base class library that the rule needs, resolved once per compilation. A null
-        /// property means that the type is not in the compilation under analysis.
-        /// </summary>
-        private sealed class KnownTypes
-        {
-            public KnownTypes(Compilation compilation)
-            {
-                TimeSpan = compilation.GetTypeByMetadataName("System.TimeSpan");
-                DateTimeOffset = compilation.GetTypeByMetadataName("System.DateTimeOffset");
-                DateOnly = compilation.GetTypeByMetadataName("System.DateOnly");
-                TimeOnly = compilation.GetTypeByMetadataName("System.TimeOnly");
-                Half = compilation.GetTypeByMetadataName("System.Half");
-                BigInteger = compilation.GetTypeByMetadataName("System.Numerics.BigInteger");
-                FormatProvider = compilation.GetTypeByMetadataName("System.IFormatProvider");
-                FormattableString = compilation.GetTypeByMetadataName("System.FormattableString");
-                Formattable = compilation.GetTypeByMetadataName("System.IFormattable");
-            }
-
-            public INamedTypeSymbol TimeSpan { get; }
-
-            public INamedTypeSymbol DateTimeOffset { get; }
-
-            public INamedTypeSymbol DateOnly { get; }
-
-            public INamedTypeSymbol TimeOnly { get; }
-
-            public INamedTypeSymbol Half { get; }
-
-            public INamedTypeSymbol BigInteger { get; }
-
-            public INamedTypeSymbol FormatProvider { get; }
-
-            public INamedTypeSymbol FormattableString { get; }
-
-            public INamedTypeSymbol Formattable { get; }
         }
     }
 }

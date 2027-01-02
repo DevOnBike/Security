@@ -121,11 +121,6 @@ namespace DevOnBike.Security.Tests.FormatPreservingEncryption
             Assert.Throws<ArgumentException>(() => lenient.Encrypt(new string('a', 401) + "@x.com"));
         }
 
-        private sealed class LongLocalPartEmailFpe(Secret key) : EmailFpe(key)
-        {
-            protected override int MaxLength => 400;
-        }
-
         [Theory]
         [InlineData(" somfink@gmail.com")]
         [InlineData("somfink@gmail.com ")]

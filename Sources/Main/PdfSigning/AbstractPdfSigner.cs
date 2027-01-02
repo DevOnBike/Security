@@ -86,17 +86,6 @@ namespace DevOnBike.Heimdall.PdfSigning
                 : output.ToArray();
         }
 
-        /// <summary>
-        /// Everything about the signed document except the bytes of the original file and the signature value:
-        /// the appended update (with the <c>/ByteRange</c> filled in and a zeroed <c>/Contents</c>) and where the
-        /// signature goes. The signed bytes are the original file, an optional line feed, the update before
-        /// <c>/Contents</c> and the update after it.
-        /// </summary>
-        private sealed record SigningPlan(PdfBytes Input, bool Newline, byte[] Tail, int ContentsOffset, int ContentsLength)
-        {
-            public int TotalLength => checked(Input.Length + (Newline ? 1 : 0) + Tail.Length);
-        }
-
         private void WriteSigned(SigningPlan plan, Stream output, PdfSigningOptions options)
         {
             using var hash = IncrementalHash.CreateHash(options.HashAlgorithm);
@@ -466,25 +455,6 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 throw;
             }
-        }
-
-        /// <summary>
-        /// A document read from a stream: used in place when the stream is seekable, otherwise first spooled to a
-        /// temporary file (not to memory), so that a large document never has to fit in the managed heap.
-        /// </summary>
-        private sealed class SourceDocument : IDisposable
-        {
-            private readonly FileStream? _spool;
-
-            public SourceDocument(PdfBytes bytes, FileStream? spool)
-            {
-                Bytes = bytes;
-                _spool = spool;
-            }
-
-            public PdfBytes Bytes { get; }
-
-            public void Dispose() => _spool?.Dispose();
         }
 
         private static SourceDocument OpenSource(Stream input)

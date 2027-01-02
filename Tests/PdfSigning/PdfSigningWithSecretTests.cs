@@ -195,23 +195,5 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Assert.Throws<ObjectDisposedException>(() => Signer(name).Sign(TestPdf.Create(), new PdfSigningOptions { Certificate = certificate, PrivateKey = disposed }));
             Assert.ThrowsAny<CryptographicException>(() => Signer(name).Sign(TestPdf.Create(), new PdfSigningOptions { Certificate = certificate, PrivateKey = damaged }));
         }
-
-        /// <summary>Records how often the key was read at the moment of the request, and if its buffer held zeros.</summary>
-        private sealed class ClientThatLooksAtTheKey(RecordingSecret key) : ITimestampClient
-        {
-            public (int Reads, bool Wiped) Seen { get; private set; }
-
-            public byte[] GetTimestampToken(byte[] digest, HashAlgorithmName hashAlgorithm)
-            {
-                Seen = (key.Reads, key.LastBuffer.All(b => b == 0));
-
-                throw new TimeoutException();
-            }
-
-            public Task<byte[]> GetTimestampTokenAsync(byte[] digest, HashAlgorithmName hashAlgorithm, CancellationToken cancellationToken = default)
-            {
-                return Task.FromResult(GetTimestampToken(digest, hashAlgorithm));
-            }
-        }
     }
 }

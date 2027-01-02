@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using DevOnBike.Heimdall;
 using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.FormatPreservingEncryption;
@@ -35,11 +34,7 @@ namespace DevOnBike.Security.Tests
         private static readonly byte[] Data = RandomNumberGenerator.GetBytes(300);
         private static readonly byte[] Label = "label"u8.ToArray();
 
-        /// <summary>One operation. <c>Prepare</c> makes the keys outside the ledger and returns the operation; the
-        /// operation returns the arrays that it gives to its caller.</summary>
-        private sealed record Case(string Name, bool Fails, Func<Func<byte[][]>> Prepare);
-
-        private static readonly Lazy<Dictionary<string, Case>> All = new(() => Cases().ToDictionary(x => x.Name));
+        private static readonly Lazy<Dictionary<string, SecretWipeCase>> All = new(() => Cases().ToDictionary(x => x.Name));
 
         public static TheoryData<string> Operations()
         {
@@ -174,7 +169,7 @@ namespace DevOnBike.Security.Tests
             return copy;
         }
 
-        private static IEnumerable<Case> Cases()
+        private static IEnumerable<SecretWipeCase> Cases()
         {
             var random = new DefaultRandom();
 
@@ -838,7 +833,7 @@ namespace DevOnBike.Security.Tests
         }
 
         // the private key of a PDF signature that comes from a secret: the import, and the two ways in which it fails
-        private static IEnumerable<Case> PdfSignersWithASecret()
+        private static IEnumerable<SecretWipeCase> PdfSignersWithASecret()
         {
             foreach (var name in new[] { "microsoft", "bouncy castle" })
             {
@@ -873,32 +868,5 @@ namespace DevOnBike.Security.Tests
             WrappedDek = wrappedDek ?? source.WrappedDek,
             Aad = source.Aad
         };
-
-        /// <summary>A KEM that fails at the moment the classical shared secret exists already.</summary>
-        private sealed class FailingKem : IEncapsulation
-        {
-            public IEncapsulationResult Encapsulate(IAsymmetricPublicKey publicKey) => throw new InvalidOperationException("the KEM failed");
-
-            public byte[] Decapsulate(IAsymmetricPrivateKey privateKey, byte[] encapsulation) => throw new InvalidOperationException("the KEM failed");
-        }
-
-        /// <summary>
-        /// A key derivation function that fails with a part of the key in the destination already. A buffer that a
-        /// failed step never wrote holds zeros with and without a wipe, so only this shape shows the wipe.
-        /// </summary>
-        private sealed class KdfThatFailsAfterItWrote : IKeyDerivationFunction
-        {
-            public byte[] DeriveKey(ReadOnlySpan<byte> ikm, int outputLength, ReadOnlySpan<byte> label, ReadOnlySpan<byte> context)
-            {
-                throw new InvalidOperationException("the key derivation failed");
-            }
-
-            public void DeriveKey(ReadOnlySpan<byte> ikm, Span<byte> destination, ReadOnlySpan<byte> label, ReadOnlySpan<byte> context)
-            {
-                destination[..(destination.Length / 2)].Fill(0xA5);
-
-                throw new InvalidOperationException("the key derivation failed");
-            }
-        }
     }
 }

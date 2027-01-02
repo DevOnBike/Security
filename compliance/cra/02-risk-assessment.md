@@ -304,7 +304,7 @@ Code: `Sources/Main/FormatPreservingEncryption/AbstractFormatPreservingEncryptio
 ### 6.9 P8 AEAD ciphertext
 
 Code: `Sources/Main/Cryptography/` (`AbstractChaCha20Poly1305.cs`,
-`MicrosoftChaCha20Poly1305.cs`, `BouncyCastleChacha20Poly1305.cs`,
+`MicrosoftChaCha20Poly1305.cs`, `BouncyCastleChaCha20Poly1305.cs`,
 `AbstractXChaCha20Poly1305.cs`, `MicrosoftXChaCha20Poly1305.cs`,
 `BouncyCastleXChaCha20Poly1305.cs`, `MicrosoftAesGcm.cs`,
 `BouncyCastleAesGcm.cs`, `BouncyCastleAesGcmSiv.cs`,

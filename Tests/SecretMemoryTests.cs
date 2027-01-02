@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using DevOnBike.Heimdall;
 using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.Cryptography.Contracts;
@@ -25,7 +24,7 @@ namespace DevOnBike.Security.Tests
         /// which is not compacted by default). The runtime reports both as the oldest generation from the first moment;
         /// a small ordinary array starts in generation 0. Ask directly after the allocation.
         /// </summary>
-        private static bool NeverMoves(byte[] array) => GC.GetGeneration(array) == GC.MaxGeneration;
+        internal static bool NeverMoves(byte[] array) => GC.GetGeneration(array) == GC.MaxGeneration;
 
         public static TheoryData<string> KeyDerivationFunctions() => new() { "hkdf-microsoft", "hkdf-bouncycastle", "sp800-108" };
 
@@ -411,16 +410,6 @@ namespace DevOnBike.Security.Tests
             Assert.Equal(32, new XChaChaProbe().KeyBuffer().Length);
         }
 
-        private sealed class ChaChaProbe() : MicrosoftChaCha20Poly1305(new DefaultRandom())
-        {
-            public byte[] KeyBuffer() => CreateKeyBuffer();
-        }
-
-        private sealed class XChaChaProbe() : MicrosoftXChaCha20Poly1305(new DefaultRandom())
-        {
-            public byte[] KeyBuffer() => CreateKeyBuffer();
-        }
-
         // The state that the caller must store after each signature: it is a private key.
         [Fact]
         public void HssSigner_Should_GiveTheUpdatedPrivateKey_InAnArrayThatNeverMoves()
@@ -616,105 +605,6 @@ namespace DevOnBike.Security.Tests
 
             Assert.Equal("the data encryption key", dataKey.Name);
             Assert.All(dataKey.Bytes, b => Assert.Equal(0, b));
-        }
-
-        /// <summary>
-        /// HKDF-SHA256 as an implementation of the interface looked before 11.3.0: the array overload only. With
-        /// <paramref name="returned"/> it returns a key of that length whatever the request is, which is a defect.
-        /// </summary>
-        private sealed class ArrayOnlyKdf(int? returned = null) : IKeyDerivationFunction
-        {
-            public byte[] LastReturned { get; private set; }
-
-            public byte[] DeriveKey(ReadOnlySpan<byte> ikm, int outputLength, ReadOnlySpan<byte> label, ReadOnlySpan<byte> context)
-            {
-                LastReturned = new byte[returned ?? outputLength];
-
-                HKDF.DeriveKey(HashAlgorithmName.SHA256, ikm, LastReturned, salt: label, info: context);
-
-                return LastReturned;
-            }
-        }
-
-        private sealed class RecordingKdf : IKeyDerivationFunction
-        {
-            private readonly MicrosoftHkdfKeyDerivationFunction _inner = new();
-
-            public int AsANewArray { get; private set; }
-
-            public int IntoADestination { get; private set; }
-
-            public byte[] DeriveKey(ReadOnlySpan<byte> ikm, int outputLength, ReadOnlySpan<byte> label, ReadOnlySpan<byte> context)
-            {
-                AsANewArray++;
-
-                return _inner.DeriveKey(ikm, outputLength, label, context);
-            }
-
-            public void DeriveKey(ReadOnlySpan<byte> ikm, Span<byte> destination, ReadOnlySpan<byte> label, ReadOnlySpan<byte> context)
-            {
-                IntoADestination++;
-
-                _inner.DeriveKey(ikm, destination, label, context);
-            }
-        }
-
-        private sealed class WatchingService(IAsymmetricKeyPair classical, IAsymmetricKeyPair kem, IKeyDerivationFunction kdf, int dataKeyLength = 32)
-            : PqcEnvelopedCryptoService(classical, kem, kdf, new MlKemEncapsulation(), new DefaultRandom())
-        {
-            public List<(string Name, byte[] Bytes, bool NeverMoved)> Keys { get; } = [];
-
-            public bool FailKeyAgreement { get; init; }
-
-            protected override (byte[] wrappingKey, byte[] pqcEncapsulation, byte[] classicalEncapsulation) CreateKeyWrappingKeyForEncryption()
-            {
-                return FailKeyAgreement ? throw new InvalidOperationException("the key agreement failed") : base.CreateKeyWrappingKeyForEncryption();
-            }
-
-            public List<byte[]> RandomForTheDataKey { get; } = [];
-
-            protected override byte[] GenerateRandomBytes(int size)
-            {
-                var random = base.GenerateRandomBytes(size == 32 ? dataKeyLength : size);
-
-                if (size == 32)
-                {
-                    RandomForTheDataKey.Add(random);
-                }
-
-                return random;
-            }
-
-            protected override byte[] DeriveKey(byte[] data, byte[] context)
-            {
-                Keys.Add(("the combined secret", data, NeverMoves(data)));
-
-                var key = base.DeriveKey(data, context);
-
-                Keys.Add(("the key encryption key", key, NeverMoves(key)));
-
-                return key;
-            }
-
-#pragma warning disable CS0672, CS0618 // the overload that only reads envelopes written before 11.2.0
-            protected override byte[] DeriveKey(byte[] data)
-            {
-                var key = base.DeriveKey(data);
-
-                Keys.Add(("the earlier key encryption key", key, NeverMoves(key)));
-
-                return key;
-            }
-#pragma warning restore CS0672, CS0618
-
-            protected override byte[] GenerateDataEncryptionKey()
-            {
-                var key = base.GenerateDataEncryptionKey();
-
-                Keys.Add(("the data encryption key", key, NeverMoves(key)));
-
-                return key;
-            }
         }
     }
 }

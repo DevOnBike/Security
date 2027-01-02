@@ -2,14 +2,12 @@ using System.Security.Cryptography;
 using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Primitives;
 using Org.BouncyCastle.Asn1;
-using Org.BouncyCastle.Asn1.Cms;
 using Org.BouncyCastle.Cms;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Operators;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities.Collections;
 using Org.BouncyCastle.X509;
-using BcAttribute = Org.BouncyCastle.Asn1.Cms.Attribute;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
@@ -114,33 +112,6 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
 
             throw UnusableKeyException.TooLargeToExport();
-        }
-
-        private sealed class PdfSignedAttributeGenerator : CmsAttributeTableGenerator
-        {
-            private readonly byte[] _digest;
-            private readonly byte[] _signingCertificateV2;
-
-            public PdfSignedAttributeGenerator(byte[] digest, byte[] signingCertificateV2)
-            {
-                _digest = digest;
-                _signingCertificateV2 = signingCertificateV2;
-            }
-
-            public Org.BouncyCastle.Asn1.Cms.AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
-            {
-                var contentType = (DerObjectIdentifier)parameters[CmsAttributeTableParameter.ContentType];
-                var attributes = new Asn1EncodableVector
-                {
-                    new BcAttribute(CmsAttributes.ContentType, new DerSet(contentType)),
-                    new BcAttribute(CmsAttributes.MessageDigest, new DerSet(new DerOctetString(_digest))),
-                    new BcAttribute(
-                        new DerObjectIdentifier(PdfSigningAttributes.SigningCertificateV2Oid),
-                        new DerSet(Asn1Object.FromByteArray(_signingCertificateV2)))
-                };
-
-                return new Org.BouncyCastle.Asn1.Cms.AttributeTable(attributes);
-            }
         }
     }
 }

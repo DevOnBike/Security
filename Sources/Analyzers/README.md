@@ -27,10 +27,11 @@ and it does not appear in the SBOM of the package.
 | `HMD015` | a class, a record or a struct whose `[DebuggerDisplay]` holds something else than the name of one private property or field of the type itself (`"{DebuggerDisplay,nq}"`) | the compiler does not read that text: a changed name fails in the debugger only. A private property is ordinary code, and it is the one place to read for what a debugger shows of an object with a secret |
 | `HMD016` | `new` of an exception type that this assembly does not declare; not for `ArgumentException` with its derived types and `ObjectDisposedException`, and not for a cause that an exception type gives to another one | the types of `Sources/Main/Exceptions` name the failure in the words of this library and hold the texts. It also finds `throw new("...")`, which is a plain `System.Exception` and looks like something else inside an exception type |
 | `HMD017` | an exception type with a constructor that is not private, or with a method that other code can call and that has a `string` parameter with the name `message` or `text` | the texts of an exception are in one file: two places cannot say the same failure in two ways, and a review of what an exception tells an attacker reads one file |
+| `HMD018` | a second type in a file (a class, a struct, a record, an enum, an interface, a delegate), a type inside another type, and a file whose name is not the name of its type | a reader finds a type by the name of its file, and a change of one type is a change of one file |
 
-All seventeen are errors in `Sources/Main` (`WarningsAsErrors` in `Sources/Main/Main.csproj`). `HMD012` and `HMD013` (the
+All eighteen are errors in `Sources/Main` (`WarningsAsErrors` in `Sources/Main/Main.csproj`). `HMD012` and `HMD013` (the
 form of a method) and `HMD015` are errors in the tests and in the benchmark project too. The other
-fourteen are switched off there (`NoWarn`): test code blocks on tasks, holds keys in ordinary arrays, raises exceptions
+fifteen are switched off there (`NoWarn`): test code blocks on tasks, holds keys in ordinary arrays, raises exceptions
 of the platform and does not turn nullable reference types on.
 
 `HMD014` is one half of a pair. The other half is the compiler: `Sources/Main` has `<Nullable>enable</Nullable>`, and
@@ -77,8 +78,10 @@ only: a user of the package does not get them.
 - `Tests/Tests.csproj` references it twice in one item: as a normal assembly, to run each rule over snippets that it
   compiles in memory (`Tests/Analyzers/AnalyzerHarness.cs`), and as an analyzer of the test code. The benchmark
   project references it as an analyzer only.
-- `Operations.cs`, `OrdinaryByteArray.cs` and `SecretTypes.cs` are shared parts and no rules: the steps through the
-  operation tree, the search for a new ordinary `byte[]` (`HMD006` and `HMD009`), and the types of the library.
+- `Operations.cs`, `OrdinaryByteArray.cs`, `SecretTypes.cs`, `ExceptionTypes.cs`, `CaughtException.cs`, `BlockingTypes.cs` and
+  `CultureSensitiveTypes.cs` are shared parts and no rules: the steps through the operation tree, the search for a new
+  ordinary `byte[]` (`HMD006` and `HMD009`), the types of the library, what an exception type is, what a `catch` block does
+  with its exception, and the types of the platform that `HMD002` and `HMD003` need.
 - The versions of `Microsoft.CodeAnalysis.CSharp` and `Microsoft.CodeAnalysis.Analyzers` are in
   `Directory.Packages.props`. They must not be newer than the compiler of the oldest SDK that builds the repository.
   When they are, the compiler refuses the whole analyzer with `CS9057` and every rule is silent. Dependabot does not
@@ -134,8 +137,12 @@ only: a user of the package does not get them.
   gives: that it shows no secret is for the review.
 - `HMD004` does not read the two branches of `throw x ? A() : B()`.
 - `HMD016` reads `new` with the name of a type, or `throw new(...)`. It does not find `new T()` of a type parameter, or an
-  exception that an exception type gives to another method before it throws it. It does not find an exception that a method of the platform or of Bouncy Castle raises or makes
-  (`ThrowIfNullOrEmpty`, `Task.FromException` with an exception from another place), and it does not decide whether an
-  argument error is the right type for the failure.
+  exception that an exception type gives to another method before it throws it. It does not find an exception that a
+  method of the platform or of Bouncy Castle raises or makes (`ThrowIfNullOrEmpty`, `Task.FromException` with an exception
+  from another place), and it does not decide whether an argument error is the right type for the failure.
 - `HMD017` reads names. A `string` parameter with another name that holds a whole text is not found, and neither is a text
   that comes in another type (`FormattableString`) or through a conversion operator.
+- `HMD018` reads one file at a time. It does not find two files with parts of one `partial` type, and it wants the plain name
+  of the type for each of them (`Name.Part.cs` is reported; no type of this repository has parts). A generic type has
+  the name of its file without its parameters. Without a path the name is not compared. It does not read a file that is
+  marked as generated.

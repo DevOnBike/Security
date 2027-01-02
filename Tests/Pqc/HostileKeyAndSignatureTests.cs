@@ -17,7 +17,6 @@ using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Pqc.Crypto.Lms;
-using Org.BouncyCastle.Security;
 using Org.BouncyCastle.X509;
 using static DevOnBike.Security.Tests.Pqc.EphemeralKeyEncodings;
 using Ed25519Signer = DevOnBike.Heimdall.PostQuantumCryptography.Ed25519Signer;
@@ -59,12 +58,6 @@ namespace DevOnBike.Security.Tests.Pqc
         // ------------------------------------------------------------------
         // fixtures
         // ------------------------------------------------------------------
-
-        private sealed record SignerCase(
-            Func<byte[], byte[], byte[], bool> Verify,
-            byte[] PublicKey,
-            byte[] PrivateKey,
-            byte[] Signature);
 
         private static readonly Lazy<SignerCase> EdCase = new(() =>
         {

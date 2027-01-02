@@ -363,13 +363,5 @@ namespace DevOnBike.Security.Tests.Hashing
             Assert.NotNull(new Argon2idPasswordHasher(new DefaultRandom()));
             Assert.NotNull(Argon2(o => { o.MemoryKb = 65_536; o.Iterations = 3; o.Parallelism = 4; }));
         }
-
-        /// <summary>Behaves normally until <see cref="Armed"/>, then every read throws a non-parse exception.</summary>
-        private sealed class ArmedOptions<T>(T value) : IOptions<T> where T : class
-        {
-            public bool Armed { get; set; }
-
-            public T Value => Armed ? throw new InvalidOperationException("simulated failure") : value;
-        }
     }
 }

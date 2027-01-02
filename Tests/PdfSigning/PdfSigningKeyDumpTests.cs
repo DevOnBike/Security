@@ -120,5 +120,18 @@ namespace DevOnBike.Security.Tests.PdfSigning
         }
 
         private static byte[] Reversed(byte[] value) => value.Reverse().ToArray();
+
+        // the only readable copy of the key is in a buffer that is wiped before the signatures
+        private static SealedSecret Unmasked(SecretVault vault, byte[] masked)
+        {
+            using var plain = SafeByteArray.Create(masked.Length);
+
+            for (var i = 0; i < masked.Length; i++)
+            {
+                plain.Span[i] = (byte)(masked[i] ^ Mask);
+            }
+
+            return vault.Seal(plain.ReadOnlySpan);
+        }
     }
 }

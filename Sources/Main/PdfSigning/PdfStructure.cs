@@ -1,34 +1,8 @@
 using System.Globalization;
-using System.Text;
 using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
-    internal readonly record struct PdfRef(int Number, int Generation)
-    {
-        public override string ToString() => $"{Number} {Generation} R";
-    }
-
-    internal sealed class PdfObject
-    {
-        public PdfObject(PdfRef reference, PdfDictionary dictionary)
-        {
-            Reference = reference;
-            Dictionary = dictionary;
-        }
-
-        public PdfRef Reference { get; }
-
-        /// <summary>
-        /// The object's dictionary. Its offsets refer to <see cref="PdfDictionary.Data"/>, which is the file
-        /// itself for a regular object and the decoded stream for an object stored in an object stream.
-        /// </summary>
-        public PdfDictionary Dictionary { get; }
-    }
-
-    /// <summary>An object whose value is an array; offsets refer to <see cref="Data"/>.</summary>
-    internal sealed record PdfArrayObject(PdfRef Reference, PdfBytes Data, int Start, int End);
-
     /// <summary>
     /// The parts of a PDF file needed to append an incremental update: the cross-reference chain
     /// (classic tables, cross-reference streams and hybrid files), the newest trailer, and access to
@@ -804,9 +778,5 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             return decoded;
         }
-
-        private readonly record struct XrefEntry(int Kind, long Field2, int Field3);
-
-        private sealed record ObjectStream(PdfBytes Data, Dictionary<int, int> Offsets);
     }
 }
