@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Security.Tests.Cryptography
@@ -62,8 +63,7 @@ namespace DevOnBike.Security.Tests.Cryptography
             var tampered = encrypted.ToArray();
             tampered[tampered.Length / 2] ^= 0xFF; // middle chunk
 
-            Assert.ThrowsAny<CryptographicException>(() =>
-                aead.Decrypt(key, new MemoryStream(tampered), new MemoryStream()));
+            AssertRefused(implementation, () => aead.Decrypt(key, new MemoryStream(tampered), new MemoryStream()));
         }
 
         [Theory]
@@ -83,8 +83,7 @@ namespace DevOnBike.Security.Tests.Cryptography
             var chunkSize = AbstractStreamingAesGcm.ChunkSizeInBytes + AbstractStreamingAesGcm.TagSizeInBytes;
             var truncated = full.AsSpan(0, headerSize + 2 * chunkSize).ToArray();
 
-            Assert.ThrowsAny<CryptographicException>(() =>
-                aead.Decrypt(key, new MemoryStream(truncated), new MemoryStream()));
+            AssertRefused(implementation, () => aead.Decrypt(key, new MemoryStream(truncated), new MemoryStream()));
         }
 
         [Theory]
@@ -99,8 +98,32 @@ namespace DevOnBike.Security.Tests.Cryptography
             aead.Encrypt(key, new MemoryStream(Encoding.UTF8.GetBytes("payload")), encrypted);
             encrypted.Position = 0;
 
-            Assert.ThrowsAny<CryptographicException>(() =>
-                aead.Decrypt(wrongKey, encrypted, new MemoryStream()));
+            AssertRefused(implementation, () => aead.Decrypt(wrongKey, encrypted, new MemoryStream()));
+        }
+
+        // a last chunk that is shorter than its tag has nothing to check: both classes find that themselves
+        [Theory]
+        [MemberData(nameof(Implementations))]
+        public void Decrypt_Should_Throw_ForAStreamThatEndsInsideATag(string implementation)
+        {
+            var aead = Resolve(implementation);
+            using var key = CreateKey();
+
+            using var encrypted = new MemoryStream();
+            aead.Encrypt(key, new MemoryStream(Encoding.UTF8.GetBytes("payload")), encrypted);
+
+            var headerSize = AbstractStreamingAesGcm.SaltSizeInBytes + AbstractStreamingAesGcm.NoncePrefixSizeInBytes;
+            var truncated = encrypted.ToArray().AsSpan(0, headerSize + AbstractStreamingAesGcm.TagSizeInBytes - 1).ToArray();
+
+            Assert.Throws<InvalidCiphertextException>(() => aead.Decrypt(key, new MemoryStream(truncated), new MemoryStream()));
+        }
+
+        // the type is a part of the contract: a caller catches it
+        private static void AssertRefused(string implementation, Action decrypt)
+        {
+            var error = Record.Exception(decrypt);
+
+            Assert.IsType(implementation == "bouncycastle" ? typeof(InvalidCiphertextException) : typeof(AuthenticationTagMismatchException), error);
         }
 
         [Fact]

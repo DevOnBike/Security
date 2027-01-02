@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.AspNetCore.DataProtection;
 
@@ -52,7 +53,7 @@ namespace DevOnBike.Security.Tests.Cryptography
             var encrypted = aead.Encrypt(key, Encoding.UTF8.GetBytes("payload"));
             encrypted[^1] ^= 0xFF;
 
-            Assert.ThrowsAny<CryptographicException>(() => aead.Decrypt(key, encrypted));
+            AssertRefused(implementation, () => aead.Decrypt(key, encrypted));
         }
 
         [Theory]
@@ -65,7 +66,15 @@ namespace DevOnBike.Security.Tests.Cryptography
 
             var encrypted = aead.Encrypt(key, Encoding.UTF8.GetBytes("payload"));
 
-            Assert.ThrowsAny<CryptographicException>(() => aead.Decrypt(wrongKey, encrypted));
+            AssertRefused(implementation, () => aead.Decrypt(wrongKey, encrypted));
+        }
+
+        // the type is a part of the contract: a caller catches it
+        private static void AssertRefused(string implementation, Action decrypt)
+        {
+            var error = Record.Exception(decrypt);
+
+            Assert.IsType(implementation == "bouncycastle" ? typeof(InvalidCiphertextException) : typeof(AuthenticationTagMismatchException), error);
         }
 
         [Theory]

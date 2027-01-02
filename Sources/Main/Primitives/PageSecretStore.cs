@@ -1,3 +1,5 @@
+using DevOnBike.Heimdall.Exceptions;
+
 namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>The secret in pages of the operating system.</summary>
@@ -47,18 +49,12 @@ namespace DevOnBike.Heimdall.Primitives
             }
 
             // Nobody writes a secret after its creation.
-            if (!_pages.SetAccess(PageAccess.Read))
-            {
-                throw new InvalidOperationException("The operating system refused to take the write access to the pages of the secret away.");
-            }
+            SecretProtectionException.ThrowIfWriteAccessStays(!_pages.SetAccess(PageAccess.Read));
         }
 
         public override void Open()
         {
-            if (_closedAtRest && !_pages.SetAccess(PageAccess.Read))
-            {
-                throw new InvalidOperationException("The operating system refused to give access to the pages of the secret.");
-            }
+            SecretProtectionException.ThrowIfNoAccess(_closedAtRest && !_pages.SetAccess(PageAccess.Read));
         }
 
         public override void Close()

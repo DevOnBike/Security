@@ -1,4 +1,5 @@
 using System.Security.Cryptography.X509Certificates;
+using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
@@ -48,9 +49,9 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>
         /// Largest document, in bytes, the validator accepts. Defaults to 256 MiB. Validation holds the whole document in
         /// memory, so a caller that takes documents from untrusted parties should set this to the largest size it expects.
-        /// A larger document is rejected with <see cref="FormatException"/> before it is read to the end; a value below 1
+        /// A larger document is rejected with <see cref="MalformedPdfException"/> before it is read to the end; a value below 1
         /// is rejected with <see cref="ArgumentOutOfRangeException"/>. A value above the largest array .NET can hold
-        /// (about 2 GB) counts as that size, so a document of 2 GB or more always raises <see cref="FormatException"/>.
+        /// (about 2 GB) counts as that size, so a document of 2 GB or more always raises <see cref="MalformedPdfException"/>.
         /// Reading from a stream that cannot tell its length needs up to about three times the document's size for a moment.
         /// </summary>
         public long MaxDocumentLength { get; init; } = PdfLimits.DefaultMaxDocumentLength;

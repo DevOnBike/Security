@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Hashing.Abstractions;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.Extensions.Options;
@@ -180,7 +181,7 @@ namespace DevOnBike.Heimdall.Hashing
             if (_hashAlgorithm == HashAlgorithmName.SHA384) return "pbkdf2-sha384";
             if (_hashAlgorithm == HashAlgorithmName.SHA1) return "pbkdf2";
 
-            throw new NotSupportedException($"No PHC identifier for {_hashAlgorithm.Name}.");
+            throw UnsupportedAlgorithmException.PasswordHash(_hashAlgorithm.Name);
         }
 
         private static string ToBase64NoPadding(byte[] data)

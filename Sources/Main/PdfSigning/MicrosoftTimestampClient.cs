@@ -1,6 +1,7 @@
 using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
+using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
@@ -25,10 +26,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             // The bound of the Bouncy Castle client, at the same place (before the signature of the token is verified),
             // so that both clients refuse the same answers. The platform does not spend much on a large key.
-            if (AuthorityKeyError(response) is { } unfit)
-            {
-                throw new CryptographicException($"Invalid answer from the time-stamping authority: {unfit}");
-            }
+            InvalidTimestampException.ThrowIfKeyIsUnfit(AuthorityKeyError(response));
 
             // throws CryptographicException for a refused request, a foreign nonce or a different imprint
             var token = request.ProcessResponse(response, out _);

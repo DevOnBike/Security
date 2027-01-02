@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
@@ -177,7 +178,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var noChanges = TestPdf.Create("", "/Perms << /DocMDP 5 0 R >>", "", string.Format(certification, 1));
             var formFilling = TestPdf.Create("", "/Perms << /DocMDP 5 0 R >>", "", string.Format(certification, 2));
 
-            Assert.Throws<NotSupportedException>(() => signer.Sign(noChanges, Options()));
+            Assert.Throws<UnsupportedPdfException>(() => signer.Sign(noChanges, Options()));
             Assert.Equal(1, VerifyAllSignatures(signer.Sign(formFilling, Options())));
         }
 

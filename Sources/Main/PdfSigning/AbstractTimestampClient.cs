@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
 namespace DevOnBike.Heimdall.PdfSigning
@@ -47,7 +48,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>
         /// Time limit for one exchange with the authority: the request, the headers of the answer and its body together.
         /// 30 seconds by default; <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> switches the limit off.
-        /// When it passes, both methods raise <see cref="TaskCanceledException"/> with a <see cref="TimeoutException"/>
+        /// When it passes, both methods raise <see cref="TimestampTimeoutException"/> with a <see cref="TimeoutException"/>
         /// inside, as <see cref="HttpClient"/> does for its own <see cref="HttpClient.Timeout"/>.
         /// <para>
         /// The timeout of the <see cref="HttpClient"/> still applies, but it ends when the headers have arrived, so alone it
@@ -109,14 +110,14 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
             catch (Exception exception) when (IsDeadline(exception, deadline, CancellationToken.None))
             {
-                throw TimedOut(exception);
+                throw TimestampTimeoutException.After(RequestTimeout, exception);
             }
 
             // The read can also end without an error after the response was closed under it: the handler read the rest
             // of the body on the same connection, and the two readers can have shared the bytes. That is not an answer.
             if (deadline.IsCancellationRequested)
             {
-                throw TimedOut(null);
+                throw TimestampTimeoutException.After(RequestTimeout, cause: null);
             }
 
             return DecodeResponse(answer, messageImprint, hashAlgorithm, nonce);
@@ -150,7 +151,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
             catch (Exception exception) when (IsDeadline(exception, deadline, cancellationToken))
             {
-                throw TimedOut(exception);
+                throw TimestampTimeoutException.After(RequestTimeout, exception);
             }
 
             return DecodeResponse(answer, messageImprint, hashAlgorithm, nonce);
@@ -166,15 +167,6 @@ namespace DevOnBike.Heimdall.PdfSigning
             deadline.IsCancellationRequested
             && !caller.IsCancellationRequested
             && exception is not OutOfMemoryException;
-
-        /// <summary>The exception of a passed deadline: what <see cref="HttpClient"/> raises for its own timeout.</summary>
-        private TaskCanceledException TimedOut(Exception? cause)
-        {
-            var message = FormattableString.Invariant(
-                $"The time-stamping authority did not answer completely within {RequestTimeout.TotalSeconds} seconds.");
-
-            return new TaskCanceledException(message, new TimeoutException(message, cause));
-        }
 
         private static byte[] Prepare(byte[] imprint, HashAlgorithmName hashAlgorithm)
         {
@@ -213,10 +205,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
             {
-                if (buffer.Length + read > MaxResponseLength)
-                {
-                    throw new CryptographicException("The time-stamping authority sent an implausibly large response.");
-                }
+                InvalidTimestampException.ThrowIfTooLarge(buffer.Length + read > MaxResponseLength);
 
                 buffer.Write(chunk, 0, read);
             }
@@ -231,10 +220,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             while ((read = await source.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
             {
-                if (target.Length + read > MaxResponseLength)
-                {
-                    throw new CryptographicException("The time-stamping authority sent an implausibly large response.");
-                }
+                InvalidTimestampException.ThrowIfTooLarge(target.Length + read > MaxResponseLength);
 
                 target.Write(chunk, 0, read);
             }

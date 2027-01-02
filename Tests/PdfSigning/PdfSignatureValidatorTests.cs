@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
@@ -281,7 +282,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         [MemberData(nameof(Validators))]
         public void Validate_Should_RejectInputThatIsNotAPdf(IPdfSignatureValidator validator)
         {
-            Assert.Throws<FormatException>(() => validator.Validate("hello"u8.ToArray()));
+            Assert.Throws<MalformedPdfException>(() => validator.Validate("hello"u8.ToArray()));
             Assert.Throws<ArgumentNullException>(() => validator.Validate((byte[])null!));
         }
 

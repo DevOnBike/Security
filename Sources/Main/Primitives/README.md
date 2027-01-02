@@ -122,7 +122,7 @@ after 16 to 44 locked keys in the measurements.
   that pair encrypts this one record and nothing else.
 - A **use** derives the key again (the pages of the master key are open for one SHA-512 pass over 16 KB), decrypts the
   record into a buffer that never moves, and wipes that buffer and the derived key at its end.
-- The encryption is authenticated. A damaged record or a damaged master key is a `CryptographicException`, never a
+- The encryption is authenticated. A damaged record or a damaged master key is a `DamagedSecretException`, never a
   wrong key.
 
 The model is the key shielding of OpenSSH (`sshkey_shield_private`: 16 KB of random bytes, hashed to a cipher key at
@@ -235,7 +235,7 @@ Array.Clear(passwordCharacters);
   end of one read changes no other read.
 
 **The one option.** `SecretVaultOptions.Required` names the protections that the master key must have. `Create` throws
-`InvalidOperationException` when the system does not give one of them.
+`SecretProtectionException` when the system does not give one of them.
 
 | `Required` | Meaning |
 |---|---|
@@ -276,7 +276,7 @@ Windows `SetProcessWorkingSetSize` does.
 - The vault does not change its master key while it lives.
 - `SealedSecret.Dispose` lets the record go and does not wipe it. The record holds no readable secret, but until the
   vault is disposed or the memory is used again, whoever has the master key and a copy of the memory opens it.
-- The platform must have AES-GCM (`PlatformNotSupportedException` otherwise).
+- The platform must have AES-GCM (`UnsupportedPlatformException` otherwise).
 - One use costs about 17 microseconds on Linux and 29 on Windows for a key of 32 bytes (measured), and a record
   takes 144 bytes of heap for such a key. That is some ten thousand uses per second on one thread.
 
@@ -553,6 +553,7 @@ the key from the vault, and the certificate has its public part only:
 
 ```csharp
 using System.Security.Cryptography.X509Certificates;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.Primitives;
 
@@ -598,7 +599,7 @@ void Sign(string file, PdfSigningOptions options)
 
         Console.WriteLine($"{file}.signed.pdf");
     }
-    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException or NotSupportedException)
+    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or MalformedPdfException or UnsupportedPdfException)
     {
         Console.WriteLine($"{file}: {exception.Message}"); // a wrong file does not end the program
     }
@@ -918,7 +919,7 @@ The class has no read in the form of a `using`: a span that is read after the pa
 
 | Option | Default | Meaning |
 |---|---|---|
-| `Required` | `None` | The protections that the caller does not work without. `Create` throws `InvalidOperationException` when one is missing, and the secret is wiped first |
+| `Required` | `None` | The protections that the caller does not work without. `Create` throws `SecretProtectionException` when one is missing, and the secret is wiped first |
 | `NoAccessAtRest` | `true` | `true`: no access between two uses, and each use changes the protection of the pages twice. `false`: the pages stay readable; one use costs some tens of nanoseconds, and a dump holds the secret |
 
 **Limits.**

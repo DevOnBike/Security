@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
@@ -39,10 +40,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new ArgumentException("The stream must be readable and seekable.", nameof(stream));
             }
 
-            if (length > int.MaxValue)
-            {
-                throw new NotSupportedException("PDF documents larger than 2 GB are not supported.");
-            }
+            UnsupportedPdfException.ThrowIfTooLong(length > int.MaxValue);
 
             _stream = stream;
             _origin = origin;
@@ -58,12 +56,12 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 if (_array is not null)
                 {
-                    return (uint)index < (uint)_array.Length ? _array[index] : throw OutOfRange();
+                    return (uint)index < (uint)_array.Length ? _array[index] : throw MalformedPdfException.OffsetOutsideTheFile();
                 }
 
                 if ((uint)index >= (uint)Length)
                 {
-                    throw OutOfRange();
+                    throw MalformedPdfException.OffsetOutsideTheFile();
                 }
 
                 return GetPage(index / PageSize)[index % PageSize];
@@ -74,7 +72,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             if (start < 0 || length < 0 || start + (long)length > Length)
             {
-                throw OutOfRange();
+                throw MalformedPdfException.OffsetOutsideTheFile();
             }
 
             if (_array is not null)
@@ -96,7 +94,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             if (start < 0 || start > Length)
             {
-                throw OutOfRange();
+                throw MalformedPdfException.OffsetOutsideTheFile();
             }
 
             if (_array is not null)
@@ -172,9 +170,6 @@ namespace DevOnBike.Heimdall.PdfSigning
                 position += read;
             }
         }
-
-        /// <summary>Offsets come from the (possibly hostile) file, so an offset outside it means a malformed file.</summary>
-        private static FormatException OutOfRange() => new("Malformed PDF: an offset points outside the file.");
 
         private void CopyChunk(int position, Span<byte> destination)
         {

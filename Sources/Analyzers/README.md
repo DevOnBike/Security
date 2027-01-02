@@ -13,7 +13,7 @@ and it does not appear in the SBOM of the package.
 | `HMD001` | an `async void` method, local function or lambda | the exception has no task to surface in and ends the process of the caller |
 | `HMD002` | a thread that blocks on a task (`.Wait()`, `.Result`, `.GetAwaiter().GetResult()`, `Task.WaitAll`, `Task.WaitAny`) | a library cannot know the context of its caller; the caller hangs with no exception |
 | `HMD003` | an interpolated string that depends on the culture of the machine | a PDF object, a stored record or the input of a hash gets a decimal comma on a machine with another culture |
-| `HMD004` | a `catch` block that throws a new exception without the caught one | the library translates exceptions into documented types; without the inner exception the cause is gone |
+| `HMD004` | a `catch` block that throws a new exception without the caught one; also one that a static method of an exception type makes (`throw MalformedPdfException.InvalidPrev()`, or a call of its `ThrowIf...` in the block), when the type can hold a cause | the library translates exceptions into documented types; without the inner exception the cause is gone |
 | `HMD005` | `condition ? value : default` that goes into a nullable value type | `default` is the zero value there and not `null`, so "not set" becomes a real value |
 | `HMD006` | a new ordinary `byte[]` (`new byte[n]`, or a call of the platform or of another library that returns one) for a local, field, property, parameter or return value that is a secret by its name (`key`, `secret`, `seed`, `password`, `ikm`, `dek`, `kek` and similar) | the garbage collector moves an ordinary array and leaves the earlier bytes behind, so a wipe clears one copy of two; `SecretBytes` and `SafeByteArray.Create` give a buffer that never moves |
 | `HMD007` | a `SafeByteArray`, a `SafeByteSpan` or a `SecretAccess` that is made and that no `using` holds: `new` (also `new(...)` with the type on the left), `SafeByteArray.Create`, `Open()`, a call or a property that gives one, and the `await` of a task that gives one | the first two are structs without a finalizer, so the wipe is the call of `Dispose`; the third is an open read of a secret, and its `Dispose` ends the read. Only `using` makes that call on every path |
@@ -25,11 +25,13 @@ and it does not appear in the SBOM of the package.
 | `HMD013` | a method or a local function with the name `Try...` that does not return `bool` (or a task of `bool`) | the name is the Try pattern of the platform: the caller writes `if (TryX(...))`. A method that returns an object or `null` under that name is read wrongly |
 | `HMD014` | a method, an accessor or a local function that returns `null` (the literal, or `default` of a reference type, also in a branch of `?:`, an arm of a `switch` expression and the right side of `??`) and whose return type is not nullable | the caller reads the type and not the body. `T?` makes the compiler ask the caller for the check |
 | `HMD015` | a class, a record or a struct whose `[DebuggerDisplay]` holds something else than the name of one private property or field of the type itself (`"{DebuggerDisplay,nq}"`) | the compiler does not read that text: a changed name fails in the debugger only. A private property is ordinary code, and it is the one place to read for what a debugger shows of an object with a secret |
+| `HMD016` | `new` of an exception type that this assembly does not declare; not for `ArgumentException` with its derived types and `ObjectDisposedException`, and not for a cause that an exception type gives to another one | the types of `Sources/Main/Exceptions` name the failure in the words of this library and hold the texts. It also finds `throw new("...")`, which is a plain `System.Exception` and looks like something else inside an exception type |
+| `HMD017` | an exception type with a constructor that is not private, or with a method that other code can call and that has a `string` parameter with the name `message` or `text` | the texts of an exception are in one file: two places cannot say the same failure in two ways, and a review of what an exception tells an attacker reads one file |
 
-All fifteen are errors in `Sources/Main` (`WarningsAsErrors` in `Sources/Main/Main.csproj`). `HMD012` and `HMD013` (the
+All seventeen are errors in `Sources/Main` (`WarningsAsErrors` in `Sources/Main/Main.csproj`). `HMD012` and `HMD013` (the
 form of a method) and `HMD015` are errors in the tests and in the benchmark project too. The other
-twelve are switched off there (`NoWarn`): test code blocks on tasks, holds keys in ordinary arrays and does not turn
-nullable reference types on.
+fourteen are switched off there (`NoWarn`): test code blocks on tasks, holds keys in ordinary arrays, raises exceptions
+of the platform and does not turn nullable reference types on.
 
 `HMD014` is one half of a pair. The other half is the compiler: `Sources/Main` has `<Nullable>enable</Nullable>`, and
 a warning of that analysis is an error there. The compiler finds a `null` that goes through a variable; the rule also
@@ -130,3 +132,10 @@ only: a user of the package does not get them.
 - `HMD015` reads the attribute on a class, a record and a struct. It does not read it on an enum, a delegate or an
   assembly, which cannot declare the member, or on a property or a field. It does not read what the private member
   gives: that it shows no secret is for the review.
+- `HMD004` does not read the two branches of `throw x ? A() : B()`.
+- `HMD016` reads `new` with the name of a type, or `throw new(...)`. It does not find `new T()` of a type parameter, or an
+  exception that an exception type gives to another method before it throws it. It does not find an exception that a method of the platform or of Bouncy Castle raises or makes
+  (`ThrowIfNullOrEmpty`, `Task.FromException` with an exception from another place), and it does not decide whether an
+  argument error is the right type for the failure.
+- `HMD017` reads names. A `string` parameter with another name that holds a whole text is not found, and neither is a text
+  that comes in another type (`FormattableString`) or through a conversion operator.

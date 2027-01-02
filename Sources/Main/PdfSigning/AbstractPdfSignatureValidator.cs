@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
 namespace DevOnBike.Heimdall.PdfSigning
@@ -65,7 +66,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                                                   or IOException or InvalidOperationException)
             {
                 // the file is the untrusted party: whatever arithmetic or lookup it broke, the document is malformed
-                throw new FormatException("Malformed PDF: the document structure could not be read.", exception);
+                throw MalformedPdfException.NotReadable(exception);
             }
         }
 
@@ -82,10 +83,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             var signatures = structure.ReadSignatures(acroForm);
 
-            if (signatures.Count > PdfLimits.MaxSignatures)
-            {
-                throw new FormatException($"Malformed PDF: more than {PdfLimits.MaxSignatures} signatures.");
-            }
+            MalformedPdfException.ThrowIfTooManySignatures(signatures.Count > PdfLimits.MaxSignatures);
 
             var results = signatures.Select(s => ValidateOne(pdf, s.FieldName, s.Signature, options)).ToList();
 
@@ -170,11 +168,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         private static void CheckLength(long length, long maxLength)
         {
-            if (length > maxLength)
-            {
-                throw new FormatException(
-                    $"The PDF is larger than {nameof(PdfValidationOptions)}.{nameof(PdfValidationOptions.MaxDocumentLength)} ({maxLength} bytes).");
-            }
+            MalformedPdfException.ThrowIfLarger(length > maxLength, maxLength);
         }
 
         /// <summary>
@@ -768,7 +762,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                         PdfSigningAttributes.Sha256Oid => HashAlgorithmName.SHA256,
                         PdfSigningAttributes.Sha384Oid => HashAlgorithmName.SHA384,
                         PdfSigningAttributes.Sha512Oid => HashAlgorithmName.SHA512,
-                        _ => throw new NotSupportedException($"signingCertificateV2 uses the unsupported hash {oid}")
+                        _ => throw UnsupportedAlgorithmException.HashOfSigningCertificate(oid)
                     };
                 }
 

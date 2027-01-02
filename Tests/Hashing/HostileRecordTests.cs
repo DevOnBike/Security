@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Hashing;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.Extensions.Options;
@@ -233,7 +234,7 @@ namespace DevOnBike.Security.Tests.Hashing
             Assert.NotNull(Pbkdf2(o => o.Delimiter = ':'));
             Assert.Throws<ArgumentException>(() => Pbkdf2(o => o.MaxHashSizeOnVerify = 100_000));
 
-            Assert.Throws<NotSupportedException>(() => new Pbkdf2PasswordHasher(Options.Create(new PasswordHasherOptions()), HashAlgorithmName.MD5, new DefaultRandom()));
+            Assert.Throws<UnsupportedAlgorithmException>(() => new Pbkdf2PasswordHasher(Options.Create(new PasswordHasherOptions()), HashAlgorithmName.MD5, new DefaultRandom()));
             Assert.Throws<ArgumentNullException>(() => new Pbkdf2PasswordHasher(null, HashAlgorithmName.SHA256, new DefaultRandom()));
             Assert.Throws<ArgumentNullException>(() => new Pbkdf2PasswordHasher(Options.Create(new PasswordHasherOptions()), HashAlgorithmName.SHA256, null));
         }

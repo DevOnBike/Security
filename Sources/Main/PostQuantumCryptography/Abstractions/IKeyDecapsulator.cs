@@ -1,4 +1,5 @@
 ﻿using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography.Abstractions
@@ -47,8 +48,8 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Abstractions
         /// <returns>The derived shared secret. Overwrite it after use.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="privateKey"/> or <paramref name="encapsulation"/> is <c>null</c>.</exception>
         /// <exception cref="ObjectDisposedException"><paramref name="privateKey"/>, or the vault of a sealed secret, is disposed.</exception>
-        /// <exception cref="System.Security.Cryptography.CryptographicException">A sealed secret, or the master key of its vault, is damaged.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the master key of the vault.</exception>
+        /// <exception cref="DamagedSecretException">A sealed secret, or the master key of its vault, is damaged.</exception>
+        /// <exception cref="SecretProtectionException">The system refused to open the master key of the vault.</exception>
         byte[] Decapsulate(ISecret privateKey, byte[] encapsulation)
         {
             return DecapsulationWithSecret.Decapsulate(this, privateKey, encapsulation);

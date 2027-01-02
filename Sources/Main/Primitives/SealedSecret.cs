@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using DevOnBike.Heimdall.Exceptions;
 using Microsoft.AspNetCore.DataProtection;
 namespace DevOnBike.Heimdall.Primitives
 {
@@ -45,8 +46,8 @@ namespace DevOnBike.Heimdall.Primitives
         /// </code>
         /// </summary>
         /// <exception cref="ObjectDisposedException">The secret or its vault is disposed.</exception>
-        /// <exception cref="System.Security.Cryptography.CryptographicException">The record or the master key is damaged.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
+        /// <exception cref="DamagedSecretException">The record or the master key is damaged.</exception>
+        /// <exception cref="SecretProtectionException">The system refused to open the pages of the master key.</exception>
         public SecretAccess Open()
         {
             var record = LiveRecord();
@@ -72,8 +73,8 @@ namespace DevOnBike.Heimdall.Primitives
         /// </summary>
         /// <exception cref="ArgumentException">The buffer has another length than the secret.</exception>
         /// <exception cref="ObjectDisposedException">The secret or its vault is disposed.</exception>
-        /// <exception cref="System.Security.Cryptography.CryptographicException">The record or the master key is damaged.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
+        /// <exception cref="DamagedSecretException">The record or the master key is damaged.</exception>
+        /// <exception cref="SecretProtectionException">The system refused to open the pages of the master key.</exception>
         public void WriteSecretIntoBuffer(ArraySegment<byte> buffer)
         {
             if (buffer.Count != Length)

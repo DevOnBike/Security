@@ -5,6 +5,7 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
@@ -50,7 +51,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var pdf = TestPdf.Create(trailerExtras: "/X " + new string('[', 50_000) + new string(']', 50_000));
 
-            Assert.Throws<FormatException>(() => signer.Sign(pdf, Options()));
+            Assert.Throws<MalformedPdfException>(() => signer.Sign(pdf, Options()));
         }
 
         [Theory]
@@ -59,7 +60,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var pdf = TestPdf.Create(trailerExtras: "/X " + new string('[', 50_000) + new string(']', 50_000));
 
-            Assert.Throws<FormatException>(() => validator.Validate(pdf));
+            Assert.Throws<MalformedPdfException>(() => validator.Validate(pdf));
         }
 
         [Theory]
@@ -68,7 +69,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var pdf = TestPdf.Create(trailerExtras: "/X " + string.Concat(Enumerable.Repeat("<< /K ", 30_000)) + string.Concat(Enumerable.Repeat(">> ", 30_000)));
 
-            Assert.Throws<FormatException>(() => validator.Validate(pdf));
+            Assert.Throws<MalformedPdfException>(() => validator.Validate(pdf));
         }
 
         [Theory]
@@ -83,9 +84,9 @@ namespace DevOnBike.Security.Tests.PdfSigning
         [Fact]
         public void Scanner_Should_RejectUnterminatedHexStringAndDeepNesting()
         {
-            Assert.Throws<FormatException>(() => new PdfScanner(Latin1("<ABCDEF"), 0).SkipValue());
-            Assert.Throws<FormatException>(() => new PdfScanner(Latin1(new string('[', 100_000)), 0).SkipValue());
-            Assert.Throws<FormatException>(() => new PdfScanner(Latin1(string.Concat(Enumerable.Repeat("<< /A ", 100_000))), 0).ReadDictionary());
+            Assert.Throws<MalformedPdfException>(() => new PdfScanner(Latin1("<ABCDEF"), 0).SkipValue());
+            Assert.Throws<MalformedPdfException>(() => new PdfScanner(Latin1(new string('[', 100_000)), 0).SkipValue());
+            Assert.Throws<MalformedPdfException>(() => new PdfScanner(Latin1(string.Concat(Enumerable.Repeat("<< /A ", 100_000))), 0).ReadDictionary());
         }
 
         // ---------------------------------------------------------------- lying /Size
@@ -158,7 +159,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var pdf = Latin1(Regex.Replace(Encoding.Latin1.GetString(TestPdf.CreateWithXrefStream()), @"/N \d+", "/N 2000000000"));
 
-            Assert.Throws<FormatException>(() => validator.Validate(pdf));
+            Assert.Throws<MalformedPdfException>(() => validator.Validate(pdf));
         }
 
         [Fact]
@@ -167,7 +168,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var dictionary = new PdfScanner(
                 Latin1("<< /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 2000000000 /Colors 3 /BitsPerComponent 16 >> >>"), 0).ReadDictionary();
 
-            Assert.Throws<FormatException>(() => PdfStreamDecoder.Decode(dictionary, Deflate(new byte[100])));
+            Assert.Throws<MalformedPdfException>(() => PdfStreamDecoder.Decode(dictionary, Deflate(new byte[100])));
         }
 
         // ---------------------------------------------------------------- decompression and table bombs
@@ -179,7 +180,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var structure = PdfStructure.Parse(pdf);
 
             // object 5 lives in object stream 4, which inflates to more than the per-stream limit
-            Assert.Throws<FormatException>(() => structure.ReadObject(new PdfRef(5, 0)));
+            Assert.Throws<MalformedPdfException>(() => structure.ReadObject(new PdfRef(5, 0)));
         }
 
         [Fact]
@@ -191,7 +192,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Assert.NotNull(structure.ReadObject(new PdfRef(7, 0)));
             Assert.NotNull(structure.ReadObject(new PdfRef(8, 0)));
-            Assert.Throws<FormatException>(() => structure.ReadObject(new PdfRef(9, 0)));
+            Assert.Throws<MalformedPdfException>(() => structure.ReadObject(new PdfRef(9, 0)));
         }
 
         [Fact]
@@ -199,7 +200,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var pdf = BuildWithHugeXrefIndex(PdfLimits.MaxXrefEntries + 1000);
 
-            Assert.Throws<FormatException>(() => PdfStructure.Parse(pdf));
+            Assert.Throws<MalformedPdfException>(() => PdfStructure.Parse(pdf));
         }
 
         /// <summary>
@@ -337,7 +338,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             }
 
             Assert.Equal(PdfLimits.MaxSignatures, Run(PdfLimits.MaxSignatures));
-            Assert.Throws<FormatException>(() => Run(PdfLimits.MaxSignatures + 1));
+            Assert.Throws<MalformedPdfException>(() => Run(PdfLimits.MaxSignatures + 1));
         }
 
         // ---------------------------------------------------------------- validator verdicts
@@ -551,10 +552,10 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 Assert.True(Assert.Single(validator.Validate(path, exact)).IsValid);
 
                 // one byte more than the limit is not
-                Assert.Throws<FormatException>(() => validator.Validate(signed, oneByteLess));
-                Assert.Throws<FormatException>(() => validator.Validate(new MemoryStream(signed), oneByteLess));
-                Assert.Throws<FormatException>(() => validator.Validate(new ForwardOnlyStream(signed), oneByteLess));
-                Assert.Throws<FormatException>(() => validator.Validate(path, oneByteLess));
+                Assert.Throws<MalformedPdfException>(() => validator.Validate(signed, oneByteLess));
+                Assert.Throws<MalformedPdfException>(() => validator.Validate(new MemoryStream(signed), oneByteLess));
+                Assert.Throws<MalformedPdfException>(() => validator.Validate(new ForwardOnlyStream(signed), oneByteLess));
+                Assert.Throws<MalformedPdfException>(() => validator.Validate(path, oneByteLess));
             }
             finally
             {
@@ -574,7 +575,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 // a stream that never ends; with claimsToBeShort it is seekable and says it holds 10 bytes
                 var stream = new EndlessStream(claimsToBeShort);
 
-                Assert.Throws<FormatException>(() => validator.Validate(stream, new PdfValidationOptions { MaxDocumentLength = limit }));
+                Assert.Throws<MalformedPdfException>(() => validator.Validate(stream, new PdfValidationOptions { MaxDocumentLength = limit }));
 
                 // the stream was not drained: at most the limit and one read buffer
                 Assert.InRange(stream.BytesGiven, limit, limit + 128 * 1024);
@@ -610,7 +611,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             {
                 var stream = new ClaimedLengthStream(3L * 1024 * 1024 * 1024);
 
-                Assert.Throws<FormatException>(() => validator.Validate(stream, new PdfValidationOptions { MaxDocumentLength = maxDocumentLength }));
+                Assert.Throws<MalformedPdfException>(() => validator.Validate(stream, new PdfValidationOptions { MaxDocumentLength = maxDocumentLength }));
             }
         }
 
@@ -1212,7 +1213,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             var forged = Latin1(updated.Remove(genuine.Index, genuine.Length).Insert(genuine.Index, entry));
 
-            Assert.Equal("Malformed PDF: invalid /Prev offset.", Assert.Throws<FormatException>(() => PdfStructure.Parse(forged)).Message);
+            Assert.Equal("Malformed PDF: invalid /Prev offset.", Assert.Throws<MalformedPdfException>(() => PdfStructure.Parse(forged)).Message);
         }
 
         [Fact]
@@ -1222,7 +1223,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var genuine = Assert.Single(Regex.Matches(hybrid, @"/XRefStm \d+"));
             var forged = Latin1(hybrid.Remove(genuine.Index, genuine.Length).Insert(genuine.Index, "/XRefStm 0"));
 
-            Assert.Equal("Malformed PDF: invalid /XRefStm offset.", Assert.Throws<FormatException>(() => PdfStructure.Parse(forged)).Message);
+            Assert.Equal("Malformed PDF: invalid /XRefStm offset.", Assert.Throws<MalformedPdfException>(() => PdfStructure.Parse(forged)).Message);
         }
 
         // /Colors, /BitsPerComponent and /Columns with the value 0 are read as their defaults (1, 8 and 1), as an
@@ -1411,7 +1412,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             if (refused)
             {
-                Assert.Throws<NotSupportedException>(() => new MicrosoftPdfSigner().Sign(pdf, Options()));
+                Assert.Throws<UnsupportedPdfException>(() => new MicrosoftPdfSigner().Sign(pdf, Options()));
             }
             else
             {
@@ -1527,7 +1528,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             {
                 action();
             }
-            catch (Exception exception) when (exception is FormatException or NotSupportedException)
+            catch (Exception exception) when (exception is MalformedPdfException or UnsupportedPdfException)
             {
                 // the documented ways to say "this is not a document I can work with"
             }

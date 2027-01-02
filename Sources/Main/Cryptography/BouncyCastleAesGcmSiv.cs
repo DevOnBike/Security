@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.AspNetCore.DataProtection;
@@ -97,7 +98,7 @@ namespace DevOnBike.Heimdall.Cryptography
             catch (InvalidCipherTextException e)
             {
                 // same exception family as the other AEAD implementations
-                throw new CryptographicException("Authentication tag mismatch.", e);
+                throw InvalidCiphertextException.TagMismatch(e);
             }
 
             return output; // decrypted data only

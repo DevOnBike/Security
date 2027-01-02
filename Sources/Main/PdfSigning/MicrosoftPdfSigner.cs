@@ -1,6 +1,7 @@
 using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
+using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
@@ -120,7 +121,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 }
             }
 
-            throw new NotSupportedException("Only RSA and ECDSA signing certificates are supported.");
+            throw UnsupportedAlgorithmException.SigningCertificateKey();
         }
 
         private static void WriteAlgorithm(AsnWriter writer, string oid, bool nullParameters)

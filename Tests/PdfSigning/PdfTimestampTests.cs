@@ -7,6 +7,7 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
@@ -214,7 +215,32 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             var client = CreateClient(bouncyCastle, authority);
 
-            Assert.ThrowsAny<CryptographicException>(() => client.GetTimestampToken(SHA256.HashData("x"u8), HashAlgorithmName.SHA256));
+            AssertRefused(bouncyCastle, () => client.GetTimestampToken(SHA256.HashData("x"u8), HashAlgorithmName.SHA256));
+        }
+
+        [Theory]
+        [MemberData(nameof(Clients))]
+        public async Task Client_Should_RefuseAnAnswerThatIsTooLarge(bool bouncyCastle)
+        {
+            var authority = NewAuthority();
+
+            authority.Mutate = _ => new byte[4 * 1024 * 1024];
+
+            var client = CreateClient(bouncyCastle, authority);
+            var imprint = SHA256.HashData("x"u8);
+
+            // the base class finds this, so both clients give the type of the library
+            Assert.Throws<InvalidTimestampException>(() => client.GetTimestampToken(imprint, HashAlgorithmName.SHA256));
+            await Assert.ThrowsAsync<InvalidTimestampException>(() => client.GetTimestampTokenAsync(imprint, HashAlgorithmName.SHA256));
+        }
+
+        // The Bouncy Castle client gives one type for each refused answer. The other client lets the exception of the
+        // platform through, so there only the base type is a promise.
+        private static void AssertRefused(bool bouncyCastle, Action request)
+        {
+            var error = Assert.ThrowsAny<CryptographicException>(request);
+
+            Assert.Equal(bouncyCastle, error is InvalidTimestampException);
         }
 
         [Theory]
@@ -297,7 +323,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             authority.Mode = FakeTimestampAuthority.Behavior.Reject;
 
-            Assert.ThrowsAny<CryptographicException>(() =>
+            AssertRefused(bouncyCastle, () =>
                 new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options(CreateClient(bouncyCastle, authority))));
         }
 
@@ -321,7 +347,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 SignatureSize = PdfSigningOptions.MinSignatureSize
             };
 
-            Assert.Throws<InvalidOperationException>(() => new MicrosoftPdfSigner().Sign(TestPdf.Create(), options));
+            Assert.Throws<PdfSignatureSizeException>(() => new MicrosoftPdfSigner().Sign(TestPdf.Create(), options));
         }
 
         // ---------------------------------------------------------------- the client checks the token it is given
@@ -443,7 +469,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             var client = CreateClient(bouncyCastle, authority);
 
-            Assert.ThrowsAny<CryptographicException>(() => client.GetTimestampToken(SHA256.HashData("x"u8), HashAlgorithmName.SHA256));
+            AssertRefused(bouncyCastle, () => client.GetTimestampToken(SHA256.HashData("x"u8), HashAlgorithmName.SHA256));
         }
 
         // ---------------------------------------------------------------- the client does not wait for ever
@@ -467,7 +493,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var bound = TimeSpan.FromSeconds(5);
             var stopwatch = Stopwatch.StartNew();
 
-            var synchronous = Assert.Throws<TaskCanceledException>(() => client.GetTimestampToken(imprint, HashAlgorithmName.SHA256));
+            var synchronous = Assert.Throws<TimestampTimeoutException>(() => client.GetTimestampToken(imprint, HashAlgorithmName.SHA256));
 
             Assert.True(stopwatch.Elapsed < bound, $"the synchronous call took {stopwatch.Elapsed}");
             Assert.IsType<TimeoutException>(synchronous.InnerException);
@@ -475,7 +501,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             stopwatch.Restart();
 
-            var asynchronous = await Assert.ThrowsAsync<TaskCanceledException>(() => client.GetTimestampTokenAsync(imprint, HashAlgorithmName.SHA256));
+            var asynchronous = await Assert.ThrowsAsync<TimestampTimeoutException>(() => client.GetTimestampTokenAsync(imprint, HashAlgorithmName.SHA256));
 
             Assert.True(stopwatch.Elapsed < bound, $"the asynchronous call took {stopwatch.Elapsed}");
             Assert.IsType<TimeoutException>(asynchronous.InnerException);
@@ -492,7 +518,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             var options = Options(CreateClient(bouncyCastle, authority, timeout: TimeSpan.FromMilliseconds(300)));
 
-            Assert.Throws<TaskCanceledException>(() => new MicrosoftPdfSigner().Sign(TestPdf.Create(), options));
+            Assert.Throws<TimestampTimeoutException>(() => new MicrosoftPdfSigner().Sign(TestPdf.Create(), options));
             Assert.False(authority.LastStallingBody.GaveUp);
         }
 
@@ -734,7 +760,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Assert.NotEmpty(CreateClient(bouncyCastle, new FakeTimestampAuthority(authority)).GetTimestampToken(imprint, HashAlgorithmName.SHA256));
 
             var client = CreateClient(bouncyCastle, new FakeTimestampAuthority(authority, presentedCertificate: presented));
-            var error = Assert.ThrowsAny<CryptographicException>(() => client.GetTimestampToken(imprint, HashAlgorithmName.SHA256));
+            var error = Assert.Throws<InvalidTimestampException>(() => client.GetTimestampToken(imprint, HashAlgorithmName.SHA256));
 
             Assert.Equal($"Invalid answer from the time-stamping authority: {expected}", error.Message);
         }
@@ -977,7 +1003,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 Mutate = answer => CmsForge.WithToken(answer, token => CmsForge.ReSignTimestampToken(token, certificate, protectedDigestOid: sha512))
             };
 
-            var error = Assert.ThrowsAny<CryptographicException>(() => CreateClient(true, authority).GetTimestampToken(imprint, HashAlgorithmName.SHA256));
+            var error = Assert.Throws<InvalidTimestampException>(() => CreateClient(true, authority).GetTimestampToken(imprint, HashAlgorithmName.SHA256));
 
             Assert.StartsWith("Invalid answer from the time-stamping authority: CMS exception: ", error.Message, StringComparison.Ordinal);
             Assert.DoesNotContain(error.Message, char.IsControl);

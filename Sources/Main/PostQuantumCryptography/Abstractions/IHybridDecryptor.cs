@@ -1,5 +1,6 @@
 ﻿using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography.Abstractions
@@ -25,7 +26,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Abstractions
         /// missing (<c>null</c>, as a deserializer leaves a field that the sender left out). Other faults are reported
         /// with other types, for example <see cref="ArgumentException"/> for a post-quantum encapsulation or a nonce
         /// that is missing or has the wrong length, <see cref="ArgumentNullException"/> for an argument that is
-        /// <c>null</c>, and <see cref="NotSupportedException"/> for a classical private key that is neither EC nor
+        /// <c>null</c>, and <see cref="UnsupportedAlgorithmException"/> for a classical private key that is neither EC nor
         /// X25519. Treat every exception as "not decrypted", and do not tell the sender which one it was.
         /// </para>
         /// </summary>
@@ -61,8 +62,9 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Abstractions
         /// <returns>The original plaintext data.</returns>
         /// <exception cref="ArgumentNullException">An argument is <c>null</c>.</exception>
         /// <exception cref="ObjectDisposedException">A secret, or the vault of a sealed secret, is disposed.</exception>
-        /// <exception cref="System.Security.Cryptography.CryptographicException">A sealed secret, or the master key of its vault, is damaged; also the cases of the other overload.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the master key of the vault.</exception>
+        /// <exception cref="DamagedSecretException">A sealed secret, or the master key of its vault, is damaged.</exception>
+        /// <exception cref="System.Security.Cryptography.CryptographicException">The cases of the other overload.</exception>
+        /// <exception cref="SecretProtectionException">The system refused to open the master key of the vault.</exception>
         byte[] Decrypt(
             IHybridCiphertext hybridCiphertext,
             ISecret classicalPrivateKey,

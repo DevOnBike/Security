@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.DataProtection;
+﻿using DevOnBike.Heimdall.Exceptions;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.Cryptography.Abstractions
 {
@@ -48,8 +49,8 @@ namespace DevOnBike.Heimdall.Cryptography.Abstractions
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="data"/> or <paramref name="privateKey"/> is <c>null</c>.</exception>
         /// <exception cref="ObjectDisposedException"><paramref name="privateKey"/>, or the vault of a sealed secret, is disposed.</exception>
-        /// <exception cref="System.Security.Cryptography.CryptographicException">A sealed secret, or the master key of its vault, is damaged.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the master key of the vault.</exception>
+        /// <exception cref="DamagedSecretException">A sealed secret, or the master key of its vault, is damaged.</exception>
+        /// <exception cref="SecretProtectionException">The system refused to open the master key of the vault.</exception>
         byte[] CreateSignature(byte[] data, ISecret privateKey)
         {
             return SigningWithSecret.Sign(this, data, privateKey);

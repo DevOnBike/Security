@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.PdfSigning.Abstractions
 {
@@ -21,7 +22,7 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
         /// the authority's certificate. Throws <see cref="CryptographicException"/> when the authority refuses or answers
         /// with something that does not belong to the request. The clients of this library also throw
         /// <see cref="HttpRequestException"/> when the authority answers with an HTTP error status,
-        /// <see cref="TaskCanceledException"/> (with a <see cref="TimeoutException"/> inside) when the authority does not
+        /// <see cref="TimestampTimeoutException"/> (with a <see cref="TimeoutException"/> inside) when the authority does not
         /// answer completely within the client's time limit, and
         /// <see cref="ArgumentException"/> when the imprint does not have the length of a digest of that algorithm.
         /// </summary>

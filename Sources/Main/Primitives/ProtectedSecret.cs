@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Diagnostics;
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Exceptions;
 using Microsoft.AspNetCore.DataProtection;
 namespace DevOnBike.Heimdall.Primitives
 {
@@ -76,7 +77,7 @@ namespace DevOnBike.Heimdall.Primitives
         /// valid during the call only and holds zeros at its start.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is below 1.</exception>
-        /// <exception cref="InvalidOperationException">The system did not give a protection of <see cref="ProtectedSecretOptions.Required"/>, or refused to take the write access away.</exception>
+        /// <exception cref="SecretProtectionException">The system did not give a protection of <see cref="ProtectedSecretOptions.Required"/>, or refused to take the write access away.</exception>
         /// <exception cref="OutOfMemoryException">The process has no memory for the length.</exception>
         public static ProtectedSecret Create<TState>(int length, TState state, SpanAction<byte, TState> initializer, ProtectedSecretOptions? options = null)
         {
@@ -103,7 +104,7 @@ namespace DevOnBike.Heimdall.Primitives
         /// cannot take back the copies that the source had before.
         /// </summary>
         /// <exception cref="ArgumentException"><paramref name="secret"/> is empty.</exception>
-        /// <exception cref="InvalidOperationException">The system did not give a protection of <see cref="ProtectedSecretOptions.Required"/>.</exception>
+        /// <exception cref="SecretProtectionException">The system did not give a protection of <see cref="ProtectedSecretOptions.Required"/>.</exception>
         public static ProtectedSecret Create(ReadOnlySpan<byte> secret, ProtectedSecretOptions? options = null)
         {
             if (secret.IsEmpty)
@@ -129,7 +130,7 @@ namespace DevOnBike.Heimdall.Primitives
 
         /// <summary>Makes a secret of <paramref name="length"/> random bytes of the operating system, for a new key.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is below 1.</exception>
-        /// <exception cref="InvalidOperationException">The system did not give a protection of <see cref="ProtectedSecretOptions.Required"/>.</exception>
+        /// <exception cref="SecretProtectionException">The system did not give a protection of <see cref="ProtectedSecretOptions.Required"/>.</exception>
         public static ProtectedSecret CreateRandom(int length, ProtectedSecretOptions? options = null)
         {
             return Create(length, 0, static (bytes, _) => RandomNumberGenerator.Fill(bytes), options);
@@ -141,7 +142,7 @@ namespace DevOnBike.Heimdall.Primitives
         /// closed ones. Several threads can read at one time; a reader can call this method again.
         /// </summary>
         /// <exception cref="ObjectDisposedException">The secret was disposed.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to give access to the pages.</exception>
+        /// <exception cref="SecretProtectionException">The system refused to give access to the pages.</exception>
         public TResult Expose<TState, TResult>(TState state, SecretReader<TState, TResult> reader)
         {
             ArgumentNullException.ThrowIfNull(reader);
@@ -160,7 +161,7 @@ namespace DevOnBike.Heimdall.Primitives
 
         /// <summary>Copies the secret into <paramref name="buffer"/>, which must have the length of the secret and is the caller's to wipe.</summary>
         /// <exception cref="ArgumentException"><paramref name="buffer"/> has another length than the secret.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to give access to the pages.</exception>
+        /// <exception cref="SecretProtectionException">The system refused to give access to the pages.</exception>
         /// <exception cref="ObjectDisposedException">The secret was disposed.</exception>
         public void WriteSecretIntoBuffer(ArraySegment<byte> buffer)
         {
@@ -215,10 +216,7 @@ namespace DevOnBike.Heimdall.Primitives
 
             var missing = options.Required & ~store.Protection;
 
-            if (missing != SecretProtection.None)
-            {
-                throw new InvalidOperationException("The operating system did not give a protection that the options require: " + missing.ToString() + ".");
-            }
+            SecretProtectionException.ThrowIfMissing(missing);
 
             return new ProtectedSecret(store, length);
         }

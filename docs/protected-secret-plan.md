@@ -149,10 +149,10 @@ the rest of the library sees (`ISecret`) exists already.
 | `Create`, `CreateRandom` | `ArgumentOutOfRangeException` | `length` below 1 |
 | `Create` (span) | `ArgumentException` | empty span |
 | `Create`, `Expose` | `ArgumentNullException` | no delegate |
-| `Create`, `CreateRandom` | `InvalidOperationException` | a protection of `Required` is missing (the message names it), or the system refused to take the write access away |
+| `Create`, `CreateRandom` | `SecretProtectionException` | a protection of `Required` is missing (the message names it), or the system refused to take the write access away |
 | `Create`, `CreateRandom` | `OutOfMemoryException` | the process has no memory for the length; the class sets no upper limit |
 | `Expose`, `WriteSecretIntoBuffer` | `ObjectDisposedException` | after `Dispose` |
-| `Expose`, `WriteSecretIntoBuffer` | `InvalidOperationException` | the system refused to open the pages; the reader count is not changed |
+| `Expose`, `WriteSecretIntoBuffer` | `SecretProtectionException` | the system refused to open the pages; the reader count is not changed |
 | `WriteSecretIntoBuffer` | `ArgumentException` | the buffer has another length than the secret |
 | any | the exception of the caller's delegate | unchanged; after a failed `Create` the pages are wiped and freed |
 
@@ -348,7 +348,7 @@ load in full on 2027-01-02, so that sentence is also from knowledge.
 | Where the pre-key is | Memory that is left out of core dumps | One `ProtectedSecret`: no access between two uses, lock and dump mark as the system gives them |
 | Key of the cipher | Hash of the pre-key | HKDF-SHA-512: extract over the whole pre-key with the salt of the record (32 random bytes), expand to 44 bytes with the label `DevOnBike.Heimdall.SecretVault.v1`; 32 bytes are the key, 12 the nonce |
 | Cipher | AES-256-CTR, no authentication | AES-256-GCM, tag of 16 bytes |
-| A damaged record | A padding check | `CryptographicException`; the destination holds zeros |
+| A damaged record | A padding check | `DamagedSecretException`; the destination holds zeros |
 | After a use | A new pre-key and a new encryption | The record stays as it is; the buffers of the use are wiped |
 
 Why authenticated: a changed bit in a record (a memory error, Rowhammer) must not give a key that differs in one
@@ -375,8 +375,8 @@ length. It takes four pages of the lock limit, once. The secret of the caller is
 
 Exceptions: `ArgumentException` (an empty span, a span that is too long, a buffer of another length),
 `ArgumentOutOfRangeException` (a length below 1 or above the maximum), `ArgumentNullException` (a delegate),
-`ObjectDisposedException` (the secret or the vault), `CryptographicException` (a damaged record or pre-key),
-`InvalidOperationException` (`Create`: a required protection is missing), `PlatformNotSupportedException` (`Create`:
+`ObjectDisposedException` (the secret or the vault), `DamagedSecretException` (a damaged record or pre-key),
+`SecretProtectionException` (`Create`: a required protection is missing), `UnsupportedPlatformException` (`Create`:
 no AES-GCM).
 
 No pair of implementations: the class is a holder and not a primitive, and a record never leaves the process, so
@@ -463,6 +463,6 @@ Not tested: a platform without AES-GCM; macOS (no run of the `mac` job after thi
 - A refused lock does not refuse the secret: the secret is made and `Protection` reports the missing lock. A caller
   that needs the lock sets `Required`.
 - One default for all platforms: no access at rest. On Windows and macOS that default means no lock.
-- One exception type, `InvalidOperationException`, for a missing required protection and for a system that refuses a
+- One exception type, `SecretProtectionException` (an `InvalidOperationException`), for a missing required protection and for a system that refuses a
   change of protection.
 - No upper limit on the length.

@@ -1,10 +1,12 @@
+using DevOnBike.Heimdall.Exceptions;
+
 namespace DevOnBike.Heimdall.PdfSigning
 {
     /// <summary>
     /// Bounds applied while reading PDF files, which may come from untrusted parties. A file that exceeds one of
-    /// them is rejected with <see cref="FormatException"/> instead of exhausting stack, memory or CPU. The bounds on a
+    /// them is rejected with <see cref="MalformedPdfException"/> instead of exhausting stack, memory or CPU. The bounds on a
     /// public key are the exception: a key above them makes a signature or a time stamp invalid, with the reason in the
-    /// result, and makes a time-stamp client raise <see cref="System.Security.Cryptography.CryptographicException"/>.
+    /// result, and makes a time-stamp client raise <see cref="InvalidTimestampException"/>.
     /// </summary>
     internal static class PdfLimits
     {

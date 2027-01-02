@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PostQuantumCryptography;
 
 namespace DevOnBike.Security.Tests.Pqc
@@ -151,7 +152,7 @@ namespace DevOnBike.Security.Tests.Pqc
             var cms = new MlKemEnvelopedCms();
             var enveloped = cms.Encrypt(recipient, new byte[42]);
 
-            Assert.ThrowsAny<CryptographicException>(() => cms.Decrypt(enveloped, bystander));
+            Assert.Throws<InvalidCiphertextException>(() => cms.Decrypt(enveloped, bystander));
             Assert.Equal(new byte[42], cms.Decrypt(enveloped, recipient));
         }
 
@@ -189,7 +190,7 @@ namespace DevOnBike.Security.Tests.Pqc
             var cms = new MlKemEnvelopedCms();
 
             Assert.Equal(plaintext, cms.Decrypt(encoded, recipient));
-            Assert.ThrowsAny<CryptographicException>(() => cms.Decrypt(encoded, bystander));
+            Assert.Throws<InvalidCiphertextException>(() => cms.Decrypt(encoded, bystander));
             Assert.ThrowsAny<CryptographicException>(() => cms.Decrypt(encoded, keyTransport));
         }
 

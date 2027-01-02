@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
 
@@ -40,7 +41,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <para>
         /// A secret that is not the private key of the certificate raises <see cref="ArgumentException"/>, after the
         /// signer has started to write its output. An EC key must name its curve; curve parameters in place of the name
-        /// are refused. A certificate whose key is neither RSA nor ECDSA raises <see cref="NotSupportedException"/>, and a
+        /// are refused. A certificate whose key is neither RSA nor ECDSA raises <see cref="UnsupportedAlgorithmException"/>, and a
         /// secret that cannot be read keeps its own exception, for example <see cref="ObjectDisposedException"/>. A key in
         /// the key store of the system or in a hardware token cannot be given here: use the certificate alone.
         /// </para>
@@ -98,7 +99,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         /// <summary>
         /// Bytes reserved for the DER-encoded signature. Raise it when embedding long certificate chains;
-        /// signing fails with <see cref="InvalidOperationException"/> if the signature does not fit.
+        /// signing fails with <see cref="PdfSignatureSizeException"/> if the signature does not fit.
         /// </summary>
         public int SignatureSize { get; init; } = 16384;
 

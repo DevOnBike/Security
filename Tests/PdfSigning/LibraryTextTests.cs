@@ -11,6 +11,9 @@ namespace DevOnBike.Security.Tests.PdfSigning
     /// </summary>
     public sealed class LibraryTextTests
     {
+        // the message of an exception, the text of a chain status, and a whole exception inside a text
+        private const string OutsideTheRule = @"\.Message\b|\bStatusInformation\b|\.ToString\(\)\s*\}""|\{(exception|ex|cause)\}";
+
         [Theory]
         [InlineData(null, "")]
         [InlineData("", "")]
@@ -58,14 +61,15 @@ namespace DevOnBike.Security.Tests.PdfSigning
         [Fact]
         public void ThePdfClasses_Should_TakeATextOfALibrary_OnlyThroughTheRule()
         {
-            var directory = Path.Combine(InteropBoundaryTests.LibraryDirectory(), "PdfSigning");
-            var sources = Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
+            // the exception types hold their texts themselves, so the search reads their folder too
+            string[] directories = ["PdfSigning", "Exceptions"];
+            var sources = directories.SelectMany(x => Directory.EnumerateFiles(Path.Combine(InteropBoundaryTests.LibraryDirectory(), x), "*.cs", SearchOption.AllDirectories))
                 .Where(path => Path.GetFileName(path) != "LibraryText.cs")
                 .ToList();
 
             // control: the search reads the files that hold the known places
             Assert.Contains(sources, path => Path.GetFileName(path) == "AbstractPdfSignatureValidator.cs");
-            Assert.Contains(sources, path => Path.GetFileName(path) == "BouncyCastleTimestampClient.cs");
+            Assert.Contains(sources, path => Path.GetFileName(path) == "InvalidTimestampException.cs");
 
             var found = new List<string>();
             var viaTheRule = 0;
@@ -76,7 +80,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
                 viaTheRule += Regex.Matches(code, @"LibraryText\.(Of|OneLine)\(").Count;
 
-                foreach (Match match in Regex.Matches(code, @"\.Message\b|\bStatusInformation\b|\.ToString\(\)\s*\}""|\{(exception|ex)\}"))
+                foreach (Match match in Regex.Matches(code, OutsideTheRule))
                 {
                     var before = code[Math.Max(0, match.Index - 40)..match.Index];
 
@@ -91,7 +95,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Assert.True(found.Count == 0, "a text of a library goes into a text of ours without LibraryText: " + string.Join(" | ", found));
 
-            // control: the places exist (5 in the shared validator, 1 chain status, 1 sub-filter, 2 and 2 in the subclasses, 2 in the client)
+            // control: the places exist (5 in the shared validator, 1 chain status, 1 sub-filter, 2 and 2 in the subclasses, 1 in InvalidTimestampException, 1 in UnsupportedPdfException)
             Assert.Equal(13, viaTheRule);
         }
 
@@ -100,11 +104,13 @@ namespace DevOnBike.Security.Tests.PdfSigning
         [InlineData("errors.Add($\"failed: {exception.Message}\");", true)]
         [InlineData("var text = status.StatusInformation.Trim();", true)]
         [InlineData("errors.Add($\"failed: {exception}\");", true)]
+        [InlineData("return new($\"Malformed PDF: {cause}\", cause);", true)]
+        [InlineData("return new(\"Malformed PDF.\", cause);", false)]
         [InlineData("errors.Add($\"failed: {LibraryText.Of(exception)}\");", false)]
         [InlineData("var imprint = token.TimeStampInfo.MessageImprintAlgOid;", false)]
         public void TheSearch_Should_ReportAMessageOutsideTheRule(string line, bool reported)
         {
-            Assert.Equal(reported, Regex.IsMatch(line, @"\.Message\b|\bStatusInformation\b|\.ToString\(\)\s*\}""|\{(exception|ex)\}"));
+            Assert.Equal(reported, Regex.IsMatch(line, OutsideTheRule));
         }
     }
 }

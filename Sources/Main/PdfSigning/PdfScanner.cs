@@ -1,4 +1,5 @@
 using System.Text;
+using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
@@ -159,10 +160,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         public void Expect(string literal)
         {
-            if (!Peek(literal))
-            {
-                throw new FormatException($"Malformed PDF: expected '{literal}' at offset {Position}.");
-            }
+            MalformedPdfException.ThrowIfNotFound(!Peek(literal), literal, Position);
 
             Position += literal.Length;
         }
@@ -175,10 +173,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             SkipWhitespace();
 
-            if (AtEnd)
-            {
-                throw new FormatException("Malformed PDF: unexpected end of file.");
-            }
+            MalformedPdfException.ThrowIfEndOfFile(AtEnd);
 
             var b = _data[Position];
 
@@ -217,10 +212,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                     Position++;
                 }
 
-                if (Position >= _data.Length)
-                {
-                    throw new FormatException("Malformed PDF: unterminated hexadecimal string.");
-                }
+                MalformedPdfException.ThrowIfHexStringDoesNotEnd(Position >= _data.Length);
 
                 return ++Position;
             }
@@ -247,7 +239,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                     }
                 }
 
-                throw new FormatException("Malformed PDF: unterminated string.");
+                throw MalformedPdfException.StringDoesNotEnd();
             }
 
             if (b == (byte)'[')
@@ -261,10 +253,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                     {
                         SkipWhitespace();
 
-                        if (AtEnd)
-                        {
-                            throw new FormatException("Malformed PDF: unterminated array.");
-                        }
+                        MalformedPdfException.ThrowIfArrayDoesNotEnd(AtEnd);
 
                         if (_data[Position] == (byte)']')
                         {
@@ -294,10 +283,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             var token = ReadToken();
 
-            if (token.Length == 0)
-            {
-                throw new FormatException($"Malformed PDF: unexpected byte at offset {Position}.");
-            }
+            MalformedPdfException.ThrowIfUnexpectedByte(token.Length == 0, Position);
 
             if (int.TryParse(token, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _))
             {
@@ -327,7 +313,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 _nesting--;
 
-                throw new FormatException($"Malformed PDF: arrays and dictionaries are nested more than {PdfLimits.MaxNesting} levels deep.");
+                throw MalformedPdfException.NestedTooDeep();
             }
         }
 
@@ -359,10 +345,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                         return new PdfDictionary(_data, start, Position, entries);
                     }
 
-                    if (AtEnd || _data[Position] != (byte)'/')
-                    {
-                        throw new FormatException($"Malformed PDF: dictionary key expected at offset {Position}.");
-                    }
+                    MalformedPdfException.ThrowIfNoDictionaryKey(AtEnd || _data[Position] != (byte)'/', Position);
 
                     var keyStart = Position;
                     SkipValue();

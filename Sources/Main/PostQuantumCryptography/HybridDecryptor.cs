@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.Primitives;
 using Microsoft.AspNetCore.DataProtection;
@@ -96,10 +97,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             // secret exists: a missing payload is the shortest payload, and it gets the answer of a short one. (A
             // missing encapsulation or nonce is refused by the step that reads it, with the type that the interface
             // states for a wrong length.)
-            if (ciphertext is null)
-            {
-                throw new CryptographicException("The payload of the ciphertext is missing.");
-            }
+            InvalidCiphertextException.ThrowIfNoPayload(ciphertext is null);
 
             var classicalSecret = agree(classicalEncapsulation);
 
@@ -115,10 +113,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
                 var cipherLength = ciphertext.Length - HybridEncryptor.TagSizeInBytes;
 
-                if (cipherLength < 0)
-                {
-                    throw new CryptographicException("Ciphertext is shorter than the authentication tag.");
-                }
+                InvalidCiphertextException.ThrowIfShorterThanTag(cipherLength < 0);
 
                 // one buffer for both attempts: a forged ciphertext must not cost a second allocation of its size
                 var plaintext = new byte[cipherLength];

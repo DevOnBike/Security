@@ -3,6 +3,7 @@ using DevOnBike.Heimdall;
 using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.Cryptography.Contracts;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PostQuantumCryptography;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
@@ -157,14 +158,14 @@ namespace DevOnBike.Security.Tests
             IKeyDerivationFunction kdf = wrong;
             var destination = new byte[32];
 
-            Assert.Throws<CryptographicException>(() => kdf.DeriveKey(new byte[32], destination, "label"u8, "context"u8));
+            Assert.Throws<UnusableKeyException>(() => kdf.DeriveKey(new byte[32], destination, "label"u8, "context"u8));
             Assert.All(destination, b => Assert.Equal(0, b));
             Assert.All(wrong.LastReturned, b => Assert.Equal(0, b));
 
             using var key = new Secret(RandomNumberGenerator.GetBytes(AbstractStreamingAesGcm.KeySizeInBytes));
             using var output = new MemoryStream();
 
-            Assert.Throws<CryptographicException>(() => new MicrosoftStreamingAesGcm(wrong).Encrypt(key, new MemoryStream(new byte[10]), output));
+            Assert.Throws<UnusableKeyException>(() => new MicrosoftStreamingAesGcm(wrong).Encrypt(key, new MemoryStream(new byte[10]), output));
         }
 
         // The streaming classes derive their sub-key through the new overload. With a key derivation function of a caller

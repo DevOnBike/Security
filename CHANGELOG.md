@@ -10,7 +10,8 @@ HEIM-2027-003 in `compliance/cra/registers/vulnerabilities.md`), and for four fi
 release with what the review of those fixes found (HEIM-2027-004 to HEIM-2027-006, and the PDF entry on the content
 type under "Security", which has no register entry). No data format changed: 11.3.0 reads what 11.2.0
 wrote, and 11.2.0 reads what 11.3.0 writes. The version is a minor one because it also adds public classes:
-`SecretVault` with `SealedSecret` (under "Added"). No version 11.2.1 exists.
+`SecretVault` with `SealedSecret`, and the exception types of the library (under "Added"). No version 11.2.1
+exists.
 
 ### Read before you update
 
@@ -138,10 +139,19 @@ first one stops a build, and the second and the third one can.
 - **`MlKemEnvelopedCms.Decrypt` uses the key of the given certificate only** (`net11.0`, experimental). An envelope
   that has no ML-KEM recipient for that certificate raises `CryptographicException`. Before, the platform also
   searched the certificate stores of the user and of the machine, and decrypted for any recipient whose key it found.
+- **The exact type of many exceptions is another one.** The library raises types of its own (the table is under "Added").
+  A `catch` of the earlier type works as before, because each new type derives from it. The texts are the same but for
+  two: the name of a stream filter that a document gives is now one line of at most 300 characters in the text, and
+  `BouncyCastleTimestampClient` no longer says that the authority granted a request that it refused. Code that
+  compares the exact type does not find it any more: `exception.GetType() == typeof(FormatException)`, a test with
+  `Assert.Throws<FormatException>` (use `Assert.ThrowsAny` or the new type), and a log filter or an alert that looks
+  for the name of the earlier type.
+- `AsymmetricPublicKey.Create` and `AsymmetricPrivateKey.Create` raise `ArgumentNullException` for a missing key
+  object of Bouncy Castle of each type. For ML-KEM, ML-DSA, SLH-DSA and EC keys it was a `NullReferenceException`.
 - **A key derivation function of your own must return the length it is asked for.** This applies to an
   implementation of `IKeyDerivationFunction` that has only the overload with `outputLength`, given to the streaming
   AEAD or to `PqcEnvelopedCryptoService`. When it returns a key of another length, they raise
-  `CryptographicException`. Before, a shorter key was used as it was (16 bytes gave AES-128). The key derivation
+  `UnusableKeyException`, which is a `CryptographicException`. Before, a shorter key was used as it was (16 bytes gave AES-128). The key derivation
   functions of this library are not affected.
 
 ### Security
@@ -192,6 +202,31 @@ first one stops a build, and the second and the third one can.
 
 ### Added
 
+- **The library has exception types of its own**, in the namespace `DevOnBike.Heimdall.Exceptions` (owner's order of
+  2027-01-02). Each one derives from the type of the platform for that kind of failure, which is the type that 11.2.0
+  raised where it had the failure already:
+
+  | Type | Derives from | Raised for |
+  |---|---|---|
+  | `MalformedPdfException` | `FormatException` | a document that is damaged, is not a PDF, or exceeds a limit |
+  | `UnsupportedPdfException` | `NotSupportedException` | an encrypted document, a certification that allows no changes, a stream filter that is not supported |
+  | `PdfSignatureSizeException` | `InvalidOperationException` | a signature that is longer than `PdfSigningOptions.SignatureSize` |
+  | `InvalidTimestampException` | `CryptographicException` | an answer of a time-stamping authority that is not a valid time stamp, where the library finds the defect (`MicrosoftTimestampClient` lets the platform find most of them) |
+  | `TimestampTimeoutException` | `TaskCanceledException` | no complete answer within `RequestTimeout` |
+  | `InvalidCiphertextException` | `CryptographicException` | a ciphertext that is changed, not complete or for another key |
+  | `UnusableKeyException` | `CryptographicException` | a certificate without an ML-KEM private key, a private key above 64 KB, a derived key of a wrong length |
+  | `UnsupportedAlgorithmException` | `NotSupportedException` | an algorithm or a key type that the library does not support |
+  | `UnsupportedPlatformException` | `PlatformNotSupportedException` | an algorithm that the system does not have |
+  | `SecretProtectionException` | `InvalidOperationException` | a protection of `SecretVaultOptions.Required` that the system did not give |
+  | `DamagedSecretException` | `CryptographicException` | a sealed secret or a master key that was changed in memory |
+
+  Only the library makes them: they have no public constructor. An error in an argument is an `ArgumentException` or a
+  type that derives from it, and a use after `Dispose` is an `ObjectDisposedException`, as before. The platform and
+  Bouncy Castle also raise exceptions of their own that the library lets through. An example is the
+  `AuthenticationTagMismatchException` of the `Microsoft...` ciphers, where the `BouncyCastle...` ciphers raise
+  `InvalidCiphertextException`; `CryptographicException` is the base type of both. `BouncyCastleChaCha20Poly1305`,
+  `BouncyCastleXChaCha20Poly1305` and `BouncyCastleAesKeyWrap` still raise the exception of Bouncy Castle
+  (`Org.BouncyCastle.Crypto.InvalidCipherTextException`, with a capital T), which is not a `CryptographicException`.
 - `PdfValidationOptions.TrustedTimestampCertificates`.
 - `RequestTimeout` on the time-stamp clients (`AbstractTimestampClient`).
 - `AbstractStreamingAesGcm.MinKeySizeInBytes`.
@@ -319,15 +354,16 @@ allocates for that key, and does not try the earlier key derivation for it. The 
 
 ### Packaging
 
-- The build of the library now runs fifteen compiler rules of this repository (`Sources/Analyzers`): `async void`, a
+- The build of the library now runs seventeen compiler rules of this repository (`Sources/Analyzers`): `async void`, a
   thread that blocks on a task, an interpolated string that depends on the culture of the machine, a new exception
   without the caught one, `default` that is not `null` in a nullable value type, and a new ordinary `byte[]` for a
   value that is a secret by its name; five rules for the types that hold key material (a buffer or an open read
   without `using`, a `SafeByteArray` that outlives one method, a secret that goes into an ordinary array, a buffer
   that leaves the method of its `using`, a copy of an open secret); three rules for the form of a method (no
   `out` parameter in a declaration, a `Try` method returns `bool`, a method that returns `null` has a nullable
-  return type); and one for the debugger (a `DebuggerDisplay` attribute names one private member). Each is a build
-  error. The first five reported nothing in the code of 11.2.0.
+  return type); one for the debugger (a `DebuggerDisplay` attribute names one private member); and two for the
+  exceptions of the library (it makes its own types, and each type holds its texts itself). Each is a build error.
+  The first five reported nothing in the code of 11.2.0.
   The rules are build-time tooling: the package has the same files and the same dependencies as 11.2.0.
 - The library is compiled with nullable reference types, and a warning of that analysis is a build error (see
   "Read before you update" for what a caller sees).

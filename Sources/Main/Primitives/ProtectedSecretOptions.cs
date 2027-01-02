@@ -1,3 +1,5 @@
+using DevOnBike.Heimdall.Exceptions;
+
 namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>Options of <see cref="ProtectedSecret"/>.</summary>
@@ -7,7 +9,7 @@ namespace DevOnBike.Heimdall.Primitives
 
         /// <summary>
         /// The protections that the caller does not work without. <c>Create</c> throws
-        /// <see cref="InvalidOperationException"/> when the system did not give one of them; the secret is wiped first.
+        /// <see cref="SecretProtectionException"/> when the system did not give one of them; the secret is wiped first.
         /// The default requires nothing: <c>Create</c> takes what the system gives and reports it in
         /// <see cref="ProtectedSecret.Protection"/>. A limit on locked memory is usual: in a test with a limit of
         /// 64 KB in a Linux container 16 secrets got a lock, and on Windows with its default working set 44 did. So

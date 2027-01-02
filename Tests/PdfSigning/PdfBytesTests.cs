@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 
 namespace DevOnBike.Security.Tests.PdfSigning
@@ -31,9 +32,9 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Assert.Equal(array[0], stream[0]);
             Assert.Equal(array[data.Length - 1], stream[data.Length - 1]);
-            Assert.Throws<FormatException>(() => stream[data.Length]);
-            Assert.Throws<FormatException>(() => array[data.Length]);
-            Assert.Throws<FormatException>(() => stream[-1]);
+            Assert.Throws<MalformedPdfException>(() => stream[data.Length]);
+            Assert.Throws<MalformedPdfException>(() => array[data.Length]);
+            Assert.Throws<MalformedPdfException>(() => stream[-1]);
         }
 
         [Fact]
@@ -117,7 +118,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         public void Constructor_Should_RejectUnusableStreams()
         {
             Assert.Throws<ArgumentException>(() => new PdfBytes(new ForwardOnly(), 0, 10));
-            Assert.Throws<NotSupportedException>(() => new PdfBytes(new MemoryStream(), 0, (long)int.MaxValue + 1));
+            Assert.Throws<UnsupportedPdfException>(() => new PdfBytes(new MemoryStream(), 0, (long)int.MaxValue + 1));
         }
 
         private sealed class ForwardOnly : MemoryStream

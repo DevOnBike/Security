@@ -1,3 +1,4 @@
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Primitives;
 
 namespace DevOnBike.Security.Tests
@@ -37,7 +38,7 @@ namespace DevOnBike.Security.Tests
         public void Create_Should_RefuseASystemWithoutPages_AndNameWhatIsMissing()
         {
             // Act
-            var refused = Assert.Throws<InvalidOperationException>(() => SecretVault.Create(new SecretVaultOptions { WithoutSystemPages = true }));
+            var refused = Assert.Throws<SecretProtectionException>(() => SecretVault.Create(new SecretVaultOptions { WithoutSystemPages = true }));
 
             // Assert
             Assert.Contains("SystemPages, NoAccessAtRest", refused.Message, StringComparison.Ordinal);
@@ -148,7 +149,7 @@ namespace DevOnBike.Security.Tests
                 return;
             }
 
-            Assert.Contains("ExcludedFromCoreDump", Assert.Throws<InvalidOperationException>(() => SecretVault.Create(options)).Message, StringComparison.Ordinal);
+            Assert.Contains("ExcludedFromCoreDump", Assert.Throws<SecretProtectionException>(() => SecretVault.Create(options)).Message, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -162,7 +163,7 @@ namespace DevOnBike.Security.Tests
                 return;
             }
 
-            Assert.Throws<InvalidOperationException>(() =>
+            Assert.Throws<SecretProtectionException>(() =>
                 SecretVault.Create(new SecretVaultOptions { Required = SecretProtection.NoAccessAtRest | SecretProtection.LockedInMemory }));
         }
     }

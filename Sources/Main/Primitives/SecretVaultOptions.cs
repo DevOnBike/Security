@@ -1,3 +1,5 @@
+using DevOnBike.Heimdall.Exceptions;
+
 namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>Options of <see cref="SecretVault"/>. Without them a vault refuses a system that cannot keep its master key out of a dump.</summary>
@@ -7,7 +9,7 @@ namespace DevOnBike.Heimdall.Primitives
 
         /// <summary>
         /// The protections that the master key of the vault must have. <see cref="SecretVault.Create"/> throws
-        /// <see cref="InvalidOperationException"/> when the system did not give one of them, and
+        /// <see cref="SecretProtectionException"/> when the system did not give one of them, and
         /// <see cref="SecretVault.Protection"/> says what it gave beyond them.
         /// <para>
         /// The default is <see cref="SecretProtection.SystemPages"/> and <see cref="SecretProtection.NoAccessAtRest"/>:

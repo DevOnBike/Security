@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PostQuantumCryptography;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
@@ -30,7 +31,7 @@ namespace DevOnBike.Security.Tests.Pqc
         private static readonly Lazy<IAsymmetricKeyPair> X25519Keys = new(() => new X25519KeysGenerator().GenerateKeyPair());
         private static readonly Lazy<IAsymmetricKeyPair> MlKemKeys = new(() => new MlKemKeysGenerator().GenerateKeyPair());
 
-        // each field, and whether its absence is a CryptographicException (true) or an ArgumentException (false)
+        // each field, and whether its absence is a defect of the ciphertext (true) or an ArgumentException (false)
         private static readonly (string Field, bool Cryptographic)[] HybridFields =
         [
             (nameof(IHybridCiphertext.ClassicalEncapsulation), true), (nameof(IHybridCiphertext.PqcEncapsulation), false),
@@ -74,16 +75,20 @@ namespace DevOnBike.Security.Tests.Pqc
             return data;
         }
 
-        private static void AssertRefused(Action decrypt, bool cryptographic)
+        private static void AssertRefused(Action decrypt, string field, bool cryptographic)
         {
             var error = Record.Exception(decrypt);
 
             Assert.NotNull(error);
             Assert.IsNotType<NullReferenceException>(error);
 
-            if (cryptographic)
+            if (field == nameof(PqcEnvelopedEncryptedData.WrappedDek))
             {
-                Assert.IsAssignableFrom<CryptographicException>(error);
+                Assert.IsType<AuthenticationTagMismatchException>(error); // as for a wrapped key that was changed
+            }
+            else if (cryptographic)
+            {
+                Assert.IsType<InvalidCiphertextException>(error);
             }
             else
             {
@@ -114,7 +119,7 @@ namespace DevOnBike.Security.Tests.Pqc
             Assert.Equal(Plaintext, decryptor.Decrypt(genuine, classical.Private, MlKemKeys.Value.Private));
 
             // Act, Assert
-            AssertRefused(() => decryptor.Decrypt(forged, classical.Private, MlKemKeys.Value.Private), cryptographic);
+            AssertRefused(() => decryptor.Decrypt(forged, classical.Private, MlKemKeys.Value.Private), field, cryptographic);
         }
 
         [Fact]
@@ -155,7 +160,7 @@ namespace DevOnBike.Security.Tests.Pqc
             Assert.Equal(Plaintext, service.Decrypt(genuine));
 
             // Act, Assert
-            AssertRefused(() => service.Decrypt(forged), cryptographic);
+            AssertRefused(() => service.Decrypt(forged), field, cryptographic);
         }
 
         // The ciphertext is an object of the caller's own type, and a property can give another value at its next

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Formats.Asn1;
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Primitives;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Agreement;
@@ -67,8 +68,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
                     return (secret, ephemeralDer);
                 }
                 default:
-                    throw new NotSupportedException(
-                        $"Unsupported classical key type: {recipientKey.GetType().Name}. Use an EC or X25519 key.");
+                    throw UnsupportedAlgorithmException.ClassicalKey(recipientKey);
             }
         }
 
@@ -78,10 +78,10 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         /// </summary>
         /// <remarks>
         /// The private key is the caller's own: what is wrong with it is reported as it always was
-        /// (<see cref="ArgumentException"/>, <see cref="NotSupportedException"/>). The ephemeral key comes out of a
+        /// (<see cref="ArgumentException"/>, <see cref="UnsupportedAlgorithmException"/>). The ephemeral key comes out of a
         /// ciphertext, so it is hostile input: whatever is wrong with it (not DER, an empty or off-curve point, a
-        /// low-order point, a key of another type or curve) is a <see cref="CryptographicException"/>, the same type
-        /// a failed authentication tag gives.
+        /// low-order point, a key of another type or curve) is an <see cref="InvalidCiphertextException"/>, and a
+        /// failed authentication tag has the same base type (<see cref="CryptographicException"/>).
         /// </remarks>
         public static byte[] Agree(byte[] recipientPrivateKeyDer, byte[]? ephemeralPublicKeyDer)
         {
@@ -89,14 +89,10 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
             if (privateKey is not (ECPrivateKeyParameters or X25519PrivateKeyParameters))
             {
-                throw new NotSupportedException(
-                    $"Unsupported classical key type: {privateKey.GetType().Name}. Use an EC or X25519 key.");
+                throw UnsupportedAlgorithmException.ClassicalKey(privateKey);
             }
 
-            if (ephemeralPublicKeyDer is null || ephemeralPublicKeyDer.Length == 0)
-            {
-                throw new CryptographicException("The classical encapsulation of the ciphertext is missing.");
-            }
+            InvalidCiphertextException.ThrowIfNoClassicalEncapsulation(ephemeralPublicKeyDer is null || ephemeralPublicKeyDer.Length == 0);
 
             try
             {
@@ -108,8 +104,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
                 if (!fits)
                 {
-                    throw new CryptographicException(
-                        "The classical encapsulation of the ciphertext is a key of another type than the recipient's key.");
+                    throw InvalidCiphertextException.EncapsulationOfAnotherType();
                 }
 
                 var ephemeralKey = PublicKeyFactory.CreateKey(ephemeralPublicKeyDer);
@@ -118,15 +113,14 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
                 {
                     (ECPrivateKeyParameters ec, ECPublicKeyParameters pub) => AgreeEc(ec, pub),
                     (X25519PrivateKeyParameters x, X25519PublicKeyParameters pub) => AgreeX25519(x, pub),
-                    _ => throw new CryptographicException(
-                        "The classical encapsulation of the ciphertext is a key of another type than the recipient's key.")
+                    _ => throw InvalidCiphertextException.EncapsulationOfAnotherType()
                 };
             }
             catch (Exception exception) when (exception is not (CryptographicException or OutOfMemoryException))
             {
                 // every type, not a list: the decoder has more ways to refuse a key than a list would name (an unknown
                 // algorithm is Bouncy Castle's SecurityUtilityException, a curve given as NULL is NotImplementedException)
-                throw new CryptographicException("The classical encapsulation of the ciphertext is not a usable public key.", exception);
+                throw InvalidCiphertextException.EncapsulationNotUsable(exception);
             }
         }
 

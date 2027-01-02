@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
 using DevOnBike.Heimdall.Primitives;
@@ -125,10 +126,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             // The object comes out of a deserializer, and a field that the sender left out is null there. Before a
             // secret exists. (A missing wrapped key is refused below with the wrong lengths; a missing encapsulation,
             // nonce or tag is refused by the step that reads it.)
-            if (encrypted.Encrypted is null)
-            {
-                throw new CryptographicException("The encrypted data of the envelope is missing.");
-            }
+            InvalidCiphertextException.ThrowIfNoEncryptedData(encrypted.Encrypted is null);
 
             // 1. Regenerate the KEK from the private master keys and the stored encapsulations.
             var kek = CreateKeyWrappingKeyForDecryption(encrypted.Encapsulation, encrypted.ClassicalEncapsulation);
@@ -142,7 +140,9 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
                 // always had.
                 if (encrypted.WrappedDek?.Length is not (16 or 24 or 32))
                 {
+#pragma warning disable HMD016 // the platform raises this type for a changed wrapped key, a wrong length must look the same, and the type is sealed
                     throw new AuthenticationTagMismatchException("The wrapped key of the envelope does not have a key length of AES.");
+#pragma warning restore HMD016
                 }
 
                 // 2. Decrypt the wrapped DEK to recover the original Data Encryption Key.

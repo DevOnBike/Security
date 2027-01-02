@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using DevOnBike.Heimdall;
 using DevOnBike.Heimdall.Cryptography;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.AspNetCore.DataProtection;
@@ -154,8 +155,8 @@ namespace DevOnBike.Security.Tests
 
                     buffer.AsSpan().Fill(0xAA);
 
-                    Assert.Throws<CryptographicException>(() => { using var open = secret.Open(); });
-                    Assert.Throws<CryptographicException>(() => secret.WriteSecretIntoBuffer(new ArraySegment<byte>(buffer)));
+                    Assert.Throws<DamagedSecretException>(() => { using var open = secret.Open(); });
+                    Assert.Throws<DamagedSecretException>(() => secret.WriteSecretIntoBuffer(new ArraySegment<byte>(buffer)));
 
                     // Assert: the caller's buffer holds nothing of a wrong decryption
                     Assert.All(buffer, b => Assert.Equal(0, b));
@@ -180,7 +181,7 @@ namespace DevOnBike.Security.Tests
             using var moved = new SealedSecret(other, secret.Record, secret.Length);
 
             // Act, Assert
-            Assert.Throws<CryptographicException>(() => { using var open = moved.Open(); });
+            Assert.Throws<DamagedSecretException>(() => { using var open = moved.Open(); });
             Assert.True(secret.Holds(data));
         }
 
@@ -447,7 +448,7 @@ namespace DevOnBike.Security.Tests
 
             Assert.False(readable.Protection.HasFlag(SecretProtection.NoAccessAtRest));
             Assert.Equal(SecretProtection.None, inAnArray.Protection);
-            Assert.Throws<InvalidOperationException>(() => SecretVault.CreateWith(new ProtectedSecretOptions { WithoutSystemPages = true, Required = SecretProtection.SystemPages }));
+            Assert.Throws<SecretProtectionException>(() => SecretVault.CreateWith(new ProtectedSecretOptions { WithoutSystemPages = true, Required = SecretProtection.SystemPages }));
 
             // each of the three reads its secrets
             foreach (var each in new[] { vault, readable, inAnArray })

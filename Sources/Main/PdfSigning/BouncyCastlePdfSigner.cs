@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Primitives;
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Cms;
@@ -50,7 +51,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
             else
             {
-                throw new NotSupportedException("Only RSA and ECDSA signing certificates are supported.");
+                throw UnsupportedAlgorithmException.SigningCertificateKey();
             }
 
             var signerInfoGenerator = new SignerInfoGeneratorBuilder()
@@ -112,7 +113,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return PrivateKeyFactory.CreateKey((byte[])exact);
             }
 
-            throw new CryptographicException("The private key is too large to export.");
+            throw UnusableKeyException.TooLargeToExport();
         }
 
         private sealed class PdfSignedAttributeGenerator : CmsAttributeTableGenerator

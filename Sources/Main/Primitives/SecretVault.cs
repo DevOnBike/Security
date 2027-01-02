@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Diagnostics;
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.Primitives
 {
@@ -118,8 +119,8 @@ namespace DevOnBike.Heimdall.Primitives
         /// What the vault requires of the system. <c>null</c> is the default: the vault refuses a system that cannot
         /// keep its master key out of a dump between two uses.
         /// </param>
-        /// <exception cref="InvalidOperationException">The system did not give a protection that the options require.</exception>
-        /// <exception cref="PlatformNotSupportedException">The platform has no AES-GCM.</exception>
+        /// <exception cref="SecretProtectionException">The system did not give a protection that the options require.</exception>
+        /// <exception cref="UnsupportedPlatformException">The platform has no AES-GCM.</exception>
         public static SecretVault Create(SecretVaultOptions? options = null)
         {
             options ??= SecretVaultOptions.Default;
@@ -130,10 +131,7 @@ namespace DevOnBike.Heimdall.Primitives
         // Internal for the tests, which also want the forms of the pages that no option of a vault gives.
         internal static SecretVault CreateWith(ProtectedSecretOptions options)
         {
-            if (!AesGcm.IsSupported)
-            {
-                throw new PlatformNotSupportedException("This platform has no AES-GCM, which the vault encrypts its secrets with.");
-            }
+            UnsupportedPlatformException.ThrowIfNoAesGcm();
 
             return new SecretVault(ProtectedSecret.CreateRandom(MasterKeySizeInBytes, options));
         }
@@ -145,7 +143,7 @@ namespace DevOnBike.Heimdall.Primitives
         /// </summary>
         /// <exception cref="ArgumentException">The secret is empty, or so long that no array holds it with its 48 bytes of salt and tag.</exception>
         /// <exception cref="ObjectDisposedException">The vault is disposed.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
+        /// <exception cref="SecretProtectionException">The system refused to open the pages of the master key.</exception>
         public SealedSecret Seal(ReadOnlySpan<byte> secret)
         {
             if (secret.IsEmpty)
@@ -167,7 +165,7 @@ namespace DevOnBike.Heimdall.Primitives
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">The length is below 1 or above <see cref="MaxSecretLength"/>.</exception>
         /// <exception cref="ObjectDisposedException">The vault is disposed.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
+        /// <exception cref="SecretProtectionException">The system refused to open the pages of the master key.</exception>
         internal SealedSecret Seal<TState>(int length, TState state, SpanAction<byte, TState> initializer)
         {
             ArgumentNullException.ThrowIfNull(initializer);
@@ -190,7 +188,7 @@ namespace DevOnBike.Heimdall.Primitives
         /// <summary>Makes a random secret of the given length, for example a new symmetric key.</summary>
         /// <exception cref="ArgumentOutOfRangeException">The length is below 1, or so long that no array holds it with its 48 bytes of salt and tag.</exception>
         /// <exception cref="ObjectDisposedException">The vault is disposed.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
+        /// <exception cref="SecretProtectionException">The system refused to open the pages of the master key.</exception>
         public SealedSecret SealRandom(int length)
         {
             return Seal(length, 0, static (bytes, _) => RandomNumberGenerator.Fill(bytes));
@@ -228,7 +226,7 @@ namespace DevOnBike.Heimdall.Primitives
             {
                 CryptographicOperations.ZeroMemory(destination);
 
-                throw new CryptographicException("The sealed secret, or the master key of its vault, is damaged.", e);
+                throw DamagedSecretException.RecordOrMasterKey(e);
             }
         }
 

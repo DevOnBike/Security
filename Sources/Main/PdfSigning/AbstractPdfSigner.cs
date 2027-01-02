@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
 namespace DevOnBike.Heimdall.PdfSigning
@@ -156,11 +157,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         private static void WriteSignatureAndRest(SigningPlan plan, Stream output, byte[] signature, PdfSigningOptions options)
         {
-            if (signature.Length > options.SignatureSize)
-            {
-                throw new InvalidOperationException(
-                    $"The signature ({signature.Length} bytes) does not fit the reserved {options.SignatureSize} bytes. Increase PdfSigningOptions.SignatureSize.");
-            }
+            PdfSignatureSizeException.ThrowIfLonger(signature.Length, options.SignatureSize);
 
             // "<" + hex signature, zero padded + ">" : the same length as the placeholder it replaces
             var contents = Encoding.ASCII.GetBytes("<" + Convert.ToHexString(signature).PadRight(options.SignatureSize * 2, '0') + ">");
@@ -182,10 +179,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             var structure = PdfStructure.Parse(pdf);
             var root = structure.ReadObject(structure.Root);
 
-            if (!root.Dictionary.Contains("/Pages"))
-            {
-                throw new FormatException("Malformed PDF: the catalog has no /Pages.");
-            }
+            MalformedPdfException.ThrowIfCatalogHasNoPages(!root.Dictionary.Contains("/Pages"));
 
             EnsureNotCertified(structure, root);
 
@@ -247,10 +241,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 {
                     var scanner = new PdfScanner(root.Dictionary.Data, acroFormEntry.ValueStart);
 
-                    if (!scanner.Peek("<<"))
-                    {
-                        throw new FormatException("Malformed PDF: /AcroForm is neither a dictionary nor a reference.");
-                    }
+                    MalformedPdfException.ThrowIfNoAcroForm(!scanner.Peek("<<"));
 
                     acroForm = scanner.ReadDictionary();
                     acroFormTarget = catalog;
@@ -275,7 +266,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 }
                 else
                 {
-                    throw new NotSupportedException("The /SigFlags of the existing /AcroForm is not a plain integer.");
+                    throw UnsupportedPdfException.SigFlagsWithoutNumber();
                 }
             }
 
@@ -669,10 +660,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 var parameters = structure.ReadDictionaryValue(reference, "/TransformParams");
 
-                if (parameters is not null && parameters.GetInt("/P") is int level && level == 1)
-                {
-                    throw new NotSupportedException("The document is certified (DocMDP level 1) and allows no changes, so it cannot be signed again.");
-                }
+                UnsupportedPdfException.ThrowIfCertified(parameters is not null && parameters.GetInt("/P") is int level && level == 1);
             }
         }
 

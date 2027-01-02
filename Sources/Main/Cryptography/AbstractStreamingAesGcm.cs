@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Primitives;
 using Microsoft.AspNetCore.DataProtection;
 
@@ -135,10 +136,7 @@ namespace DevOnBike.Heimdall.Cryptography
                 var last = buffered <= ChunkSizeInBytes + TagSizeInBytes;
                 var length = last ? buffered : ChunkSizeInBytes + TagSizeInBytes;
 
-                if (length < TagSizeInBytes)
-                {
-                    throw new CryptographicException("Truncated stream: incomplete final chunk.");
-                }
+                InvalidCiphertextException.ThrowIfStreamIsTruncated(length < TagSizeInBytes);
 
                 FillNonce(nonce, counter, last);
                 OpenChunk(subKey, nonce, sealedChunk.AsSpan(0, length), plain.AsSpan(0, length - TagSizeInBytes));

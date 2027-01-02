@@ -63,11 +63,6 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
 
         public static AsymmetricPrivateKey Create(MLKemPrivateKeyParameters privateKey)
         {
-            if (!privateKey.IsPrivate)
-            {
-                throw new InvalidOperationException("provided key is public but should be private");
-            }
-
             var keyInfo = PrivateKeyInfoFactory.CreatePrivateKeyInfo(privateKey);
 
             return CreateOwned(privateKey.Parameters.Name, keyInfo.GetDerEncoded());
@@ -75,11 +70,6 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
 
         public static AsymmetricPrivateKey Create(MLDsaPrivateKeyParameters privateKey)
         {
-            if (!privateKey.IsPrivate)
-            {
-                throw new InvalidOperationException("provided key is public but should be private");
-            }
-
             var keyInfo = PrivateKeyInfoFactory.CreatePrivateKeyInfo(privateKey);
 
             return CreateOwned(privateKey.Parameters.Name, keyInfo.GetDerEncoded());
@@ -87,11 +77,6 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
 
         public static AsymmetricPrivateKey Create(SlhDsaPrivateKeyParameters privateKey)
         {
-            if (!privateKey.IsPrivate)
-            {
-                throw new InvalidOperationException("provided key is public but should be private");
-            }
-
             var keyInfo = PrivateKeyInfoFactory.CreatePrivateKeyInfo(privateKey);
 
             return CreateOwned(privateKey.Parameters.Name, keyInfo.GetDerEncoded());
@@ -113,11 +98,6 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
 
         public static AsymmetricPrivateKey Create(ECPrivateKeyParameters privateKey)
         {
-            if (!privateKey.IsPrivate)
-            {
-                throw new InvalidOperationException("provided key is public but should be private");
-            }
-
             var keyInfo = PrivateKeyInfoFactory.CreatePrivateKeyInfo(privateKey);
 
             return CreateOwned(privateKey.AlgorithmName, keyInfo.GetDerEncoded());

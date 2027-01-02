@@ -1,4 +1,5 @@
 using System.Text;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
@@ -144,7 +145,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var pdf = Encoding.Latin1.GetString(TestPdf.CreateWithXrefStream(compressed: false, objectStream: false))
                 .Replace("/Root 1 0 R", "/Root 1 0 R /Encrypt 4 0 R");
 
-            Assert.Throws<NotSupportedException>(() => PdfStructure.Parse(Encoding.Latin1.GetBytes(pdf)));
+            Assert.Throws<UnsupportedPdfException>(() => PdfStructure.Parse(Encoding.Latin1.GetBytes(pdf)));
         }
 
         [Fact]
@@ -170,7 +171,27 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var pdf = Encoding.Latin1.GetString(TestPdf.CreateWithXrefStream(compressed: false, objectStream: false))
                 .Replace("/Type /XRef", "/Type /XRef /Filter /LZWDecode");
 
-            Assert.Throws<NotSupportedException>(() => PdfStructure.Parse(Encoding.Latin1.GetBytes(pdf)));
+            Assert.Throws<UnsupportedPdfException>(() => PdfStructure.Parse(Encoding.Latin1.GetBytes(pdf)));
+        }
+
+        // The name of the filter comes from the document and goes into the text of the exception, which a log writes down.
+        [Fact]
+        public void Parse_Should_ReportAFilterNameInOneLine()
+        {
+            var name = "/Odd" + new string('A', 5000);
+            var pdf = Encoding.Latin1.GetString(TestPdf.CreateWithXrefStream(compressed: false, objectStream: false))
+                .Replace("/Type /XRef", "/Type /XRef /Filter [" + name + " /Second\u001b2J]");
+
+            var error = Assert.Throws<UnsupportedPdfException>(() => PdfStructure.Parse(Encoding.Latin1.GetBytes(pdf)));
+
+            Assert.Equal($"A structural stream uses the filter chain '{name[..LibraryText.MaxLength]}'; only /FlateDecode is supported.", error.Message);
+
+            // a control character ends the name
+            var shorter = pdf.Replace(name, "/Odd", StringComparison.Ordinal);
+
+            error = Assert.Throws<UnsupportedPdfException>(() => PdfStructure.Parse(Encoding.Latin1.GetBytes(shorter)));
+
+            Assert.Equal("A structural stream uses the filter chain '/Odd /Second'; only /FlateDecode is supported.", error.Message);
         }
     }
 }

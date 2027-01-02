@@ -43,11 +43,6 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
 
         public static AsymmetricPublicKey Create(MLKemPublicKeyParameters publicKey)
         {
-            if (publicKey.IsPrivate)
-            {
-                throw new InvalidOperationException("provided key is private but should be public");
-            }
-
             var keyInfo = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(publicKey);
 
             return Create(publicKey.Parameters.Name, keyInfo.GetDerEncoded());
@@ -55,11 +50,6 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
 
         public static AsymmetricPublicKey Create(MLDsaPublicKeyParameters publicKey)
         {
-            if (publicKey.IsPrivate)
-            {
-                throw new InvalidOperationException("provided key is private but should be public");
-            }
-
             var keyInfo = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(publicKey);
 
             return Create(publicKey.Parameters.Name, keyInfo.GetDerEncoded());
@@ -67,11 +57,6 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
 
         public static AsymmetricPublicKey Create(SlhDsaPublicKeyParameters publicKey)
         {
-            if (publicKey.IsPrivate)
-            {
-                throw new InvalidOperationException("provided key is private but should be public");
-            }
-
             var keyInfo = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(publicKey);
 
             return Create(publicKey.Parameters.Name, keyInfo.GetDerEncoded());
@@ -93,11 +78,6 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
 
         public static AsymmetricPublicKey Create(ECPublicKeyParameters publicKey)
         {
-            if (publicKey.IsPrivate)
-            {
-                throw new InvalidOperationException("provided key is private but should be public");
-            }
-
             var keyInfo = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(publicKey);
 
             return Create(publicKey.AlgorithmName, keyInfo.GetDerEncoded());

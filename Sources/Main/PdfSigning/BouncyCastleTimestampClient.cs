@@ -1,6 +1,7 @@
 using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using DevOnBike.Heimdall.Exceptions;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Tsp;
 
@@ -33,23 +34,20 @@ namespace DevOnBike.Heimdall.PdfSigning
                 timeStampResponse.Validate(CreateRequest(imprint, hashAlgorithm, nonce));
 
                 var token = timeStampResponse.TimeStampToken
-                    ?? throw new CryptographicException("The time-stamping authority granted the request but sent no token.");
+                    ?? throw InvalidTimestampException.NoToken();
 
                 // Validate(request) above compares fields of the answer with the request; it does not look at the signature.
                 // This does: the certificate is the one the token names (ESSCertID), it may be used for time stamping, it
                 // was valid at the stated time, and the signature over the token's content was made with its key. Whether
                 // the authority is trusted is decided later, by the validator, against trust anchors.
                 var authority = token.GetCertificates().EnumerateMatches(token.SignerID).FirstOrDefault()
-                    ?? throw new CryptographicException("The time-stamping authority sent a token without its certificate.");
+                    ?? throw InvalidTimestampException.NoCertificate();
 
                 // Before that check: Bouncy Castle checks the key of the certificate with arithmetic first, the authority
                 // chose that key, and this work is outside the deadline of the request.
                 using (var certificate = X509CertificateLoader.LoadCertificate(authority.GetEncoded()))
                 {
-                    if (PublicKeyBounds.Error(certificate, "The time-stamping authority's") is { } unfit)
-                    {
-                        throw new CryptographicException($"Invalid answer from the time-stamping authority: {unfit}");
-                    }
+                    InvalidTimestampException.ThrowIfKeyIsUnfit(PublicKeyBounds.Error(certificate, "The time-stamping authority's"));
                 }
 
                 token.Validate(authority);
@@ -64,7 +62,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 // The answer comes from the network. Whatever the parser raises for it (Bouncy Castle has several types for
                 // that, InvalidOperationException among them) means one thing: this is not a valid answer.
-                throw new CryptographicException($"Invalid answer from the time-stamping authority: {LibraryText.Of(exception)}", exception);
+                throw InvalidTimestampException.NotReadable(exception);
             }
         }
 
@@ -89,10 +87,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 outer.ThrowIfNotEmpty();
 
-                if (contentInfo.ReadObjectIdentifier() != signedDataOid)
-                {
-                    throw new CryptographicException("The time-stamping authority sent a token that is not CMS SignedData.");
-                }
+                InvalidTimestampException.ThrowIfNotSignedData(contentInfo.ReadObjectIdentifier() != signedDataOid);
 
                 var wrapper = contentInfo.ReadSequence(explicit0);
                 var signedData = wrapper.ReadSequence();
@@ -111,10 +106,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 var content = signedData.ReadSequence();
 
-                if (content.ReadObjectIdentifier() != tstInfoOid)
-                {
-                    throw new CryptographicException("The time-stamping authority sent a token whose content is not a TSTInfo.");
-                }
+                InvalidTimestampException.ThrowIfNoTimestampInfo(content.ReadObjectIdentifier() != tstInfoOid);
 
                 var contentWrapper = content.ReadSequence(explicit0);
 
@@ -143,7 +135,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
             catch (AsnContentException exception)
             {
-                throw new CryptographicException($"Invalid answer from the time-stamping authority: {LibraryText.Of(exception)}", exception);
+                throw InvalidTimestampException.NotReadable(exception);
             }
         }
 

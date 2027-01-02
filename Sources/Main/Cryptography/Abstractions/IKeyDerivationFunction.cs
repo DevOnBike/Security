@@ -1,4 +1,5 @@
-﻿using DevOnBike.Heimdall.Primitives;
+﻿using DevOnBike.Heimdall.Exceptions;
+using DevOnBike.Heimdall.Primitives;
 namespace DevOnBike.Heimdall.Cryptography.Abstractions
 {
     /// <summary>
@@ -45,7 +46,7 @@ namespace DevOnBike.Heimdall.Cryptography.Abstractions
         /// <para>
         /// The implementation given here is for an implementation of this interface that was written before 11.3.0: it
         /// calls the other overload, copies the key and wipes the array. It throws
-        /// <see cref="System.Security.Cryptography.CryptographicException"/> when that overload returns a key of another
+        /// <see cref="UnusableKeyException"/> when that overload returns a key of another
         /// length than it was asked for: a shorter key must not be used as if it were the longer one. The
         /// implementations of this library derive into <paramref name="destination"/> directly.
         /// </para>
@@ -64,11 +65,7 @@ namespace DevOnBike.Heimdall.Cryptography.Abstractions
 
             try
             {
-                if (derived.Length != destination.Length)
-                {
-                    throw new System.Security.Cryptography.CryptographicException(
-                        "The key derivation function returned a key of another length than it was asked for.");
-                }
+                UnusableKeyException.ThrowIfOtherLength(derived.Length != destination.Length);
 
                 derived.CopyTo(destination);
             }

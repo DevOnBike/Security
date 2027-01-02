@@ -1,4 +1,5 @@
 ﻿using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography.Abstractions
 {
@@ -24,7 +25,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Abstractions
         /// <param name="plaintext">The data to encrypt.</param>
         /// <param name="classicalPublicKey">
         /// The recipient's classical public key: EC or X25519, DER SubjectPublicKeyInfo. <see cref="HybridEncryptor"/>
-        /// raises <see cref="NotSupportedException"/> for a key of another type.
+        /// raises <see cref="UnsupportedAlgorithmException"/> for a key of another type.
         /// </param>
         /// <param name="pqcPublicKey">The recipient's post-quantum public key (e.g., ML-KEM), DER SubjectPublicKeyInfo.</param>
         /// <returns>An object containing the complete hybrid ciphertext.</returns>

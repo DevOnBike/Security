@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.AspNetCore.DataProtection;
@@ -90,8 +91,8 @@ namespace DevOnBike.Heimdall.Cryptography
             }
             catch (InvalidCipherTextException e)
             {
-                // same exception type as MicrosoftAesGcm, so implementations stay interchangeable
-                throw new CryptographicException("Authentication tag mismatch.", e);
+                // the platform raises AuthenticationTagMismatchException here; CryptographicException is the base type of both
+                throw InvalidCiphertextException.TagMismatch(e);
             }
 
             return output; // decrypted data only

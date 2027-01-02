@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography
@@ -27,7 +28,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
     /// <see cref="Decrypt"/> uses the ML-KEM private key of the certificate it is given, and no other key: since 11.3.0 it
     /// selects the ML-KEM recipient of the envelope that names this certificate and decrypts that one. An envelope for
     /// another certificate, or with another kind of recipient (RSA key transport, key agreement), is refused with
-    /// <see cref="CryptographicException"/>. The certificate stores of the user and of the machine are not searched.
+    /// <see cref="InvalidCiphertextException"/>. The certificate stores of the user and of the machine are not searched.
     /// </para>
     /// </summary>
     [Experimental("SYSLIB5006")]
@@ -61,10 +62,10 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             // of the user and of the machine, so a sender could have any private key of the host used (its TLS key, for
             // example) only by naming that certificate as the recipient.
             var recipient = FindRecipient(cms.RecipientInfos, recipientCertificateWithPrivateKey)
-                ?? throw new CryptographicException("The envelope has no ML-KEM recipient for the given certificate.");
+                ?? throw InvalidCiphertextException.NoRecipient();
 
             using var key = recipientCertificateWithPrivateKey.GetMLKemPrivateKey()
-                ?? throw new CryptographicException("The given certificate has no ML-KEM private key.");
+                ?? throw UnusableKeyException.NoMlKemPrivateKey();
 
             cms.Decrypt(recipient, key);
 

@@ -13,6 +13,9 @@ namespace DevOnBike.Heimdall.Analyzers
     /// from; without the inner exception nobody can see what went wrong. Give the caught exception as the inner
     /// exception.</para>
     ///
+    /// <para>The new exception is made with <c>new</c> or by a static method of its type
+    /// (<c>throw MalformedPdfException.NotReadable(exception)</c>), which is the form of the exceptions of this library.</para>
+    ///
     /// <para>The rule is silent when the block hands the caught exception on in another way, and when the new type
     /// has no constructor for an inner exception.</para>
     ///
@@ -47,10 +50,8 @@ namespace DevOnBike.Heimdall.Analyzers
             var clause = (ICatchClauseOperation)context.Operation;
 
             var lost = clause.Handler.Descendants()
-                .OfType<IThrowOperation>()
-                .Select(x => x.Exception is IConversionOperation conversion ? conversion.Operand : x.Exception)
-                .OfType<IObjectCreationOperation>()
-                .Where(x => TakesInnerException(x.Type))
+                .Select(Raised)
+                .Where(x => x is not null && IsNewWithoutCause(x))
                 .ToList();
 
             // a `throw;` in another branch of the block does not help this branch
@@ -61,15 +62,42 @@ namespace DevOnBike.Heimdall.Analyzers
 
             foreach (var creation in lost)
             {
-                context.ReportDiagnostic(Diagnostic.Create(Rule, creation.Syntax.GetLocation(), creation.Type.Name));
+                // a ThrowIf method returns nothing: the type is the one that declares it
+                var type = creation is IInvocationOperation call ? call.TargetMethod.ContainingType : creation.Type;
+
+                context.ReportDiagnostic(Diagnostic.Create(Rule, creation.Syntax.GetLocation(), type.Name));
             }
         }
 
-        private static bool TakesInnerException(ITypeSymbol type)
+        /// <summary>The operand of a <c>throw</c>, or a call of a method such as <c>ThrowIfNoPage</c>, which throws itself.</summary>
+        private static IOperation Raised(IOperation operation)
+        {
+            return operation switch
+            {
+                IThrowOperation { Exception: IConversionOperation conversion } => conversion.Operand,
+                IThrowOperation thrown => thrown.Exception,
+                IInvocationOperation { TargetMethod: { IsStatic: true, ReturnsVoid: true } method } call
+                    when ExceptionTypes.IsException(method.ContainingType) && !ExceptionTypes.IsErrorOfTheCaller(method.ContainingType) => call,
+                _ => null
+            };
+        }
+
+        private static bool IsNewWithoutCause(IOperation exception)
+        {
+            return exception switch
+            {
+                IObjectCreationOperation creation => TakesInnerException(creation.Type, x => x == Accessibility.Public),
+                // a static method of an exception type: its constructor is private, and the method is the way to it
+                IInvocationOperation { TargetMethod: { IsStatic: true } method } => ExceptionTypes.IsException(method.ContainingType)
+                    && TakesInnerException(method.ContainingType, _ => true),
+                _ => false
+            };
+        }
+
+        private static bool TakesInnerException(ITypeSymbol type, Func<Accessibility, bool> canCall)
         {
             return type is INamedTypeSymbol named
-                && named.InstanceConstructors.Any(x => x.DeclaredAccessibility == Accessibility.Public
-                    && x.Parameters.Any(p => IsException(p.Type)));
+                && named.InstanceConstructors.Any(x => canCall(x.DeclaredAccessibility) && x.Parameters.Any(p => IsException(p.Type)));
         }
 
         // not ToDisplayString(): .NET marks the parameter as nullable, and the text is then "System.Exception?"

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Text;
 using System.Text.RegularExpressions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
@@ -160,7 +161,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
                 File.WriteAllText(path, "this is not a pdf, it only pretends to be");
 
-                Assert.Throws<FormatException>(() => signer.Sign(path, path, Options()));
+                Assert.Throws<MalformedPdfException>(() => signer.Sign(path, path, Options()));
                 Assert.Equal("this is not a pdf, it only pretends to be", File.ReadAllText(path));
                 Assert.Equal([path], Directory.GetFiles(directory.FullName));
             }
@@ -186,8 +187,8 @@ namespace DevOnBike.Security.Tests.PdfSigning
         [MemberData(nameof(Signers))]
         public void Sign_Should_RejectEmptyInput(IPdfSigner signer)
         {
-            Assert.Throws<FormatException>(() => signer.Sign(new MemoryStream(), new MemoryStream(), Options()));
-            Assert.Throws<FormatException>(() => signer.Sign([], Options()));
+            Assert.Throws<MalformedPdfException>(() => signer.Sign(new MemoryStream(), new MemoryStream(), Options()));
+            Assert.Throws<MalformedPdfException>(() => signer.Sign([], Options()));
         }
 
         /// <summary>

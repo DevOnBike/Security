@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
@@ -21,11 +22,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return raw;
             }
 
-            if (filters.Count > 1 || filters[0] is not ("/FlateDecode" or "/Fl"))
-            {
-                throw new NotSupportedException(
-                    $"A structural stream uses the filter chain '{string.Join(' ', filters)}'; only /FlateDecode is supported.");
-            }
+            UnsupportedPdfException.ThrowIfOtherFilter(filters.Count > 1 || filters[0] is not ("/FlateDecode" or "/Fl"), filters);
 
             byte[] inflated;
 
@@ -40,10 +37,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 while ((read = zlib.Read(buffer, 0, buffer.Length)) > 0)
                 {
-                    if (sink.Length + read > MaxDecodedLength)
-                    {
-                        throw new FormatException("Malformed PDF: a structural stream is implausibly large once decompressed.");
-                    }
+                    MalformedPdfException.ThrowIfStreamIsTooLarge(sink.Length + read > MaxDecodedLength);
 
                     sink.Write(buffer, 0, read);
                 }
@@ -53,7 +47,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             catch (Exception exception) when (exception is InvalidDataException or IOException)
             {
                 // a corrupt deflate stream surfaces as ZLibException (an IOException), not only InvalidDataException
-                throw new FormatException("Malformed PDF: a structural stream does not inflate.", exception);
+                throw MalformedPdfException.StreamDoesNotInflate(exception);
             }
 
             var parameters = ReadDecodeParameters(dictionary);
@@ -63,10 +57,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return inflated;
             }
 
-            if (predictor < 10)
-            {
-                throw new NotSupportedException($"The TIFF predictor ({predictor}) is not supported in structural streams.");
-            }
+            UnsupportedPdfException.ThrowIfTiffPredictor(predictor < 10, predictor);
 
             // an entry that is absent, that is not a plain integer, or that is 0 gets the default of the format
             var colors = parameters.GetInt("/Colors") is int c && c != 0 ? c : 1;
@@ -74,10 +65,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             var columns = parameters.GetInt("/Columns") is int n && n != 0 ? n : 1;
 
             // the row length is computed from numbers in the file: keep them in a sane range (and compute it in long below)
-            if (colors is < 1 or > 32 || bits is not (1 or 2 or 4 or 8 or 16) || columns is < 1 or > (1 << 24))
-            {
-                throw new FormatException("Malformed PDF: the predictor parameters are out of range.");
-            }
+            MalformedPdfException.ThrowIfPredictorIsOutOfRange(colors is < 1 or > 32 || bits is not (1 or 2 or 4 or 8 or 16) || columns is < 1 or > (1 << 24));
 
             return UndoPngPredictor(inflated, colors, bits, columns);
         }
@@ -121,18 +109,12 @@ namespace DevOnBike.Heimdall.PdfSigning
             var bytesPerPixel = Math.Max(1, colors * bitsPerComponent / 8);
             var rowBytes = ((long)colors * bitsPerComponent * columns + 7) / 8;
 
-            if (rowBytes > data.Length)
-            {
-                throw new FormatException("Malformed PDF: the predictor row layout does not match the stream length.");
-            }
+            MalformedPdfException.ThrowIfRowsDoNotFit(rowBytes > data.Length);
 
             var rowLength = (int)rowBytes;
             var stride = rowLength + 1;
 
-            if (rowLength <= 0 || data.Length % stride != 0)
-            {
-                throw new FormatException("Malformed PDF: the predictor row layout does not match the stream length.");
-            }
+            MalformedPdfException.ThrowIfRowsDoNotFit(rowLength <= 0 || data.Length % stride != 0);
 
             var rows = data.Length / stride;
             var result = new byte[rows * rowLength];
@@ -158,7 +140,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                         2 => (byte)(raw + up),
                         3 => (byte)(raw + ((left + up) >> 1)),
                         4 => (byte)(raw + Paeth(left, up, upLeft)),
-                        _ => throw new FormatException($"Malformed PDF: unknown PNG predictor filter {filter}.")
+                        _ => throw MalformedPdfException.UnknownPredictorFilter(filter)
                     };
                 }
             }

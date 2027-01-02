@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using DevOnBike.Heimdall;
 using DevOnBike.Heimdall.Cryptography;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.AspNetCore.DataProtection;
@@ -482,7 +483,7 @@ namespace DevOnBike.Security.Tests
             var options = new ProtectedSecretOptions { WithoutSystemPages = true, Required = SecretProtection.SystemPages | SecretProtection.GuardPages };
 
             // Act
-            var refused = Assert.Throws<InvalidOperationException>(() => ProtectedSecret.CreateRandom(32, options));
+            var refused = Assert.Throws<SecretProtectionException>(() => ProtectedSecret.CreateRandom(32, options));
 
             // Assert: the message names what is missing, and only that
             Assert.Contains("SystemPages, GuardPages", refused.Message);
@@ -496,12 +497,12 @@ namespace DevOnBike.Security.Tests
                 using var pages = ProtectedSecret.CreateRandom(32, new ProtectedSecretOptions { Required = SecretProtection.SystemPages | SecretProtection.GuardPages | SecretProtection.NoAccessAtRest });
 
                 // no access at rest is required and the options turn it off
-                Assert.Throws<InvalidOperationException>(() => ProtectedSecret.CreateRandom(32, new ProtectedSecretOptions { NoAccessAtRest = false, Required = SecretProtection.NoAccessAtRest }));
+                Assert.Throws<SecretProtectionException>(() => ProtectedSecret.CreateRandom(32, new ProtectedSecretOptions { NoAccessAtRest = false, Required = SecretProtection.NoAccessAtRest }));
             }
 
             if (!OperatingSystem.IsLinux())
             {
-                Assert.Throws<InvalidOperationException>(() => ProtectedSecret.CreateRandom(32, new ProtectedSecretOptions { Required = SecretProtection.NoAccessAtRest | SecretProtection.LockedInMemory }));
+                Assert.Throws<SecretProtectionException>(() => ProtectedSecret.CreateRandom(32, new ProtectedSecretOptions { Required = SecretProtection.NoAccessAtRest | SecretProtection.LockedInMemory }));
             }
         }
 
@@ -531,7 +532,7 @@ namespace DevOnBike.Security.Tests
             Assert.Equal([(address, 48, true)], released.Released);
 
             // a required protection is missing: the secret is written already
-            Assert.Throws<InvalidOperationException>(() => ProtectedSecret.Create(RandomNumberGenerator.GetBytes(20), new ProtectedSecretOptions { NoAccessAtRest = false, Required = SecretProtection.NoAccessAtRest }));
+            Assert.Throws<SecretProtectionException>(() => ProtectedSecret.Create(RandomNumberGenerator.GetBytes(20), new ProtectedSecretOptions { NoAccessAtRest = false, Required = SecretProtection.NoAccessAtRest }));
             Assert.Equal(2, released.Released.Count);
             Assert.Equal((20, true), (released.Released[1].Length, released.Released[1].Zeros));
 
