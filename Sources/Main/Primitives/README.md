@@ -80,7 +80,7 @@ The public types answer these defects in two steps:
 | No wipe | wiped by `Dispose` | the buffers of each use are wiped; the master key is wiped with the vault |
 | A dump holds the key | yes, while the method runs | not between two uses: the dump holds the encrypted record (measured on Windows and Linux) |
 | The page file holds the key | possible | it can hold the encrypted record, and the master key unless that has a memory lock (see the limits) |
-| Cost of one use | none, or one small allocation | 17 to 26 microseconds |
+| Cost of one use | none, or one small allocation | 17 to 30 microseconds |
 | How many | any | any |
 
 ## Which type for which case
@@ -227,7 +227,7 @@ Windows `SetProcessWorkingSetSize` does.
 - `SealedSecret.Dispose` lets the record go and does not wipe it. The record holds no readable secret, but until the
   vault is disposed or the memory is used again, whoever has the master key and a copy of the memory opens it.
 - The platform must have AES-GCM (`PlatformNotSupportedException` otherwise).
-- One use costs about 17 microseconds on Linux and 24 on Windows for a key of 32 bytes (measured), and a record
+- One use costs about 17 microseconds on Linux and 29 on Windows for a key of 32 bytes (measured), and a record
   takes 144 bytes of heap for such a key. That is some ten thousand uses per second on one thread.
 
 ## `SafeByteSpan`
@@ -485,12 +485,9 @@ private readonly ProtectedSecret _masterKey; // ProtectedSecret.CreateRandom(16 
 _masterKey.Expose((record, derived), static (masterKey, buffers) => HKDF.Extract(/* ... */)); // open for one SHA-512 pass
 ```
 
-`Expose` is the read for the library: it opens the pages, calls the reader and closes them, also after an exception, so
-no mistake can leave them open. `Open()` is the same read in the form of a `using`. It has no caller in the library
-outside the tests. Its rules, which the code depends on: each read has a ticket and the secret ends a ticket once, so a
-second `Dispose` cannot close the pages under another reader; and the class keeps a secret with an open read alive, so
-the garbage collector never frees the pages under a span. A span that is read after the pages closed stops the process
-with `AccessViolationException`, which no `catch` sees.
+`Expose` opens the pages, calls the reader and closes them, also after an exception, so no caller can leave them open.
+The class has no read in the form of a `using`: a span that is read after the pages closed stops the process with
+`AccessViolationException`, which no `catch` sees.
 
 **Options** (`ProtectedSecretOptions`):
 
@@ -509,7 +506,7 @@ with `AccessViolationException`, which no `catch` sees.
 - Without a lock the page of a secret went to the swap space under memory pressure, also with no access at rest.
 - On Windows and macOS a secret is without access at rest (the default) or locked, not both.
 - Code that touches the pages outside a use stops the process with `AccessViolationException`, which no `catch`
-  sees. That is the purpose of the pages. It is also what a reader does that keeps the span after it returns.
+  sees. That is the purpose of the pages.
 - Code in the process, a debugger and a process that may trace this one are not stopped. On Linux such a process
   reads a page without access through `/proc/<pid>/mem`.
 - On Linux the two writers of a dump do opposite things: `createdump` of .NET leaves out a page without access and
@@ -543,7 +540,7 @@ name.
 | `SecretPages` | A `SafeHandle` over one mapping: it maps, protects, locks, wipes and frees. One of the two files with `unsafe` code: it makes the span over the pages |
 | `PageAccess` | `None`, `Read`, `ReadWrite` |
 | `UnsafeNativeMethods` | Every call of the operating system that the library makes itself (`VirtualAlloc`, `VirtualProtect`, `VirtualLock`, `mmap`, `mprotect`, `mlock`, `madvise` and their opposites), as `LibraryImport` declarations in one class. The other file with `unsafe` code |
-| `SecretReader<TState, TResult>` | The delegate of `Expose` with a result, for `ProtectedSecret` and for `SealedSecret`, whose `Expose` is internal too. The state argument lets a reader be `static`, so it captures nothing |
+| `SecretReader<TState, TResult>` | The reader that `ProtectedSecret.Expose` calls. The state argument lets a reader be `static`, so it captures nothing |
 
 `unsafe` code is allowed in `SecretPages.cs` and `UnsafeNativeMethods.cs` and in no other file of the library.
 `Tests/InteropBoundaryTests.cs` fails for a third file, and a change of one of the two gets an independent review.
@@ -564,7 +561,7 @@ name.
 | `Tests/ProtectedSecretThreadTests.cs` | Several threads in every way to read at one time, `Dispose` from several threads, `Dispose` during reads of the real pages, secrets that several threads make at one time |
 | `Tests/SecretVaultThreadTests.cs` | Several threads that seal and read at one time, `Dispose` of the vault during seals, the end of one secret beside the readers of the others |
 | `Tests/SecretBufferThreadTests.cs` | Each thread gets buffers of its own from `SafeByteArray.Create` and `SecretBytes`; they never move, and a wipe touches one buffer only |
-| `Tests/SecretAccessTests.cs` | A read in a `using` opens and closes the store once; a second `Dispose` and the `Dispose` of a copy do not end another read; a refused opening changes no count; a secret with an open read is not collected, and one without is; the copy of a sealed secret is wiped when the read ends |
+| `Tests/SecretAccessTests.cs` | The copy of a sealed secret is wiped when its read ends; each read has a copy of its own, so a second `Dispose` changes no other read; the `Dispose` of a copy of the value ends the read; a disposed secret, a disposed vault and a damaged record are refused |
 | `Tests/Analyzers/PrimitivesAnalyzersTests.cs` | The compiler rules `HMD007` to `HMD011` report the wrong shapes of these types and stay silent on the correct ones |
 
 ## Compiler rules
@@ -576,11 +573,11 @@ is also a list of what to look for in a review of code that uses these types.
 | Rule | Shape | What happens without the rule |
 |---|---|---|
 | `HMD006` | `var key = new byte[32];` for a value that is a secret by its name | the garbage collector moves the array, and a wipe clears one copy of two |
-| `HMD007` | `var key = SafeByteArray.Create(32);` or `var access = secret.Open();` without `using` | an exception before `Dispose` leaves the key in memory, or the secret open |
+| `HMD007` | `var key = SafeByteArray.Create(32);` or `var access = secret.Open();` without `using` | an exception before `Dispose` leaves the key in memory |
 | `HMD008` | a `SafeByteArray` in a field or in a public signature | a copy of the struct is read after another copy was wiped: a key of zeros |
 | `HMD009` | `new SafeByteArray(new byte[32])`, `secret.Fill(new byte[n])` | as `HMD006`, under a neutral name |
-| `HMD010` | `using var key = ...; return key;`, `return access.Span;` and `return WorkAsync(key);` without `await` | the caller or the task works with zeros, or with a span over pages without access |
-| `HMD011` | `access.Span.ToArray()`, `secret.Expose(0, static (bytes, _) => bytes.ToArray())` | the key is in an ordinary array, or in a `string`, that no code wipes |
+| `HMD010` | `using var key = ...; return key;`, `return access.Span;` and `return WorkAsync(key);` without `await` | the caller or the task works with zeros |
+| `HMD011` | `access.Span.ToArray()`, `masterKey.Expose(0, static (bytes, _) => bytes.ToArray())` | the key is in an ordinary array, or in a `string`, that no code wipes |
 
 The measurements behind the numbers of this file, with their dates, and what was not measured (macOS beyond the
 automatic tests, a real Arm64 machine, a hibernation file, a page size other than 4 KB) are in

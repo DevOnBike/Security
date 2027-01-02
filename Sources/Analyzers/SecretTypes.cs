@@ -17,7 +17,6 @@ namespace DevOnBike.Heimdall.Analyzers
             SafeByteArray = compilation.GetTypeByMetadataName(Namespace + ".SafeByteArray");
             SafeByteSpan = compilation.GetTypeByMetadataName(Namespace + ".SafeByteSpan");
             ProtectedSecret = compilation.GetTypeByMetadataName(Namespace + ".ProtectedSecret");
-            SealedSecret = compilation.GetTypeByMetadataName(Namespace + ".SealedSecret");
             SecretAccess = compilation.GetTypeByMetadataName(Namespace + ".SecretAccess");
             Secret = compilation.GetTypeByMetadataName("Microsoft.AspNetCore.DataProtection.ISecret");
             Collector = compilation.GetTypeByMetadataName("System.GC");
@@ -32,9 +31,7 @@ namespace DevOnBike.Heimdall.Analyzers
 
         public INamedTypeSymbol ProtectedSecret { get; }
 
-        public INamedTypeSymbol SealedSecret { get; }
-
-        /// <summary>The open read that <c>ProtectedSecret.Open</c> and <c>SealedSecret.Open</c> give.</summary>
+        /// <summary>The open read that <c>SealedSecret.Open</c> gives.</summary>
         public INamedTypeSymbol SecretAccess { get; }
 
         /// <summary><c>ISecret</c> of ASP.NET Core Data Protection.</summary>
@@ -64,10 +61,10 @@ namespace DevOnBike.Heimdall.Analyzers
             return IsBuffer(type) || Is(type, SecretAccess);
         }
 
-        /// <summary>A type with <c>Expose</c>: <c>ProtectedSecret</c> or <c>SealedSecret</c>.</summary>
-        public bool IsHeldSecret(ITypeSymbol type)
+        /// <summary>The type with <c>Expose</c>: <c>ProtectedSecret</c>.</summary>
+        public bool IsProtectedSecret(ITypeSymbol type)
         {
-            return Is(type, ProtectedSecret) || Is(type, SealedSecret);
+            return Is(type, ProtectedSecret);
         }
 
         /// <summary><c>ISecret</c>, or a type that implements it.</summary>

@@ -25,8 +25,8 @@ namespace DevOnBike.Security.Tests
         {
             // Arrange
             // a multiple of the number of ways, so that each thread takes each way the same number of times
-            const int rounds = 1998;
-            const int ways = 6;
+            const int rounds = 2000;
+            const int ways = 4;
 
             var bytes = TestThreads.Pattern(48, 1);
             var store = new CountingSecretStore((byte[])bytes.Clone());
@@ -53,7 +53,7 @@ namespace DevOnBike.Security.Tests
                 }
             }
 
-            // Act: the six ways into the secret, mixed, so that the count goes up and down between all of them
+            // Act: the four ways into the secret, mixed, so that the count goes up and down between all of them
             TestThreads.Run(Threads, thread =>
             {
                 var copy = new byte[bytes.Length];
@@ -72,10 +72,6 @@ namespace DevOnBike.Security.Tests
                             break;
 
                         case 1:
-                            secret.Expose(0, (ReadOnlySpan<byte> read, int _) => { Read(read); });
-                            break;
-
-                        case 2:
                             secret.WriteSecretIntoBuffer(new ArraySegment<byte>(copy));
 
                             if (!copy.AsSpan().SequenceEqual(bytes))
@@ -85,22 +81,20 @@ namespace DevOnBike.Security.Tests
 
                             break;
 
-                        case 3:
-                        {
-                            // the read in the form of a using: its end must count as the end of one reader
-                            using var access = secret.Open();
-
-                            Read(access.Span);
-
-                            break;
-                        }
-
-                        case 4:
+                        case 2:
                             // a read inside a read: the end of the inner one must not close the store under the outer one
-                            secret.Expose(0, (ReadOnlySpan<byte> outer, int _) =>
+                            secret.Expose(0, (outer, _) =>
                             {
-                                secret.Expose(0, (ReadOnlySpan<byte> inner, int _) => { Read(inner); });
+                                secret.Expose(0, (inner, _) =>
+                                {
+                                    Read(inner);
+
+                                    return inner.Length;
+                                });
+
                                 Read(outer);
+
+                                return outer.Length;
                             });
                             break;
 
@@ -108,7 +102,7 @@ namespace DevOnBike.Security.Tests
                             // a reader that throws leaves the secret like every other reader
                             try
                             {
-                                secret.Expose(0, (ReadOnlySpan<byte> read, int _) =>
+                                secret.Expose<int, int>(0, (read, _) =>
                                 {
                                     Read(read);
 
@@ -171,29 +165,26 @@ namespace DevOnBike.Security.Tests
                 }
                 else
                 {
-                    // Act: the same under a read in the form of a using, while other threads end reads of their own
-                    var access = secret.Open();
-                    var others = new long[6];
-
-                    TestThreads.Run(6, thread =>
+                    // Act: the same inside a read, while other threads end reads of their own
+                    var inside = secret.Expose(TestThreads.Pattern(32, round), (read, expected) =>
                     {
-                        try
+                        TestThreads.Run(6, _ =>
                         {
-                            using var own = secret.Open();
+                            try
+                            {
+                                secret.Expose(0, static (own, _) => own.Length);
+                            }
+                            catch (ObjectDisposedException)
+                            {
+                            }
 
-                            Interlocked.Increment(ref others[thread]);
-                        }
-                        catch (ObjectDisposedException)
-                        {
-                        }
+                            secret.Dispose();
+                        });
 
-                        secret.Dispose();
+                        return (store.Disposed, store.IsOpen, read.SequenceEqual(expected));
                     });
 
-                    Assert.Equal((0, true), (store.Disposed, store.IsOpen));
-                    Assert.True(access.Span.SequenceEqual(bytes));
-
-                    access.Dispose();
+                    Assert.Equal((0, true, true), inside);
                 }
 
                 // Assert: a second release of real pages gives back memory that can belong to another secret
@@ -237,27 +228,13 @@ namespace DevOnBike.Security.Tests
                         // A thread reads until the secret refuses it. No count of reads ends it: on one processor
                         // four threads made 200,000 reads each before the thread with Dispose ran once. A read that
                         // starts after Dispose returned and is not refused is the defect, and it ends the thread.
-                        for (var i = 0; ; i++)
+                        while (true)
                         {
                             var late = Volatile.Read(ref over) == 1;
 
                             try
                             {
-                                // one read with a delegate, the next in the form of a using
-                                bool same;
-
-                                if (i % 2 == 0)
-                                {
-                                    same = secret.Expose(expected, static (bytes, e) => bytes.SequenceEqual(e));
-                                }
-                                else
-                                {
-                                    using var access = secret.Open();
-
-                                    same = access.Span.SequenceEqual(expected);
-                                }
-
-                                if (!same)
+                                if (!secret.Expose(expected, static (bytes, e) => bytes.SequenceEqual(e)))
                                 {
                                     Interlocked.Increment(ref wrong);
                                 }

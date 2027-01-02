@@ -27,8 +27,13 @@ namespace DevOnBike.Security.Tests
                 secrets[i] = vault.Seal(48, (ulong)(100 + i), static (bytes, seed) => Fill(bytes, seed));
             }
 
-            // a use before the dump: the buffers of a use are wiped, and the pages of the master key are closed again
-            Assert.True(secrets[0].Expose(0, static (bytes, _) => bytes.Length == 48));
+            // a use before the dump: the buffers of a use are wiped, and the pages of the master key are closed again. The
+            // expected bytes are not made here: that array would be in the dump
+            using (var open = secrets[0].Open())
+            {
+                Assert.Equal(48, open.Length);
+            }
+
             Assert.True(vault.Protection.HasFlag(SecretProtection.NoAccessAtRest), "this system gave no pages without access, so the dump holds the master key: " + vault.Protection);
 
             var path = ProcessDump.NewFile();
@@ -62,7 +67,7 @@ namespace DevOnBike.Security.Tests
                 File.Delete(path);
             }
 
-            Assert.True(secrets[99].Expose(Pattern(199), static (bytes, expected) => bytes.SequenceEqual(expected)));
+            Assert.True(secrets[99].Holds(Pattern(199)));
             GC.KeepAlive(control);
         }
 

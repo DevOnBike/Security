@@ -8,8 +8,8 @@ namespace DevOnBike.Heimdall.Analyzers
     /// <summary>
     /// HMD011 - code that reads an open secret makes a copy of it that nobody wipes.
     ///
-    /// <para><c>ProtectedSecret.Expose</c> and <c>SealedSecret.Expose</c> open the secret for the time of one
-    /// call, and <c>Open()</c> opens it until the <c>Dispose</c> of the <c>SecretAccess</c>. Code that takes
+    /// <para><c>ProtectedSecret.Expose</c> opens the secret for the time of one call, and <c>SealedSecret.Open()</c>
+    /// opens it until the <c>Dispose</c> of the <c>SecretAccess</c>. Code that takes
     /// <c>secret.ToArray()</c> there moves the key into an ordinary array: the garbage collector moves it, no code
     /// wipes it, and every dump holds it. Code that makes text of the key makes a <c>string</c>, which no code can
     /// wipe at all: the rule reports every method of the platform or of another library that takes the span and
@@ -62,7 +62,7 @@ namespace DevOnBike.Heimdall.Analyzers
         {
             var types = SecretTypes.From(context.Compilation);
 
-            if (types.ProtectedSecret == null && types.SealedSecret == null)
+            if (types.ProtectedSecret == null && types.SecretAccess == null)
             {
                 return;
             }
@@ -83,7 +83,7 @@ namespace DevOnBike.Heimdall.Analyzers
                 return;
             }
 
-            if (expose.TargetMethod.Name != "Expose" || !types.IsHeldSecret(expose.TargetMethod.ContainingType))
+            if (expose.TargetMethod.Name != "Expose" || !types.IsProtectedSecret(expose.TargetMethod.ContainingType))
             {
                 return;
             }

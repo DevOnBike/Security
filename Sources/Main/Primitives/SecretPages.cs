@@ -14,8 +14,8 @@ namespace DevOnBike.Heimdall.Primitives
     /// about that span. It is correct because <see cref="_secret"/> and <see cref="_length"/> are set once, from one
     /// allocation, and because <see cref="ProtectedSecret"/> gives the span to a reader only between <c>Open</c> and
     /// <c>Close</c> and frees the pages only when no reader is inside. The finalizer cannot run under a reader
-    /// either: a read of <c>Expose</c> holds the secret on its stack, and a read of <see cref="ProtectedSecret.Open"/>
-    /// that nobody ended keeps the secret in a static set.
+    /// either: <c>Expose</c> and <c>WriteSecretIntoBuffer</c> use the secret again when the read ends, so it is alive
+    /// during the read.
     /// </remarks>
     internal sealed class SecretPages : SafeHandle
     {

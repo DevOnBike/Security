@@ -40,7 +40,7 @@ namespace DevOnBike.Security.Tests
 
                 if (slot % 2 == 0)
                 {
-                    right = secret.Expose(expected, static (bytes, e) => bytes.SequenceEqual(e));
+                    right = secret.Holds(expected);
                 }
                 else
                 {
@@ -133,7 +133,7 @@ namespace DevOnBike.Security.Tests
                                 made.Add(secret);
 
                                 // a secret that Seal returned holds the bytes, unless Dispose came after the seal
-                                if (!secret.Expose(expected, static (bytes, e) => bytes.SequenceEqual(e)))
+                                if (!secret.Holds(expected))
                                 {
                                     Interlocked.Increment(ref wrong);
                                 }
@@ -174,7 +174,7 @@ namespace DevOnBike.Security.Tests
                 Assert.True(made.Count >= wanted, "Dispose came before the threads sealed");
 
                 // Assert: no secret of the vault reads after it
-                Assert.All(made, secret => Assert.Throws<ObjectDisposedException>(() => secret.Expose(0, static (bytes, _) => bytes.Length)));
+                Assert.All(made, secret => Assert.Throws<ObjectDisposedException>(() => { using var open = secret.Open(); }));
                 Assert.Throws<ObjectDisposedException>(() => vault.SealRandom(Length));
             }
         }
@@ -203,7 +203,7 @@ namespace DevOnBike.Security.Tests
                     {
                         var n = (i + thread) % kept.Length;
 
-                        if (!kept[n].Expose(expected[n], static (bytes, e) => bytes.SequenceEqual(e)))
+                        if (!kept[n].Holds(expected[n]))
                         {
                             Interlocked.Increment(ref wrong);
                         }
@@ -216,11 +216,14 @@ namespace DevOnBike.Security.Tests
                 {
                     var secret = vault.SealRandom(Length);
 
-                    Assert.Equal(Length, secret.Expose(0, static (bytes, _) => bytes.Length));
+                    using (var open = secret.Open())
+                    {
+                        Assert.Equal(Length, open.Length);
+                    }
 
                     secret.Dispose();
 
-                    Assert.Throws<ObjectDisposedException>(() => secret.Expose(0, static (bytes, _) => bytes.Length));
+                    Assert.Throws<ObjectDisposedException>(() => { using var open = secret.Open(); });
 
                     Interlocked.Increment(ref churned);
                 }
@@ -232,7 +235,7 @@ namespace DevOnBike.Security.Tests
 
             for (var n = 0; n < kept.Length; n++)
             {
-                Assert.True(kept[n].Expose(expected[n], static (bytes, e) => bytes.SequenceEqual(e)));
+                Assert.True(kept[n].Holds(expected[n]));
             }
         }
     }

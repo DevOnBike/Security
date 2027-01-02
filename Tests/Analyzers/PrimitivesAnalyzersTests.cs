@@ -9,7 +9,7 @@ namespace DevOnBike.Security.Tests.Analyzers
     /// looks like it.
     ///
     /// <para>The snippets are compiled against the built library, not against copies of its types. A rule finds
-    /// <c>SafeByteArray</c>, <c>SafeByteSpan</c>, <c>ProtectedSecret</c> and <c>SealedSecret</c> by their full
+    /// <c>SafeByteArray</c>, <c>SafeByteSpan</c>, <c>ProtectedSecret</c> and <c>SecretAccess</c> by their full
     /// names, so a rule is silent after a change of such a name; the rows that must report then fail here.</para>
     /// </summary>
     public sealed class PrimitivesAnalyzersTests
@@ -38,9 +38,8 @@ public class Holder { public byte[] Key { get; set; } }
         // reported by the rule as it is written: the correct shape is 'using'
         [InlineData("var key = SafeByteArray.Create(32); try { Use(key); } finally { key.Dispose(); }")]
         // an open read of a secret is ended by a using, as a buffer is wiped by one
-        [InlineData("var access = held.Open(); Use(access.Span.ToArray());")]
         [InlineData("var access = sealedSecret.Open(); Use(access.Span.ToArray());")]
-        [InlineData("var length = held.Open().Length;")]
+        [InlineData("var length = sealedSecret.Open().Length;")]
         public async Task BufferWithoutUsing_Should_Report_WhenNoUsingHoldsTheBuffer(string statement)
         {
             // Act
@@ -63,7 +62,7 @@ public class Holder { public byte[] Key { get; set; } }
         [InlineData("using SafeByteArray key = new(Pinned(32)); Use(key);")]
         [InlineData("using (SafeByteArray key = new(Pinned(32))) { Use(key); }")]
         [InlineData("using SafeByteSpan key = new(stackalloc byte[32]); key.Buffer.Clear();")]
-        [InlineData("using var access = held.Open(); Use(SHA256.HashData(access.Span));")]
+        [InlineData("using var access = sealedSecret.Open(); Use(SHA256.HashData(access.Span));")]
         [InlineData("using (var access = sealedSecret.Open()) { Use(SHA256.HashData(access.Span)); }")]
         public async Task BufferWithoutUsing_Should_ReportNothing_WhenAUsingHoldsTheBuffer(string statement)
         {
@@ -232,21 +231,20 @@ public class Holder { public byte[] Key { get; set; } }
         [InlineData("public ReadOnlySpan<byte> Derive() { using var key = SafeByteArray.Create(32); return key.ReadOnlySpan; }")]
         [InlineData("public Span<byte> Derive(Span<byte> stack) { using var key = new SafeByteSpan(stack); return key.Buffer; }")]
         // the span of an open read is valid until the using ends the read
-        [InlineData("internal ReadOnlySpan<byte> Read(ProtectedSecret held) { using var access = held.Open(); return access.Span; }")]
-        [InlineData("public ReadOnlySpan<byte> Read(SealedSecret held) { using var access = held.Open(); return access.Span; }")]
+        [InlineData("internal ReadOnlySpan<byte> Read(SealedSecret held) { using var access = held.Open(); return access.Span; }")]
         // the value goes out through a second local, through a part of the span, or through a copy of the struct
-        [InlineData("internal ReadOnlySpan<byte> Read(ProtectedSecret held) { using var access = held.Open(); var span = access.Span; return span; }")]
-        [InlineData("internal ReadOnlySpan<byte> Read(ProtectedSecret held) { using var access = held.Open(); return access.Span.Slice(0, 16); }")]
-        [InlineData("internal ReadOnlySpan<byte> Read(ProtectedSecret held) { using var access = held.Open(); return access.Span[..16]; }")]
-        [InlineData("internal ReadOnlySpan<byte> Read(ProtectedSecret held) { using var access = held.Open(); var copy = access; return copy.Span; }")]
-        [InlineData("internal SecretAccess Read(ProtectedSecret held) { using var access = held.Open(); return access; }")]
+        [InlineData("internal ReadOnlySpan<byte> Read(SealedSecret held) { using var access = held.Open(); var span = access.Span; return span; }")]
+        [InlineData("internal ReadOnlySpan<byte> Read(SealedSecret held) { using var access = held.Open(); return access.Span.Slice(0, 16); }")]
+        [InlineData("internal ReadOnlySpan<byte> Read(SealedSecret held) { using var access = held.Open(); return access.Span[..16]; }")]
+        [InlineData("internal ReadOnlySpan<byte> Read(SealedSecret held) { using var access = held.Open(); var copy = access; return copy.Span; }")]
+        [InlineData("internal SecretAccess Read(SealedSecret held) { using var access = held.Open(); return access; }")]
         [InlineData("public byte[] Derive() { using var key = SafeByteArray.Create(32); byte[] raw = key; return raw; }")]
         [InlineData("public Span<byte> Derive() { using var key = SafeByteArray.Create(32); var part = key.Span.Slice(0, 16); return part; }")]
         // a local with a wider scope than the using still has the span when the using ends
-        [InlineData("internal void Run(ProtectedSecret held) { ReadOnlySpan<byte> key; using (var access = held.Open()) { key = access.Span; } Use(key.ToArray()); }")]
-        [InlineData("internal void Run(ProtectedSecret held) { ReadOnlySpan<byte> key; { using var access = held.Open(); key = access.Span; } Use(key.ToArray()); }")]
-        [InlineData("internal void Fill(ProtectedSecret held, ref ReadOnlySpan<byte> target) { using var access = held.Open(); target = access.Span; }")]
-        [InlineData("internal void Fill(ProtectedSecret held, out ReadOnlySpan<byte> target) { using var access = held.Open(); target = access.Span; }")]
+        [InlineData("internal void Run(SealedSecret held) { ReadOnlySpan<byte> key; using (var access = held.Open()) { key = access.Span; } Use(key.ToArray()); }")]
+        [InlineData("internal void Run(SealedSecret held) { ReadOnlySpan<byte> key; { using var access = held.Open(); key = access.Span; } Use(key.ToArray()); }")]
+        [InlineData("internal void Fill(SealedSecret held, ref ReadOnlySpan<byte> target) { using var access = held.Open(); target = access.Span; }")]
+        [InlineData("internal void Fill(SealedSecret held, out ReadOnlySpan<byte> target) { using var access = held.Open(); target = access.Span; }")]
         public async Task WipedBuffer_Should_Report_WhenTheBufferOfAUsingLeavesItsMethod(string member)
         {
             // Act
@@ -277,12 +275,12 @@ public class Holder { public byte[] Key { get; set; } }
         [InlineData("public void Run() { using var key = SafeByteArray.Create(32); var holder = new Holder(); holder.Key = key; Use(holder.Key); }")]
         [InlineData("public void Run() { using var key = SafeByteArray.Create(32); (byte[] Key, int Id) pair = default; pair.Key = key; Use(pair.Key); }")]
         [InlineData("public void Run() { using var key = SafeByteArray.Create(32); var local = new byte[1][]; local[0] = key; Use(local[0]); }")]
-        [InlineData("internal byte[] Tag(ProtectedSecret held, byte[] message) { using var access = held.Open(); return HMACSHA256.HashData(access.Span, message); }")]
-        [InlineData("internal int Size(ProtectedSecret held) { using var access = held.Open(); return access.Length; }")]
+        [InlineData("internal byte[] Tag(SealedSecret held, byte[] message) { using var access = held.Open(); return HMACSHA256.HashData(access.Span, message); }")]
+        [InlineData("internal int Size(SealedSecret held) { using var access = held.Open(); return access.Length; }")]
         // a second local in the scope of the using ends with it
-        [InlineData("internal int Run(ProtectedSecret held) { using var access = held.Open(); var span = access.Span; var part = span.Slice(0, 4); return part.Length + SHA256.HashData(span).Length; }")]
-        [InlineData("internal void Run(ProtectedSecret held) { using (var access = held.Open()) { ReadOnlySpan<byte> key; key = access.Span; Use(SHA256.HashData(key)); } }")]
-        [InlineData("internal void Run(ProtectedSecret held) { ReadOnlySpan<byte> key; using var access = held.Open(); key = access.Span; Use(SHA256.HashData(key)); }")]
+        [InlineData("internal int Run(SealedSecret held) { using var access = held.Open(); var span = access.Span; var part = span.Slice(0, 4); return part.Length + SHA256.HashData(span).Length; }")]
+        [InlineData("internal void Run(SealedSecret held) { using (var access = held.Open()) { ReadOnlySpan<byte> key; key = access.Span; Use(SHA256.HashData(key)); } }")]
+        [InlineData("internal void Run(SealedSecret held) { ReadOnlySpan<byte> key; using var access = held.Open(); key = access.Span; Use(SHA256.HashData(key)); }")]
         [InlineData("public byte[] Run() { using var key = SafeByteArray.Create(32); var other = key.Span.ToArray(); return other; }")]
         public async Task WipedBuffer_Should_ReportNothing_WhenTheBufferStaysInItsMethod(string member)
         {
@@ -295,27 +293,26 @@ public class Holder { public byte[] Key { get; set; } }
 
         [Theory]
         [InlineData("var copy = held.Expose(0, static (bytes, _) => bytes.ToArray());")]
-        [InlineData("var copy = sealedSecret.Expose(0, static (bytes, _) => bytes.ToArray());")]
         [InlineData("var copy = held.Expose(0, static (bytes, _) => bytes.Slice(0, 16).ToArray());")]
         [InlineData("var copy = held.Expose(0, static (bytes, _) => bytes[..16].ToArray());")]
         [InlineData("var copy = held.Expose(0, static (bytes, _) => { var part = bytes.Slice(0, 16); return part.ToArray(); });")]
         [InlineData("var copy = held.Expose(0, delegate(ReadOnlySpan<byte> bytes, int state) { return bytes.ToArray(); });")]
-        [InlineData("byte[] copy = null; held.Expose(0, (bytes, _) => { copy = bytes.ToArray(); });")]
+        [InlineData("byte[] copy = null; held.Expose(0, (bytes, _) => { copy = bytes.ToArray(); return 0; });")]
         [InlineData("var text = held.Expose(0, static (bytes, _) => Convert.ToBase64String(bytes));")]
         [InlineData("var text = held.Expose(0, static (bytes, _) => Convert.ToHexString(bytes[..4]));")]
         [InlineData("var text = held.Expose(0, static (bytes, _) => Encoding.UTF8.GetString(bytes));")]
-        [InlineData("var text = sealedSecret.Expose(Encoding.ASCII, static (bytes, encoding) => encoding.GetString(bytes));")]
+        [InlineData("var text = held.Expose(Encoding.ASCII, static (bytes, encoding) => encoding.GetString(bytes));")]
         [InlineData("var text = held.Expose(0, static (bytes, _) => Convert.ToHexStringLower(bytes));")]
         // BitConverter.ToString takes an array, so the copy that is reported is the ToArray() before it
         [InlineData("var text = held.Expose(0, static (bytes, _) => BitConverter.ToString(bytes.ToArray()));")]
         // the same copies from the span of an open read
-        [InlineData("using var access = held.Open(); var copy = access.Span.ToArray();")]
+        [InlineData("using var access = sealedSecret.Open(); var copy = access.Span.ToArray();")]
         [InlineData("using var access = sealedSecret.Open(); var text = Convert.ToHexString(access.Span);")]
-        [InlineData("using var access = held.Open(); var part = access.Span[..16]; var text = Encoding.UTF8.GetString(part);")]
-        [InlineData("using var access = held.Open(); var copy = access.Span.Slice(0, 4).ToArray();")]
+        [InlineData("using var access = sealedSecret.Open(); var part = access.Span[..16]; var text = Encoding.UTF8.GetString(part);")]
+        [InlineData("using var access = sealedSecret.Open(); var copy = access.Span.Slice(0, 4).ToArray();")]
         // every method of the platform that makes a string of the span
-        [InlineData("using var access = held.Open(); var text = System.Buffers.Text.Base64Url.EncodeToString(access.Span);")]
-        [InlineData("using var access = held.Open(); var pem = PemEncoding.WriteString(\"PRIVATE KEY\", access.Span);")]
+        [InlineData("using var access = sealedSecret.Open(); var text = System.Buffers.Text.Base64Url.EncodeToString(access.Span);")]
+        [InlineData("using var access = sealedSecret.Open(); var pem = PemEncoding.WriteString(\"PRIVATE KEY\", access.Span);")]
         [InlineData("var pem = held.Expose(0, static (bytes, _) => PemEncoding.WriteString(\"PRIVATE KEY\", bytes));")]
         public async Task SecretCopyInReader_Should_Report_WhenTheReaderCopiesTheSecret(string statement)
         {
@@ -331,7 +328,7 @@ public class Holder { public byte[] Key { get; set; } }
         [InlineData("var tag = held.Expose(data, static (key, message) => HMACSHA256.HashData(key, message));")]
         [InlineData("var length = held.Expose(0, static (bytes, _) => bytes.Length);")]
         // the correct way out: into a buffer that the state carries and that a using wipes
-        [InlineData("using var buffer = SafeByteArray.Create(held.Length); held.Expose((byte[])buffer, static (bytes, target) => bytes.CopyTo(target));")]
+        [InlineData("using var buffer = SafeByteArray.Create(held.Length); held.Expose((byte[])buffer, static (bytes, target) => { bytes.CopyTo(target); return 0; });")]
         // the state is not the secret
         [InlineData("var copy = held.Expose(data, static (bytes, other) => other.AsSpan().ToArray());")]
         [InlineData("var text = held.Expose(data, static (bytes, other) => Convert.ToHexString(other));")]
@@ -340,9 +337,9 @@ public class Holder { public byte[] Key { get; set; } }
         // not a reader of Expose
         [InlineData("var copy = data.AsSpan().ToArray(); var text = Convert.ToHexString(data);")]
         // a result that is computed from the span of an open read is no copy
-        [InlineData("using var access = held.Open(); var tag = HMACSHA256.HashData(access.Span, data);")]
-        [InlineData("using var access = held.Open(); using var buffer = SafeByteArray.Create(access.Length); access.Span.CopyTo(buffer.Span);")]
-        [InlineData("using var access = held.Open(); var length = access.Length; var other = data.AsSpan().ToArray();")]
+        [InlineData("using var access = sealedSecret.Open(); var tag = HMACSHA256.HashData(access.Span, data);")]
+        [InlineData("using var access = sealedSecret.Open(); using var buffer = SafeByteArray.Create(access.Length); access.Span.CopyTo(buffer.Span);")]
+        [InlineData("using var access = sealedSecret.Open(); var length = access.Length; var other = data.AsSpan().ToArray();")]
         // a string that is not made of the span, and a method of this compilation, whose body the rule does not read
         [InlineData("var text = held.Expose(0, static (bytes, _) => bytes.Length.ToString());")]
         [InlineData("string Describe(ReadOnlySpan<byte> bytes) => bytes.Length.ToString(); var text = held.Expose(0, (bytes, _) => Describe(bytes));")]
@@ -359,17 +356,21 @@ public class Holder { public byte[] Key { get; set; } }
         public async Task TheMessages_Should_NameTheOpenRead_AndNotABuffer()
         {
             // Act
-            var withoutUsing = await MessagesAsync(new SecretBufferWithoutUsingAnalyzer(), Body("var access = held.Open(); Use(SHA256.HashData(access.Span));"));
-            var leaves = await MessagesAsync(new WipedBufferLeavesMethodAnalyzer(), Members("private ReadOnlySpan<byte> Read(ProtectedSecret held) { using var access = held.Open(); return access.Span; }"));
-            var copy = await MessagesAsync(new SecretCopyInReaderAnalyzer(), Body("using var access = held.Open(); Use(access.Span.ToArray());"));
+            var withoutUsing = await MessagesAsync(new SecretBufferWithoutUsingAnalyzer(), Body("var access = sealedSecret.Open(); Use(SHA256.HashData(access.Span));"));
+            var leaves = await MessagesAsync(new WipedBufferLeavesMethodAnalyzer(), Members("private ReadOnlySpan<byte> Read(SealedSecret held) { using var access = held.Open(); return access.Span; }"));
+            var stored = await MessagesAsync(new WipedBufferLeavesMethodAnalyzer(), Members("internal void Read(SealedSecret held, ref ReadOnlySpan<byte> target) { using var access = held.Open(); target = access.Span; }"));
+            var copy = await MessagesAsync(new SecretCopyInReaderAnalyzer(), Body("using var access = sealedSecret.Open(); Use(access.Span.ToArray());"));
 
             // Assert
             Assert.Equal(
                 "'access' is not in a 'using', so no path is sure to end the read, and the secret stays open; write 'using var', or return it to a caller that does",
                 Assert.Single(withoutUsing));
             Assert.Equal(
-                "The 'using' of 'access' ends the read when this method ends, and the caller gets a span that must not be read; compute the result in this method",
+                "The 'using' of 'access' ends the read when this method ends, and the caller gets a span of zeros; compute the result in this method",
                 Assert.Single(leaves));
+            Assert.Equal(
+                "The 'using' of 'access' ends the read when this method ends, and 'target' then holds a span of zeros; keep the SealedSecret, not its open read",
+                Assert.Single(stored));
             Assert.Equal(
                 "This code copies the secret with 'ToArray()', and no code wipes that copy; compute the result from the span of the open read, or copy into a buffer of SafeByteArray.Create",
                 Assert.Single(copy));

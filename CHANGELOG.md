@@ -224,7 +224,7 @@ first one stops a build, and the second one can.
   - A sealed secret cannot be stored, and no other process reads it. The vault does not change its master key while it
     lives.
   - One use costs one SHA-512 pass over 16 KB, two changes of page protection and one decryption: about 17
-    microseconds on Linux and 24 on Windows for a key of 32 bytes (measured).
+    microseconds on Linux and 29 on Windows for a key of 32 bytes (measured).
   - The platform must have AES-GCM (`PlatformNotSupportedException`).
   - macOS: no test asks macOS for the state of the pages or writes a dump there, and the CI job on macOS runs only
     when it is started by hand.

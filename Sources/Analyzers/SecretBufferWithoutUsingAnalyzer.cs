@@ -13,7 +13,7 @@ namespace DevOnBike.Heimdall.Analyzers
     /// nothing else. Without <c>using</c> an exception between the allocation and the wipe leaves the key in memory,
     /// and a buffer that goes directly into a call (<c>Use(SafeByteArray.Create(32))</c>) is never wiped. A
     /// <c>SecretAccess</c> is an open read of a secret (<c>secret.Open()</c>): its <c>Dispose</c> ends the read, and
-    /// without it the pages of the secret stay readable and the secret is never wiped.</para>
+    /// without it the decrypted copy of the secret is never wiped.</para>
     ///
     /// <para>The rule reads each expression that makes such a value: <c>new SafeByteArray(...)</c>,
     /// <c>new SafeByteSpan(...)</c>, <c>SafeByteArray.Create(...)</c>, <c>Open()</c>, and a call, a property or an

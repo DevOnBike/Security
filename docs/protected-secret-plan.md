@@ -1,9 +1,9 @@
 # Protected secret: architecture and plan
 
 Status on 2027-01-01: stage 1 is on branch `cra-file` (commit `05d9712` and the corrections after it); it is not merged
-and not released. Status on 2027-01-02: stage 3 (`SecretVault`) is done on the same branch; stages 2 and 4 to 6 are
-not started. Later that day the owner made the public part smaller: see "What a user sees". Where a section above it
-says that `ProtectedSecret` or `Expose` is for a caller, that caller is now the library. The origin is the owner's
+and not released. Status on 2027-01-02: stage 3 (`SecretVault`) is done on the same branch; stages 2, 5
+and 6 are not started, and stage 4 is done for copies. Later that day the owner made the public part smaller: see
+"What a user sees". Where a section above it says that `ProtectedSecret` or `Expose` is for a caller, that caller is now the library. The origin is the owner's
 architecture note of 2027-01-01 on key material in process memory, and the study of the same day whose level 1 is in
 the library already (`SafeByteArray.Create`, `SecretBytes`, the compiler rule `HMD006`).
 
@@ -128,10 +128,10 @@ One type in one file.
 
 | Type | Visibility | Role |
 |---|---|---|
-| `ProtectedSecret` | internal since 2027-01-02, sealed, `ISecret` | Owner: `Create` (delegate), `Create` (span), `CreateRandom`, `Expose` (with and without a result), `WriteSecretIntoBuffer`, `Length`, `Protection`, `Dispose`. Holds the reader count and the lock. |
+| `ProtectedSecret` | internal since 2027-01-02, sealed, `ISecret` | Owner: `Create` (delegate), `Create` (span), `CreateRandom`, `Expose`, `WriteSecretIntoBuffer`, `Length`, `Protection`, `Dispose`. Holds the reader count and the lock. |
 | `SecretProtection` | public flags | What the system gave: `None`, `SystemPages`, `GuardPages`, `NoAccessAtRest`, `LockedInMemory`, `ExcludedFromCoreDump`. |
 | `ProtectedSecretOptions` | internal since 2027-01-02 | `Required` (flags, default none) and `NoAccessAtRest` (default true). |
-| `SecretReader<TState, TResult>` | internal delegate since 2027-01-02 | The reader of `Expose` that returns a result. The state argument makes a static lambda possible, so no closure holds the secret. |
+| `SecretReader<TState, TResult>` | internal delegate since 2027-01-02 | The reader of `Expose`. The state argument makes a static lambda possible, so no closure holds the secret. |
 | `SecretStore` | internal, abstract | Where the bytes are, and the choice between the two stores. |
 | `PageSecretStore` | internal | The store on pages: the state at rest, the flags of `Protection`. |
 | `ArraySecretStore` | internal | The store in an array of `SecretBytes`, where the platform has no pages for this class or the system refuses them. |
@@ -201,7 +201,7 @@ process on Linux and macOS only.
 | macOS | Yes (not in the note) | The library runs there |
 | Canary before the secret | No | A span checks its bounds; a write before the start needs memory-unsafe code, and the two files that have some do not write there |
 | Sealed secrets on the heap under a process key (`Enclave`, `Coffer`), 16 KB pre-key (OpenSSH) | Not in stage 1. Stage 3 has it since 2027-01-02 (`SecretVault`), without a background thread and without state that the whole process shares | Owner's decision of 2027-01-02 |
-| Compiler rule for the callers of `Expose` | No, stage 4 | |
+| Compiler rule for the callers of `Expose` | Not in stage 1. `HMD011` since 2027-01-02, for copies | |
 | `memfd_secret`, `CryptProtectMemory` | No, stage 6 | Each needs its own evidence |
 
 ## Formats and compatibility
@@ -229,7 +229,6 @@ from `SecretBytes.Allocate`, so `Tests/SecretWipeTests.cs` sees it.
 | The bytes come back as written, for all three `Create` forms and for lengths around a page | `ASecret_Should_GiveBackItsBytes` |
 | The delegate gets zeros and the exact length | `Create_Should_GiveTheInitializerAnEmptySpanOfTheLength` |
 | Wrong arguments are refused with the documented types | `Create_Should_RefuseWrongArguments`, `WriteSecretIntoBuffer_Should_RefuseABufferOfAnotherLength` |
-| Both forms of `Expose` read and leave | `Expose_Should_AlsoTakeAReaderWithoutAResult` |
 | It works as a key of the primitives | `ASecret_Should_BeAKeyForThePrimitives` |
 | No use after `Dispose`; a second `Dispose` does nothing | `ASecret_Should_RefuseEveryUse_AfterDispose` |
 | The store opens for the first reader and closes after the last, also for a read inside a read and a reader that fails | `TheStore_Should_OpenForTheFirstReader_AndCloseAfterTheLast` (counting store), `ThePages_Should_StayOpen_UntilTheLastReaderReturns` (pages) |
@@ -255,6 +254,12 @@ runs there. The dump test and the page-state tests are skipped on macOS with a r
 53210606333 of `build.yml` on commit `05d9712` (macOS runner of GitHub, both frameworks): the tests of behaviour, of the
 threads and of the wipe passed with pages from `mmap`, and `Protection` was `SystemPages`, `GuardPages` and
 `NoAccessAtRest` for a secret at rest; six tests were skipped (page state, lock and dump mark, dump, the Linux lock).
+
+Checked by hand on 2027-01-02, and no test of the suite: the finalizer does not release a secret under a reader of
+`Expose`, also when nobody else holds the secret. A reader forced three collections and then read the right bytes, from
+pages and from the array (Windows, `net11.0`, Release build). With the code after the reader taken out of `Expose` the
+same check failed. It can fail only when the runtime compiles with full optimization from the first call
+(`DOTNET_TieredCompilation=0`), which no CI job does. Repeat it when `Expose` or `Leave` changes.
 
 Not tested, because the tests cannot make the system refuse: a refused change of protection (`Seal`, `Open` and
 `Close` of `PageSecretStore`), a mapping that fails half-way (`SecretPages.Map`), and a secret without a lock on
@@ -282,8 +287,8 @@ dump is a file in a directory of its own under the temporary directory, and the 
 3. **Sealed secrets.** Secrets encrypted on the heap under one pre-key that lives in a `ProtectedSecret`
    (`SecretVault`, `SealedSecret`). Done on 2027-01-02; see "Stage 3" below. It is also the answer to the lock
    limit for an application with many keys, so stage 2 is not necessary for that.
-4. **Compiler rule for `Expose`.** Report a reader that copies the span to the heap or gives the secret to a logger.
-   Not started.
+4. **Compiler rule for `Expose`.** Report a reader that copies the span to the heap: done on 2027-01-02 as `HMD011`.
+   Report a reader that gives the secret to a logger: not started.
 5. **Primitives read the pages directly.** Today a primitive copies the key into a wiped buffer of `SecretBytes`
    first. An internal path from `ProtectedSecret` to the primitive can remove that copy. Not started.
 6. **Further marks of the system**, each with a measurement first: `memfd_secret` (Linux 5.14), `MADV_WIPEONFORK`,
@@ -296,12 +301,17 @@ internal. None of these types was in a release before that day, so nobody has to
 
 | Point | Decision | Why |
 |---|---|---|
-| The way in | `SecretVault` only. `ProtectedSecret` is internal | The vault gives the same protection for any number of secrets. What a user loses: a use of 0.7 to 1.5 microseconds instead of 17 to 24. A public `ProtectedSecret` can come back later without a break; to take it away after a release would be one |
-| The read | `SealedSecret.Open()` in a `using`. `Expose` is internal. What `ISecret` gives (`WriteSecretIntoBuffer`, and the extensions `Fill` and `GetBytes`) stays: the ciphers read their keys with it | Two forms of one read are a choice that a user must understand first. With a sealed secret the mistakes that `Open()` allows are mild: a forgotten `using` leaves one copy that is not wiped, and a span that is read too late holds zeros. Over pages (`ProtectedSecret`) the same mistakes leave the pages open or stop the process |
+| The way in | `SecretVault` only. `ProtectedSecret` is internal | The vault gives the same protection for any number of secrets. What a user loses: a use of 0.7 to 1.5 microseconds instead of 17 to 29. A public `ProtectedSecret` can come back later without a break; to take it away after a release would be one |
+| The read | `SealedSecret.Open()` in a `using`. `SealedSecret` has no `Expose`. What `ISecret` gives (`WriteSecretIntoBuffer`, and the extensions `Fill` and `GetBytes`) stays: the ciphers read their keys with it | Two forms of one read are a choice that a user must understand first. With a sealed secret the mistakes that `Open()` allows are mild: a forgotten `using` leaves one copy that is not wiped, and a span that is read too late holds zeros. Over pages (`ProtectedSecret`) the same mistakes leave the pages open or stop the process, so that class has `Expose` and no `Open()` |
+| Members that only the tests called | Deleted on 2027-01-02: `SealedSecret.Expose` (both forms), `ProtectedSecret.Expose` without a result, and `ProtectedSecret.Open()` with its tickets and its static set of secrets with an open read | Code without a caller in the class that holds the master key must still be correct and reviewed. The tickets and the set existed for that one member |
 | The delegate form of `Seal` | Internal | `SafeByteArray.Create`, a read into its span and `Seal(buffer)` do the same with types that a user knows |
 | Weak protection | `Create()` throws when the system does not give `SystemPages` and `NoAccessAtRest`. Before, it made the vault and only `Protection` showed it | A user of the simple form does not read `Protection`, and the promise is "not in a dump" |
 | Options | One property, `SecretVaultOptions.Required`. The form of the pages follows from it | With `NoAccessAtRest` as a second option a caller could require a protection and turn it off |
 | The name | "Master key" in the code and in the guide; "pre-key" is the word of OpenSSH and stays where this file speaks about it | A user knows the first word |
+
+For the deletion, 13 defects were tried on 2027-01-02 in `ProtectedSecret`, `SealedSecret`, `SecretAccess` and the rule
+`HMD011` (a lock taken out of each of three methods, a wrong reader count, a read that wipes nothing, two reads with one
+buffer, a rule that does not look), and each made a test fail.
 
 `Tests/PrimitivesPublicApiTests.cs` lists every public member, and `Tests/SecretVaultOptionsTests.cs` pins the default
 and what each value of `Required` makes of the pages. 15 defects were tried on 2027-01-02 (a weaker default, options
@@ -352,7 +362,7 @@ counter and no nonce limit exist.
 | Type | Kind | Task |
 |---|---|---|
 | `SecretVault` | public, sealed, `IDisposable` | `Create(SecretVaultOptions)`, `Seal(ReadOnlySpan<byte>)`, `SealRandom(length)`, `Protection` (of the master key), `Dispose`; internal: `Seal<TState>(length, state, initializer)`, `MasterKeySizeInBytes`, `MaxSecretLength` |
-| `SealedSecret` | public, sealed, `ISecret` | `Length`, `Open`, `WriteSecretIntoBuffer`, `Dispose`; internal: `Expose` (with and without a result) |
+| `SealedSecret` | public, sealed, `ISecret` | `Length`, `Open`, `WriteSecretIntoBuffer`, `Dispose` |
 
 Both are in `Sources/Main/Primitives` and in the namespace `DevOnBike.Heimdall.Primitives`. A record is
 `salt (32) || tag (16) || ciphertext`, in an ordinary array: it holds no readable secret. The derived bytes and the
@@ -392,10 +402,15 @@ of outside data here. A damaged record is tested all the same, bit by bit.
 
 ### Measurements of 2027-01-02
 
+The rows with `Expose` are of `SealedSecret.Expose`, which was deleted later that day. The rows with `Open()` are the
+medians of seven rounds of 20 000 reads in a Release build, one thread, .NET 11.
+
 | Question | Windows | Linux (Alpine container) |
 |---|---|---|
 | One `Expose` of a secret of 32 bytes | about 24 microseconds | about 17 microseconds |
 | One `Expose` of a secret of 4 096 bytes | about 26 microseconds | about 20 microseconds |
+| One `Open()` of a secret of 32 bytes | 28.9 microseconds (26.4 to 32.3) | 17.4 microseconds (17.1 to 19.6) |
+| One `Open()` of a secret of 4 096 bytes | 30.1 microseconds (29.5 to 35.1) | 18.2 microseconds (18.1 to 18.6) |
 | One `SealRandom(32)` | about 24 microseconds | about 18 microseconds |
 | 200 000 secrets of 32 bytes in one vault | 4.9 s; 144 bytes of heap each | 3.7 s; 144 bytes of heap each |
 | `Protection` of the vault after them | unchanged | unchanged, with the lock |
@@ -408,7 +423,7 @@ times are from a loop of 20 000 uses on one thread of a machine that did other w
 
 | Requirement | Test |
 |---|---|
-| The bytes come back, for both `Seal` forms, both `Expose` forms and `WriteSecretIntoBuffer`, lengths 1 to 70 000 | `ASealedSecret_Should_GiveBackTheBytesThatWereSealed`, `WriteSecretIntoBuffer_Should_WriteIntoTheSegment_AndNotBesideIt` |
+| The bytes come back, for both `Seal` forms, `Open` and `WriteSecretIntoBuffer`, lengths 1 to 70 000 | `ASealedSecret_Should_GiveBackTheBytesThatWereSealed`, `WriteSecretIntoBuffer_Should_WriteIntoTheSegment_AndNotBesideIt` |
 | The record does not hold the secret; two seals of one secret differ | `TheRecord_Should_NotHoldTheSecret_AndDifferForEachSeal` |
 | The record is HKDF-SHA-512 over the pre-key, then AES-256-GCM (label, layout, split of the derived bytes, pre-key of 16 384 bytes) | `TheRecord_Should_BeHkdfSha512OverTheMasterKey_ThenAes256Gcm`: HKDF from its definition with HMAC |
 | Every damaged bit of a record is an error, and the buffer of the caller holds zeros | `EveryDamagedBitOfARecord_Should_BeAnError_AndNeverAnotherSecret` |

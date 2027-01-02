@@ -11,8 +11,8 @@ namespace DevOnBike.Heimdall.Analyzers
     ///
     /// <para><c>using var key = SafeByteArray.Create(32);</c> wipes the array when the method ends. Whoever still
     /// holds that array then holds zeros, and a cipher takes a key of zeros without an error.
-    /// <c>using var access = secret.Open();</c> ends the read when the method ends: the span is then over pages
-    /// without access, and a read of it stops the process. The rule reports the ways out of the method:</para>
+    /// <c>using var access = secret.Open();</c> ends the read when the method ends and wipes the copy behind
+    /// the span, so the span then reads zeros. The rule reports the ways out of the method:</para>
     ///
     /// <list type="bullet">
     /// <item><c>return key;</c>, <c>return key.Span;</c> and the same through a conversion: the caller gets zeros.</item>
@@ -49,8 +49,8 @@ namespace DevOnBike.Heimdall.Analyzers
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true,
             description:
-                "A SafeByteArray or SafeByteSpan in a using is zeros after its method, and the span of a SecretAccess "
-                + "in a using is over closed pages. Neither must be returned, stored in a member, or given to a task "
+                "A SafeByteArray or SafeByteSpan in a using is zeros after its method, and so is the span of a "
+                + "SecretAccess in a using. Neither must be returned, stored in a member, or given to a task "
                 + "that the method returns without an await.");
 
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];
@@ -102,7 +102,7 @@ namespace DevOnBike.Heimdall.Analyzers
             {
                 Report(context, types, returned.ReturnedValue, buffer,
                     "the caller gets zeros; return an array of SecretBytes, or the SafeByteArray of a local that has no 'using'",
-                    "the caller gets a span that must not be read; compute the result in this method");
+                    "the caller gets a span of zeros; compute the result in this method");
                 return;
             }
 
@@ -164,7 +164,7 @@ namespace DevOnBike.Heimdall.Analyzers
             {
                 Report(context, types, assignment.Value, buffer,
                     "'" + Name(assignment.Target) + "' then holds zeros; keep a key that lives longer in a ProtectedSecret",
-                    "'" + Name(assignment.Target) + "' then holds a span that must not be read; keep the ProtectedSecret, not its open read");
+                    "'" + Name(assignment.Target) + "' then holds a span of zeros; keep the SealedSecret, not its open read");
             }
         }
 

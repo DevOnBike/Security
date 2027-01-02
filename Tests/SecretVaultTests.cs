@@ -37,14 +37,8 @@ namespace DevOnBike.Security.Tests
             Assert.Equal(length, fromSpan.Length);
             Assert.Equal(length, fromDelegate.Length);
             Assert.Equal(expected, copy);
-            Assert.True(fromSpan.Expose(expected, static (bytes, e) => bytes.SequenceEqual(e)));
-            Assert.True(fromDelegate.Expose(expected, static (bytes, e) => bytes.SequenceEqual(e)));
-
-            var seen = new byte[length];
-
-            fromDelegate.Expose(seen, static (bytes, target) => bytes.CopyTo(target));
-
-            Assert.Equal(expected, seen);
+            Assert.True(fromSpan.Holds(expected));
+            Assert.True(fromDelegate.Holds(expected));
         }
 
         [Fact]
@@ -74,12 +68,12 @@ namespace DevOnBike.Security.Tests
             using var first = vault.SealRandom(32);
             using var second = vault.SealRandom(32);
 
-            var a = first.Expose(0, static (bytes, _) => bytes.ToArray());
-            var b = second.Expose(0, static (bytes, _) => bytes.ToArray());
+            using var a = first.Open();
+            using var b = second.Open();
 
             Assert.Equal(32, a.Length);
-            Assert.NotEqual(a, b);
-            Assert.Contains(a, x => x != 0);
+            Assert.False(a.Span.SequenceEqual(b.Span));
+            Assert.True(a.Span.ContainsAnyExcept((byte)0));
         }
 
         // The record is the only copy of the secret between two uses, so it must not hold the secret.
@@ -160,7 +154,7 @@ namespace DevOnBike.Security.Tests
 
                     buffer.AsSpan().Fill(0xAA);
 
-                    Assert.Throws<CryptographicException>(() => secret.Expose(0, static (bytes, _) => bytes.ToArray()));
+                    Assert.Throws<CryptographicException>(() => { using var open = secret.Open(); });
                     Assert.Throws<CryptographicException>(() => secret.WriteSecretIntoBuffer(new ArraySegment<byte>(buffer)));
 
                     // Assert: the caller's buffer holds nothing of a wrong decryption
@@ -172,7 +166,7 @@ namespace DevOnBike.Security.Tests
                 }
             }
 
-            Assert.True(secret.Expose(data, static (bytes, e) => bytes.SequenceEqual(e)));
+            Assert.True(secret.Holds(data));
         }
 
         [Fact]
@@ -186,8 +180,8 @@ namespace DevOnBike.Security.Tests
             using var moved = new SealedSecret(other, secret.Record, secret.Length);
 
             // Act, Assert
-            Assert.Throws<CryptographicException>(() => moved.Expose(0, static (bytes, _) => bytes.Length));
-            Assert.True(secret.Expose(data, static (bytes, e) => bytes.SequenceEqual(e)));
+            Assert.Throws<CryptographicException>(() => { using var open = moved.Open(); });
+            Assert.True(secret.Holds(data));
         }
 
         [Fact]
@@ -235,7 +229,7 @@ namespace DevOnBike.Security.Tests
             {
                 Fill(expected, i);
 
-                Assert.True(secrets[i].Expose(expected, static (bytes, e) => bytes.SequenceEqual(e)), $"secret {i} reads back wrong");
+                Assert.True(secrets[i].Holds(expected), $"secret {i} reads back wrong");
             }
 
             foreach (var secret in secrets)
@@ -263,7 +257,7 @@ namespace DevOnBike.Security.Tests
 
                 Fill(expected, i);
 
-                if (!secrets[i].Expose(expected, static (bytes, e) => bytes.SequenceEqual(e)))
+                if (!secrets[i].Holds(expected))
                 {
                     Interlocked.Increment(ref wrong);
                 }
@@ -305,7 +299,7 @@ namespace DevOnBike.Security.Tests
                     {
                         try
                         {
-                            if (!secret.Expose(expected, static (bytes, e) => bytes.SequenceEqual(e)))
+                            if (!secret.Holds(expected))
                             {
                                 failures.Enqueue("a reader got other bytes");
                             }
@@ -344,7 +338,7 @@ namespace DevOnBike.Security.Tests
 
                 // Assert
                 Assert.Empty(failures);
-                Assert.Throws<ObjectDisposedException>(() => secret.Expose(0, static (bytes, _) => bytes.Length));
+                Assert.Throws<ObjectDisposedException>(() => { using var open = secret.Open(); });
 
                 if (read > 0 && refused > 0)
                 {
@@ -374,12 +368,14 @@ namespace DevOnBike.Security.Tests
             // Assert: the disposed secret
             Assert.Null(gone.Record);
             Assert.Equal(32, gone.Length);
-            Assert.Throws<ObjectDisposedException>(() => gone.Expose(0, static (bytes, _) => bytes.Length));
-            Assert.Throws<ObjectDisposedException>(() => gone.Expose(0, static (ReadOnlySpan<byte> _, int _) => { }));
+            Assert.Throws<ObjectDisposedException>(() => { using var open = gone.Open(); });
             Assert.Throws<ObjectDisposedException>(() => gone.WriteSecretIntoBuffer(new ArraySegment<byte>(new byte[32])));
 
             // the other secret of the vault still reads
-            Assert.Equal(32, secret.Expose(0, static (bytes, _) => bytes.Length));
+            using (var open = secret.Open())
+            {
+                Assert.Equal(32, open.Length);
+            }
 
             // Act
             vault.Dispose();
@@ -392,7 +388,7 @@ namespace DevOnBike.Security.Tests
 
             // without a race the error names the vault, not the object inside it that holds the master key (a reader
             // that is past the check of the vault when Dispose comes gets the error of that object)
-            Assert.EndsWith(nameof(SecretVault), Assert.Throws<ObjectDisposedException>(() => secret.Expose(0, static (bytes, _) => bytes.Length)).ObjectName);
+            Assert.EndsWith(nameof(SecretVault), Assert.Throws<ObjectDisposedException>(() => { using var open = secret.Open(); }).ObjectName);
             Assert.Throws<ObjectDisposedException>(() => secret.WriteSecretIntoBuffer(new ArraySegment<byte>(buffer)));
             Assert.All(buffer, b => Assert.Equal(0xAA, b));
             Assert.EndsWith(nameof(SecretVault), Assert.Throws<ObjectDisposedException>(() => vault.Seal(new byte[] { 1 })).ObjectName);
@@ -421,8 +417,6 @@ namespace DevOnBike.Security.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => vault.Seal(SecretVault.MaxSecretLength + 1, 0, static (_, _) => { }));
             Assert.Throws<ArgumentOutOfRangeException>(() => vault.SealRandom(int.MaxValue));
 
-            Assert.Throws<ArgumentNullException>(() => secret.Expose<int, int>(0, null));
-            Assert.Throws<ArgumentNullException>(() => secret.Expose<int>(0, null));
             // the parameter name shows that the class refused the buffer, not the cipher behind it
             Assert.Equal("buffer", Assert.Throws<ArgumentException>(() => secret.WriteSecretIntoBuffer(new ArraySegment<byte>(new byte[31]))).ParamName);
             Assert.Equal("buffer", Assert.Throws<ArgumentException>(() => secret.WriteSecretIntoBuffer(new ArraySegment<byte>(new byte[33]))).ParamName);
@@ -460,7 +454,7 @@ namespace DevOnBike.Security.Tests
             {
                 using var secret = each.Seal("a secret"u8);
 
-                Assert.True(secret.Expose(0, static (bytes, _) => bytes.SequenceEqual("a secret"u8)));
+                Assert.True(secret.Holds("a secret"u8));
             }
 
             var before = pages.Released.Count;

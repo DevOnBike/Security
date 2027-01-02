@@ -103,37 +103,6 @@ namespace DevOnBike.Security.Tests
             using var secret = ProtectedSecret.CreateRandom(32);
 
             Assert.Throws<ArgumentNullException>(() => secret.Expose<int, int>(0, null));
-            Assert.Throws<ArgumentNullException>(() => secret.Expose<int>(0, null));
-        }
-
-        [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void Expose_Should_AlsoTakeAReaderWithoutAResult(bool pages)
-        {
-            // Arrange
-            var expected = RandomNumberGenerator.GetBytes(32);
-            var copy = new byte[32];
-
-            var secret = ProtectedSecret.Create(expected, pages ? null : WithoutPages);
-
-            // Act
-            secret.Expose(copy, static (bytes, destination) => bytes.CopyTo(destination));
-
-            // Assert
-            Assert.Equal(expected, copy);
-
-            // it leaves as the other form does: a disposed secret is released at once
-            using var released = SecretPagesLedger.Start();
-
-            secret.Dispose();
-
-            Assert.Throws<ObjectDisposedException>(() => secret.Expose(copy, static (bytes, destination) => bytes.CopyTo(destination)));
-
-            if (secret.Protection.HasFlag(SecretProtection.SystemPages))
-            {
-                Assert.Single(released.Released);
-            }
         }
 
         [Theory]
@@ -313,14 +282,13 @@ namespace DevOnBike.Security.Tests
 
             // the other ways to read open and close too
             secret.WriteSecretIntoBuffer(new ArraySegment<byte>(new byte[32]));
-            secret.Expose(0, static (_, _) => { });
+            secret.Expose(0, static (_, _) => 0);
 
             Assert.Equal((3, 3, 0, 0), (store.Opened, store.Closed, store.Disposed, store.ReadsOfAClosedStore));
 
             // a reader that fails leaves as the others do
             Assert.Throws<FormatException>(() => secret.Expose<int, int>(0, static (_, _) => throw new FormatException("the reader failed")));
-            Assert.Throws<FormatException>(() => secret.Expose(0, static (_, _) => throw new FormatException("the reader failed")));
-            Assert.Equal((5, 5, 0), (store.Opened, store.Closed, store.Disposed));
+            Assert.Equal((4, 4, 0), (store.Opened, store.Closed, store.Disposed));
         }
 
         [Fact]
@@ -417,7 +385,7 @@ namespace DevOnBike.Security.Tests
                                     Interlocked.Increment(ref closedUnderAReader);
                                 }
 
-                                Interlocked.Increment(ref reads);
+                                return Interlocked.Increment(ref reads);
                             });
 
                             if (afterDispose)
@@ -636,21 +604,6 @@ namespace DevOnBike.Security.Tests
 
             // a reader that fails closes the pages too
             Assert.Throws<FormatException>(() => secret.Expose<int, int>(0, static (_, _) => throw new FormatException("the reader failed")));
-            Assert.Equal(PageState.NoAccess, SecretPagesProbe.StateOf(address));
-
-            // a read in the form of a using: readable until the last of two reads ends, and never writable
-            var first = secret.Open();
-            var second = secret.Open();
-
-            Assert.Equal(PageState.ReadOnly, SecretPagesProbe.StateOf(address));
-
-            first.Dispose();
-            first.Dispose();
-
-            Assert.Equal(PageState.ReadOnly, SecretPagesProbe.StateOf(address));
-
-            second.Dispose();
-
             Assert.Equal(PageState.NoAccess, SecretPagesProbe.StateOf(address));
 
             if (OperatingSystem.IsWindows())

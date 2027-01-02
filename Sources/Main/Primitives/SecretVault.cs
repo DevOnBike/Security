@@ -59,7 +59,7 @@ namespace DevOnBike.Heimdall.Primitives
     /// master key and a copy of the memory opens it.
     /// </para>
     /// <para>
-    /// <b>The cost.</b> One use took about 17 microseconds on Linux and 24 on Windows for a key of 32 bytes (measured).
+    /// <b>The cost.</b> One use took about 17 microseconds on Linux and 29 on Windows for a key of 32 bytes (measured).
     /// It is for secrets that are used some thousand times per second or less.
     /// </para>
     /// </remarks>

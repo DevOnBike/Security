@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Diagnostics;
 using Microsoft.AspNetCore.DataProtection;
 namespace DevOnBike.Heimdall.Primitives
@@ -32,43 +31,6 @@ namespace DevOnBike.Heimdall.Primitives
 
         // Internal for the tests: the encrypted record, salt (32) || tag (16) || ciphertext.
         internal byte[]? Record => Volatile.Read(ref _record);
-
-        /// <summary>
-        /// Decrypts the secret, gives it to the reader and wipes it when the reader returns, also when the reader
-        /// throws. Do not keep the span, and do not copy it to memory that is not wiped.
-        /// </summary>
-        /// <exception cref="ObjectDisposedException">The secret or its vault is disposed.</exception>
-        /// <exception cref="System.Security.Cryptography.CryptographicException">The record or the master key is damaged.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
-        internal TResult Expose<TState, TResult>(TState state, SecretReader<TState, TResult> reader)
-        {
-            ArgumentNullException.ThrowIfNull(reader);
-
-            var record = LiveRecord();
-
-            using var plain = SafeByteArray.Create(Length);
-
-            _vault.Open(record, plain.Span);
-
-            return reader(plain.ReadOnlySpan, state);
-        }
-
-        /// <summary>The same for a reader without a result.</summary>
-        /// <exception cref="ObjectDisposedException">The secret or its vault is disposed.</exception>
-        /// <exception cref="System.Security.Cryptography.CryptographicException">The record or the master key is damaged.</exception>
-        /// <exception cref="InvalidOperationException">The system refused to open the pages of the master key.</exception>
-        internal void Expose<TState>(TState state, ReadOnlySpanAction<byte, TState> reader)
-        {
-            ArgumentNullException.ThrowIfNull(reader);
-
-            var record = LiveRecord();
-
-            using var plain = SafeByteArray.Create(Length);
-
-            _vault.Open(record, plain.Span);
-
-            reader(plain.ReadOnlySpan, state);
-        }
 
         /// <summary>
         /// Opens the secret for a read. Hold the result in a <c>using</c>: its <see cref="SecretAccess.Dispose"/> wipes

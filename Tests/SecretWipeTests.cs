@@ -419,14 +419,14 @@ namespace DevOnBike.Security.Tests
                 using var vault = SecretVault.CreateWith(withoutPages);
                 using var secret = vault.Seal(Data);
 
-                Assert.True(secret.Expose(Data, static (bytes, data) => bytes.SequenceEqual(data)));
+                Assert.True(secret.Holds(Data));
             }));
 
             // the master key is written before the vault sees that the system gave no pages for it
             yield return new("vault (master key in an array): the default options refuse it", true, () => Do(() =>
                 SecretVault.Create(new SecretVaultOptions { WithoutSystemPages = true })));
 
-            yield return new("vault: seal with a delegate, read with and without a result", false, () =>
+            yield return new("vault: seal with a delegate, read", false, () =>
             {
                 var vault = SecretVault.Create();
 
@@ -434,8 +434,10 @@ namespace DevOnBike.Security.Tests
                 {
                     using var secret = vault.Seal(64, 0, static (bytes, _) => bytes.Fill(7));
 
-                    Assert.Equal(7, secret.Expose(0, static (bytes, _) => bytes[63]));
-                    secret.Expose(0, static (ReadOnlySpan<byte> bytes, int _) => Assert.Equal(64, bytes.Length));
+                    using var open = secret.Open();
+
+                    Assert.Equal(64, open.Length);
+                    Assert.Equal(7, open.Span[63]);
                 });
             });
 
@@ -451,23 +453,7 @@ namespace DevOnBike.Security.Tests
                 }));
             });
 
-            yield return new("vault: the reader fails", true, () =>
-            {
-                var vault = SecretVault.Create();
-                var secret = vault.Seal(Data);
-
-                return Do(() => secret.Expose<int, int>(0, static (_, _) => throw new InvalidOperationException("the reader failed")));
-            });
-
-            yield return new("vault: the reader without a result fails", true, () =>
-            {
-                var vault = SecretVault.Create();
-                var secret = vault.Seal(Data);
-
-                return Do(() => secret.Expose(0, static (ReadOnlySpan<byte> _, int _) => throw new InvalidOperationException("the reader failed")));
-            });
-
-            yield return new("vault: a read in the form of a using", false, () =>
+            yield return new("vault: a read", false, () =>
             {
                 var vault = SecretVault.Create();
                 var secret = vault.Seal(Data);
@@ -480,7 +466,7 @@ namespace DevOnBike.Security.Tests
                 });
             });
 
-            yield return new("vault: the code under a read in the form of a using fails", true, () =>
+            yield return new("vault: the code under a read fails", true, () =>
             {
                 var vault = SecretVault.Create();
                 var secret = vault.Seal(Data);
@@ -500,7 +486,7 @@ namespace DevOnBike.Security.Tests
 
                 secret.Record[60] ^= 1;
 
-                return Do(() => secret.Expose(0, static (bytes, _) => bytes.Length));
+                return Do(() => { using var open = secret.Open(); });
             });
 
             yield return new("vault: the vault is disposed between the delegate and the encryption", true, () =>

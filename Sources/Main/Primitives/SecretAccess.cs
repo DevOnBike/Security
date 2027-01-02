@@ -27,34 +27,19 @@ namespace DevOnBike.Heimdall.Primitives
     /// </remarks>
     public readonly ref struct SecretAccess
     {
-        private readonly ReadOnlySpan<byte> _span;
-
-        // For a read of ProtectedSecret.Open, which is internal: the secret whose pages this read keeps open, with the
-        // ticket of this read. A span over pages that closed stops the process, so such a read stays in the library.
-        private readonly ProtectedSecret? _pages;
-        private readonly long _ticket;
-
-        // the decrypted copy of a sealed secret, which this read wipes
+        // the decrypted copy, which this read wipes; null in the default value
         private readonly byte[]? _plain;
-
-        internal SecretAccess(ProtectedSecret pages, long ticket, ReadOnlySpan<byte> span)
-        {
-            _pages = pages;
-            _ticket = ticket;
-            _span = span;
-        }
 
         internal SecretAccess(byte[] plain)
         {
             _plain = plain;
-            _span = plain;
         }
 
         /// <summary>The secret, until <see cref="Dispose"/>. Do not copy it to memory that nobody wipes.</summary>
-        public ReadOnlySpan<byte> Span => _span;
+        public ReadOnlySpan<byte> Span => _plain;
 
         /// <summary>The length of the secret in bytes.</summary>
-        public int Length => _span.Length;
+        public int Length => Span.Length;
 
         /// <summary>
         /// Wipes the decrypted copy and ends the read, for this value and for every copy of it. A second call does
@@ -62,12 +47,7 @@ namespace DevOnBike.Heimdall.Primitives
         /// </summary>
         public void Dispose()
         {
-            _pages?.Leave(_ticket);
-
-            if (_plain is not null)
-            {
-                CryptographicOperations.ZeroMemory(_plain);
-            }
+            CryptographicOperations.ZeroMemory(_plain);
         }
     }
 }
