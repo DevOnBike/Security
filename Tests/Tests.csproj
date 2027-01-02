@@ -11,6 +11,8 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<PackageReference Include="BouncyCastle.Cryptography" />
+		<PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+		<PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
 		<PackageReference Include="Microsoft.NET.Test.Sdk" />
 		<PackageReference Include="Moq" />
 		<PackageReference Include="QuestPDF" />
@@ -26,5 +28,7 @@
 	</ItemGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\Sources\Main\Main.csproj" />
+		<!-- A library only: the tests run the rules over snippets, and the compiler does not run them over the tests. -->
+		<ProjectReference Include="..\Sources\Analyzers\Analyzers.csproj" />
 	</ItemGroup>
 </Project>

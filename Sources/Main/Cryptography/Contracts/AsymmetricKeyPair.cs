@@ -19,9 +19,12 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
         /// <inheritdoc />
         public IAsymmetricPrivateKey Private { get; }
 
+        // No code of the library calls this. It stays for code that makes the object through a constructor that is not
+        // public, as it could before the library was compiled with nullable reference types.
         private AsymmetricKeyPair()
         {
-
+            Public = null!;
+            Private = null!;
         }
 
         private AsymmetricKeyPair(IAsymmetricPublicKey publicKey, IAsymmetricPrivateKey privateKey)

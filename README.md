@@ -57,7 +57,7 @@ var signer = new MicrosoftPdfSigner(); // or new BouncyCastlePdfSigner()
 
 signer.Sign("report.pdf", "report.signed.pdf", new PdfSigningOptions
 {
-    Certificate = certificate,                 // X509Certificate2 with a private key
+    Certificate = certificate,                 // X509Certificate2 with a private key, or its public part and PrivateKey
     AdditionalCertificates = intermediates,    // optional chain embedded for offline validation
     Reason = "Approved",
     Location = "Warsaw",
@@ -66,6 +66,8 @@ signer.Sign("report.pdf", "report.signed.pdf", new PdfSigningOptions
 });
 ```
 
+- **A key from a PFX file:** `IPfxReader` (`MicrosoftPfxReader`, `BouncyCastlePfxReader`) reads the file with its password and puts the private key into a `SecretVault`; a search of full dumps after the read did not find the key (RSA and EC, Windows and Linux).
+- **A key from a vault:** `PdfSigningOptions.PrivateKey` takes the private key as `ISecret` (PKCS#8), for example a `SealedSecret`, so the application does not keep a readable key between two signatures. What a dump still shows after a signature depends on the system: nothing of an RSA key with `MicrosoftPdfSigner` on Windows, and copies of OpenSSL on Linux without a setting of glibc (the measurements: [two PDF keys in a console application](Sources/Main/Primitives/README.md#two-pdf-keys-in-a-console-application)).
 - **Visible signature:** set `PdfSigningOptions.Appearance` (`PdfSignatureAppearance`: page, rectangle in points, optional text, font size, border) to draw a box with who/when/why. The text uses the standard font Helvetica, so Central European letters are folded to their base letter (`ł` → `l`) and the appearance is not PDF/A-conformant; the signature itself is unaffected. Invisible by default.
 - **Timestamps (PAdES-B-T):** set `PdfSigningOptions.TimestampClient` to an RFC 3161 client — `MicrosoftTimestampClient` or `BouncyCastleTimestampClient` (both send the same request over HTTP; credentials/proxy are configured on the `HttpClient` you pass) — and the signature is stamped by the authority. `Format = PdfSignatureFormat.CadesDetached` writes `ETSI.CAdES.detached`, the sub-filter PAdES asks for. The token enlarges the signature: raise `SignatureSize` if it does not fit.
 - **Validation** behind `IPdfSignatureValidator` (`MicrosoftPdfSignatureValidator`, `BouncyCastlePdfSignatureValidator`; both give the same verdicts): checks every signature of a document — signed bytes vs. signature, the `signingCertificate(V2)` binding, whether the signature covers the whole file, and the certificate chain.
@@ -85,13 +87,48 @@ foreach (var signature in validator.Validate("report.signed.pdf", new PdfValidat
 
   **Changed in 11.2.0: the certificate chain is checked by default.** `ValidateCertificateChain` is now on unless you turn it off, so a signature whose certificate does not chain to `TrustedCertificates` (or, when that is empty, to the operating system's trust store) has `IsValid == false`; a self-signed certificate is rejected unless you list it in `TrustedCertificates`. Before 11.2.0 the default checked integrity only, and a signature made with any certificate was reported as valid. To get the old behaviour, set `ValidateCertificateChain = false`: `IsValid` then says that the signed bytes are unchanged, and nothing about who signed. Revocation is still not checked unless you set `RevocationMode`.
 
-  **New in 11.2.0: `MaxDocumentLength`.** A document larger than this (256 MiB by default) raises `FormatException`, also when it comes from a stream that does not tell its length. Set it to the largest document your application expects.
+  **New in 11.2.0: `MaxDocumentLength`.** A document larger than this (256 MiB by default) raises `MalformedPdfException` (a `FormatException`), also when it comes from a stream that does not tell its length. Set it to the largest document your application expects.
 
-  `IsValid` is strict since 11.2.0: it is `false` when bytes follow the last signature that no signature covers (the classic "incremental save" attack: the signature is still genuine, but the document is no longer what was signed). A later signature only counts as covering the tail when it is itself valid (so with `ValidateCertificateChain` an attacker's throw-away certificate does not help); with chain validation turned off anybody can sign, so then use `RequireWholeDocumentCoverage` when it matters. What a signed later revision *changed* is not analysed (DocMDP/FieldMDP: planned). PAdES-LT/LTA files, whose validation data follows the signature, need `AllowDataAfterLastSignature`; `CoversWholeDocument` still tells you per signature what it covers, and `PdfValidationOptions.RequireWholeDocumentCoverage` demands that every signature covers the whole file. A signature is also rejected when it uses SHA-1/MD5, an RSA key below 2048 bits or an EC key below 224 bits (`AllowWeakAlgorithms`), when the signer certificate may not be used for signing documents (key usage / extended key usage; `AllowAnyCertificatePurpose`), when `/ETSI.CAdES.detached` lacks `signingCertificate(V2)`, or when the `/Contents` has data after the CMS. Chain building never downloads certificates unless `AllowCertificateDownloads` is set (no outbound requests triggered by a document). DocMDP/FieldMDP permissions and revocation data embedded in the file (LTV) are not evaluated.
-- **Hostile files:** both the signer and the validator treat the document as untrusted. Nesting depth, decoded stream size (64 MB each, 128 MB per document), cross-reference size, object count and signature count are bounded; anything beyond that, and any malformed structure, raises `FormatException` (encrypted/certified documents: `NotSupportedException`). Temporary files created on Unix are owner-only (`0600`), and signing in place keeps the mode of the original.
+  `IsValid` is strict since 11.2.0: it is `false` when bytes follow the last signature that no signature covers (the classic "incremental save" attack: the signature is still genuine, but the document is no longer what was signed). A later signature only counts as covering the tail when it is itself valid (so with `ValidateCertificateChain` an attacker's throw-away certificate does not help); with chain validation turned off anybody can sign, so then use `RequireWholeDocumentCoverage` when it matters. What a signed later revision *changed* is not analysed (DocMDP/FieldMDP: planned). PAdES-LT/LTA files, whose validation data follows the signature, need `AllowDataAfterLastSignature`; `CoversWholeDocument` still tells you per signature what it covers, and `PdfValidationOptions.RequireWholeDocumentCoverage` demands that every signature covers the whole file. A signature is also rejected when it uses SHA-1/MD5, an RSA key below 2048 bits or an EC key below 224 bits (`AllowWeakAlgorithms`), when its key would cost the reader much work or is of a type that is not verified (since 11.3.0, with every option: RSA above 8192 bits or with a public exponent above 256 bits, DSA above 3072 bits, an EC key that does not name its curve), when the CMS is not over `id-data` or carries content of its own (since 11.3.0), when the signer certificate may not be used for signing documents (key usage / extended key usage; `AllowAnyCertificatePurpose`), when `/ETSI.CAdES.detached` lacks `signingCertificate(V2)`, or when the `/Contents` has data after the CMS. Chain building never downloads certificates unless `AllowCertificateDownloads` is set (no outbound requests triggered by a document). DocMDP/FieldMDP permissions and revocation data embedded in the file (LTV) are not evaluated.
+- **Hostile files:** both the signer and the validator treat the document as untrusted. Nesting depth, decoded stream size (64 MB each, 128 MB per document), cross-reference size, object count and signature count are bounded; anything beyond that, and any malformed structure, raises `MalformedPdfException`, which is a `FormatException` (encrypted/certified documents: `UnsupportedPdfException`, which is a `NotSupportedException`). Temporary files created on Unix are owner-only (`0600`), and signing in place keeps the mode of the original.
+
+### Time
+- `IClock` with one property, `Now`, and its implementation `SystemClock`. PDF signing and validation take it in their options (`Clock`), so a test decides which moment "now" is.
 
 ### Randomization
 - `IRandom` abstraction with a recommended default (`DefaultRandom`, wrapping `RandomNumberGenerator`) and a Bouncy Castle SP 800-90A CTR-DRBG alternative.
+
+### Key material in memory
+- **`SecretVault`** — any number of secrets in the memory of the process, so that a dump between two uses does not hold them. Each secret is encrypted; the one master key is in memory pages without access between two uses.
+
+  ```csharp
+  using var vault = SecretVault.Create();          // once, for the application
+
+  using SealedSecret key = vault.Seal(keyBytes);   // encrypts a copy; wipe keyBytes after it
+  using SealedSecret fresh = vault.SealRandom(32); // or a new random key
+
+  byte[] box = aes.Encrypt(key, data);             // every cipher takes it as a key (ISecret), ISigner as a private key
+
+  using var open = key.Open();                     // or read the bytes; the end of the using wipes them
+  byte[] tag = HMACSHA256.HashData(open.Span, message);
+  ```
+
+  `Create()` throws where the system cannot keep the master key out of a dump. It does not protect a secret during a use, and it does not stop code that runs in the process, a debugger or an administrator; on Windows and macOS the master key has no memory lock by default. Read the limits in the guide below.
+- `SafeByteArray` / `SafeByteSpan` — buffers for a key inside one operation, zeroed on dispose. `SafeByteSpan` is stack memory (a small constant size, no `await`, no allocation); `SafeByteArray` is an array that never moves (a size from run time, `async` methods, an API that takes `byte[]`). The two side by side: [SafeByteSpan or SafeByteArray](Sources/Main/Primitives/README.md#safebytespan-or-safebytearray).
+
+All of them are in the namespace `DevOnBike.Heimdall.Primitives`. Problem, architecture, examples and limits of each: [Sources/Main/Primitives/README.md](Sources/Main/Primitives/README.md), with [two secrets in an ASP.NET Core application](Sources/Main/Primitives/README.md#two-secrets-in-an-aspnet-core-application) from its start to its stop, and [an API key for another system](Sources/Main/Primitives/README.md#an-api-key-for-another-system) that a dump between two requests does not show.
+
+## Native AOT
+
+The library was published with Native AOT on 2027-01-02, by hand; no CI job does this. What was measured, with .NET SDK 11.0.101 on `linux-musl-x64` and `win-x64`, for `net10.0` and `net11.0`:
+
+- The compiler reported no trim warning and no AOT warning for the library, for Bouncy Castle or for the Microsoft packages, with the whole library as a root of the compilation. A control with a reflection call did produce the warnings.
+- One program with 115 checks (113 on `net10.0`), at least one for each area of the library, gave the same output as its JIT build on both systems.
+- The trim and AOT analyzers of the SDK report nothing for the library's own code. They were turned on for that check only: the project does not set `IsAotCompatible`, so a later change is not checked by the build.
+
+Not run: macOS, Linux with the GNU C library, Arm64, and the test suite itself as an AOT program. The program ran on the state of the branch before the last four fixes of 11.3.0 (key bounds and content type in PDF validation, the ephemeral key of the hybrid schemes); the analyzers ran on the final state.
+
+One limit showed in that run, with and without AOT: with `InvariantGlobalization`, which AOT programs often use, the text of a visible PDF signature loses each letter that has a mark ("ż" becomes "?"), because the text is folded with Unicode normalization. The signature stays valid.
 
 ## Build & test
 

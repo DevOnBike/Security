@@ -1,6 +1,10 @@
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
+using DevOnBike.Heimdall.Primitives;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography
 {
@@ -48,40 +52,82 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             IAsymmetricPrivateKey classicalPrivateKey,
             IAsymmetricPrivateKey pqcPrivateKey)
         {
-            var classicalSecret = HybridKeyAgreement.Agree(
-                classicalPrivateKey.Content, hybridCiphertext.ClassicalEncapsulation);
+            ArgumentNullException.ThrowIfNull(hybridCiphertext);
+            ArgumentNullException.ThrowIfNull(classicalPrivateKey);
+            ArgumentNullException.ThrowIfNull(pqcPrivateKey);
 
-            byte[] pqcSecret = null;
+            return DecryptCore(
+                hybridCiphertext,
+                encapsulation => HybridKeyAgreement.Agree(classicalPrivateKey.Content, encapsulation),
+                encapsulation => _decapsulator.Decapsulate(pqcPrivateKey, encapsulation));
+        }
+
+        /// <inheritdoc />
+        public byte[] Decrypt(
+            IHybridCiphertext hybridCiphertext,
+            ISecret classicalPrivateKey,
+            ISecret pqcPrivateKey)
+        {
+            ArgumentNullException.ThrowIfNull(hybridCiphertext);
+            ArgumentNullException.ThrowIfNull(classicalPrivateKey);
+            ArgumentNullException.ThrowIfNull(pqcPrivateKey);
+
+            return DecryptCore(
+                hybridCiphertext,
+                encapsulation =>
+                {
+                    using var key = PrivateKeyFromSecret.Open(classicalPrivateKey); // wiped before the KEM opens its key
+
+                    return HybridKeyAgreement.Agree(key.Content, encapsulation);
+                },
+                encapsulation => _decapsulator.Decapsulate(pqcPrivateKey, encapsulation));
+        }
+
+        // The two functions give the classical and the post-quantum shared secret, each from its encapsulation.
+        private byte[] DecryptCore(IHybridCiphertext hybridCiphertext, Func<byte[], byte[]> agree, Func<byte[], byte[]> decapsulate)
+        {
+            // Each field is read one time: the object is an implementation of the caller, and a property can give
+            // another value at its next read.
+            var classicalEncapsulation = hybridCiphertext.ClassicalEncapsulation;
+            var pqcEncapsulation = hybridCiphertext.PqcEncapsulation;
+            var ciphertext = hybridCiphertext.Ciphertext;
+            var nonce = hybridCiphertext.Nonce;
+
+            // The object comes out of a deserializer, and a field that the sender left out is null there. Before a
+            // secret exists: a missing payload is the shortest payload, and it gets the answer of a short one. (A
+            // missing encapsulation or nonce is refused by the step that reads it, with the type that the interface
+            // states for a wrong length.)
+            InvalidCiphertextException.ThrowIfNoPayload(ciphertext is null);
+
+            var classicalSecret = agree(classicalEncapsulation);
+
+            byte[]? pqcSecret = null;
 
             try
             {
-                pqcSecret = _decapsulator.Decapsulate(pqcPrivateKey, hybridCiphertext.PqcEncapsulation);
+                pqcSecret = decapsulate(pqcEncapsulation);
 
                 using var key = SafeByteArray.Create(HybridEncryptor.KeySizeInBytes);
 
-                HybridEncryptor.DeriveKey(classicalSecret, pqcSecret,
-                    hybridCiphertext.ClassicalEncapsulation, hybridCiphertext.PqcEncapsulation, key);
+                HybridEncryptor.DeriveKey(classicalSecret, pqcSecret, classicalEncapsulation, pqcEncapsulation, key);
 
-                var cipherLength = hybridCiphertext.Ciphertext.Length - HybridEncryptor.TagSizeInBytes;
+                var cipherLength = ciphertext.Length - HybridEncryptor.TagSizeInBytes;
 
-                if (cipherLength < 0)
-                {
-                    throw new CryptographicException("Ciphertext is shorter than the authentication tag.");
-                }
+                InvalidCiphertextException.ThrowIfShorterThanTag(cipherLength < 0);
 
                 // one buffer for both attempts: a forged ciphertext must not cost a second allocation of its size
                 var plaintext = new byte[cipherLength];
 
                 try
                 {
-                    Open(hybridCiphertext, key, plaintext);
+                    Open(ciphertext, nonce, key, plaintext);
                 }
                 catch (AuthenticationTagMismatchException) when (_acceptLegacyKeyDerivation)
                 {
                     // not a ciphertext of 11.2.0 or later (or not a genuine one): try the derivation earlier versions used
                     HybridEncryptor.DeriveLegacyKey(classicalSecret, pqcSecret, key);
 
-                    Open(hybridCiphertext, key, plaintext);
+                    Open(ciphertext, nonce, key, plaintext);
                 }
 
                 return plaintext;
@@ -97,14 +143,12 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             }
         }
 
-        private static void Open(IHybridCiphertext hybridCiphertext, ReadOnlySpan<byte> key, byte[] plaintext)
+        private static void Open(byte[] ciphertext, byte[] nonce, ReadOnlySpan<byte> key, byte[] plaintext)
         {
-            var ciphertext = hybridCiphertext.Ciphertext;
-
             using var aes = new AesGcm(key, HybridEncryptor.TagSizeInBytes);
 
             aes.Decrypt(
-                hybridCiphertext.Nonce,
+                nonce,
                 ciphertext.AsSpan(0, plaintext.Length),
                 ciphertext.AsSpan(plaintext.Length, HybridEncryptor.TagSizeInBytes),
                 plaintext);

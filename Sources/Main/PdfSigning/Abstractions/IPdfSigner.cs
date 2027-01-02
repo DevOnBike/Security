@@ -1,3 +1,5 @@
+using DevOnBike.Heimdall.Exceptions;
+
 namespace DevOnBike.Heimdall.PdfSigning.Abstractions
 {
     /// <summary>
@@ -16,7 +18,7 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
     /// <para>
     /// Unencrypted documents are supported with a classic cross-reference table, a cross-reference
     /// stream, object streams or a hybrid-reference file (the update uses the same form). Documents that already have form fields or
-    /// signatures can be signed again; encrypted and DocMDP-level-1 certified documents raise <see cref="NotSupportedException"/>.
+    /// signatures can be signed again; encrypted and DocMDP-level-1 certified documents raise <see cref="UnsupportedPdfException"/>.
     /// </para>
     /// <para>
     /// The signer signs the bytes it is given and shows nothing. An application that lets a person sign must show that
@@ -24,9 +26,9 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
     /// (scripts, external content), is not examined here.
     /// </para>
     /// <para>
-    /// A document that cannot be read raises <see cref="FormatException"/>. Options that cannot be used, including a
+    /// A document that cannot be read raises <see cref="MalformedPdfException"/>. Options that cannot be used, including a
     /// field name the document already has, raise <see cref="ArgumentException"/>. A signature larger than
-    /// <see cref="PdfSigningOptions.SignatureSize"/> raises <see cref="InvalidOperationException"/>. Documents are
+    /// <see cref="PdfSigningOptions.SignatureSize"/> raises <see cref="PdfSignatureSizeException"/>. Documents are
     /// limited to 2 GB. <c>MicrosoftPdfSigner</c> and <c>BouncyCastlePdfSigner</c> write the same document except for the
     /// signature value itself.
     /// </para>

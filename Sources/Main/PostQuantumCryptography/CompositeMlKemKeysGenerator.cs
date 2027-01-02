@@ -34,7 +34,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             using var key = CompositeMLKem.GenerateKey(_algorithm);
 
             var pub = AsymmetricPublicKey.Create(_algorithm.Name, key.ExportSubjectPublicKeyInfo());
-            var priv = AsymmetricPrivateKey.Create(_algorithm.Name, key.ExportPkcs8PrivateKey());
+            var priv = AsymmetricPrivateKey.CreateOwned(_algorithm.Name, key.ExportPkcs8PrivateKey());
 
             return AsymmetricKeyPair.Create(pub, priv);
         }

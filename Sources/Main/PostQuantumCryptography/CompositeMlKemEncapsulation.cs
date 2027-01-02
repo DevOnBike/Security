@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
+using DevOnBike.Heimdall.Primitives;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography
 {
@@ -36,7 +38,8 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
             kem.Encapsulate(out var ciphertext, out var sharedSecret);
 
-            return KeyEncapsulationResult.Create(sharedSecret, ciphertext);
+            // moved into an array that never moves; the array of the platform is wiped
+            return KeyEncapsulationResult.Create(SecretBytes.Own(sharedSecret), ciphertext);
         }
 
         /// <inheritdoc />
@@ -44,7 +47,13 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         {
             using var kem = CompositeMLKem.ImportPkcs8PrivateKey(privateKey.Content);
 
-            return kem.Decapsulate(encapsulation);
+            return SecretBytes.Own(kem.Decapsulate(encapsulation));
+        }
+
+        /// <inheritdoc />
+        public byte[] Decapsulate(ISecret privateKey, byte[] encapsulation)
+        {
+            return DecapsulationWithSecret.Decapsulate(this, privateKey, encapsulation);
         }
     }
 }

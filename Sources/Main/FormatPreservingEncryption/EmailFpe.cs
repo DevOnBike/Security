@@ -1,5 +1,6 @@
 using System.Text;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Primitives;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.FormatPreservingEncryption
@@ -28,8 +29,12 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
     /// </summary>
     public class EmailFpe : AbstractFormatPreservingEncryption, IFormatPreservingEncryption
     {
-        /// <summary>Generous bounds (RFC 5321 says 64 and 255): they only keep the work per call bounded, they do not validate addresses.</summary>
-        private const int MaxLocalPartLength = 1024;
+        /// <summary>
+        /// Generous bounds (RFC 5321 says 64 and 255): they only keep the work per call bounded, they do not validate addresses.
+        /// The local part is what FF1 processes, and that work grows faster than the square of the length, so its bound is
+        /// <see cref="AbstractFormatPreservingEncryption.MaxLength"/> of the base class (256 since 11.3.0; it was 1024,
+        /// which cost a third of a second per call). The host is only the tweak, whose cost is linear.
+        /// </summary>
         private const int MaxHostLength = 1024;
 
         private readonly ISecret _key;
@@ -69,7 +74,7 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
 
         private string Process(string address, bool encrypt)
         {
-            var (local, host) = Split(address.Trim()); // the old parser trimmed too: values from CSV files and databases often carry blanks
+            var (local, host) = Split(address.Trim(), MaxLength); // the old parser trimmed too: values from CSV files and databases often carry blanks
             var tweak = Encoding.UTF8.GetBytes(_normalizeHostCase ? host.ToLowerInvariant() : host);
 
             using var keyBytes = SafeByteArray.Create(_key.Length);
@@ -81,7 +86,7 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
             return $"{result}@{host}";
         }
 
-        private static (string Local, string Host) Split(string address)
+        private static (string Local, string Host) Split(string address, int maxLocalPartLength)
         {
             // never echo the address in a message: it is personal data
             var at = address.LastIndexOf('@');
@@ -94,9 +99,12 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
             var local = address[..at];
             var host = address[(at + 1)..];
 
-            if (local.Length > MaxLocalPartLength || host.Length > MaxHostLength)
+            if (local.Length > maxLocalPartLength || host.Length > MaxHostLength)
             {
-                throw new ArgumentException("The e-mail address is longer than this class processes (1024 characters per part).", nameof(address));
+                throw new ArgumentException(
+                    FormattableString.Invariant(
+                        $"The e-mail address is longer than this class processes ({maxLocalPartLength} characters before the '@', {MaxHostLength} after it)."),
+                    nameof(address));
             }
 
             foreach (var character in local)

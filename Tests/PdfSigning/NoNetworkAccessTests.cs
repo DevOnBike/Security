@@ -1,8 +1,5 @@
-using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using System.Text;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
@@ -16,12 +13,22 @@ namespace DevOnBike.Security.Tests.PdfSigning
     /// </summary>
     public sealed class NoNetworkAccessTests
     {
-        [Fact]
+        /// <summary>
+        /// The two control tests failed on macOS (manual run of the `mac` job on 2027-01-01, both target frameworks):
+        /// the chain engine of macOS did not call the listener in 10 seconds when it was allowed to. The cause is not
+        /// known. Without a control that works, "no connection" is no result there, so all four tests are skipped on
+        /// macOS and the rule has no evidence on that system.
+        /// </summary>
+        private const string NoEvidenceOnMacOs =
+            "On macOS the chain engine does not call the loopback listener of this test when downloads are allowed, " +
+            "so the test cannot tell 'no request' from 'no request seen'. The rule has no evidence on macOS.";
+
+        [NotOnMacOsFact(NoEvidenceOnMacOs)]
         public void Validate_Should_SendNoRequest_WithDefaultOptions_ForACertificateThatNamesDownloadAddresses()
         {
             using var probe = new ConnectionProbe();
 
-            var signed = SignWithCertificatePointingAt(probe, out _);
+            var (signed, _) = SignWithCertificatePointingAt(probe);
 
             IPdfSignatureValidator[] validators = [new MicrosoftPdfSignatureValidator(), new BouncyCastlePdfSignatureValidator()];
 
@@ -53,12 +60,12 @@ namespace DevOnBike.Security.Tests.PdfSigning
         /// The control of the test above: with downloads allowed the same document does make the machine call the
         /// listener, so the listener is able to see a request and "no connection" above is a result, not a blind spot.
         /// </summary>
-        [Fact]
+        [NotOnMacOsFact(NoEvidenceOnMacOs)]
         public void Validate_Should_ContactTheAddressInTheCertificate_OnlyWhenDownloadsAreAllowed()
         {
             using var probe = new ConnectionProbe();
 
-            var signed = SignWithCertificatePointingAt(probe, out _);
+            var (signed, _) = SignWithCertificatePointingAt(probe);
             var options = new PdfValidationOptions { AllowCertificateDownloads = true, UrlRetrievalTimeout = TimeSpan.FromSeconds(5) };
 
             var result = Assert.Single(new MicrosoftPdfSignatureValidator().Validate(signed, options));
@@ -72,12 +79,12 @@ namespace DevOnBike.Security.Tests.PdfSigning
         /// The revocation side. Here the issuer is trusted, so the chain is complete and the only reason left to call
         /// the listener is the revocation list or the OCSP address of the signer certificate. The default asks neither.
         /// </summary>
-        [Fact]
+        [NotOnMacOsFact(NoEvidenceOnMacOs)]
         public void Validate_Should_SendNoRevocationRequest_WithDefaultOptions_ForATrustedChain()
         {
             using var probe = new ConnectionProbe();
 
-            var signed = SignWithCertificatePointingAt(probe, out var issuer);
+            var (signed, issuer) = SignWithCertificatePointingAt(probe);
 
             using (issuer)
             {
@@ -98,12 +105,12 @@ namespace DevOnBike.Security.Tests.PdfSigning
         }
 
         /// <summary>The control of the test above: online revocation checking does call the listener.</summary>
-        [Fact]
+        [NotOnMacOsFact(NoEvidenceOnMacOs)]
         public void Validate_Should_ContactTheRevocationAddress_OnlyWhenRevocationCheckingIsOn()
         {
             using var probe = new ConnectionProbe();
 
-            var signed = SignWithCertificatePointingAt(probe, out var issuer);
+            var (signed, issuer) = SignWithCertificatePointingAt(probe);
 
             using (issuer)
             {
@@ -122,7 +129,8 @@ namespace DevOnBike.Security.Tests.PdfSigning
             }
         }
 
-        private static byte[] SignWithCertificatePointingAt(ConnectionProbe probe, out X509Certificate2 issuerCertificate)
+        /// <summary>A signed document, and the certificate of the issuer that the document leaves out.</summary>
+        private static (byte[] Signed, X509Certificate2 Issuer) SignWithCertificatePointingAt(ConnectionProbe probe)
         {
             var notBefore = DateTimeOffset.UtcNow.AddDays(-1);
             var notAfter = DateTimeOffset.UtcNow.AddDays(30);
@@ -136,7 +144,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             using var issuer = issuerRequest.CreateSelfSigned(notBefore, notAfter);
 
-            issuerCertificate = X509CertificateLoader.LoadCertificate(issuer.RawData);
+            var issuerCertificate = X509CertificateLoader.LoadCertificate(issuer.RawData);
 
             using var leafKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             var leafRequest = new CertificateRequest("CN=Signer With Download Addresses", leafKey, HashAlgorithmName.SHA256);
@@ -158,58 +166,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             // the signature itself is genuine
             Assert.True(Assert.Single(new MicrosoftPdfSignatureValidator().Validate(signed, TestPdf.IntegrityOnly)).IsValid);
 
-            return signed;
-        }
-
-        /// <summary>A loopback listener that counts the connections made to it and answers each with 404.</summary>
-        private sealed class ConnectionProbe : IDisposable
-        {
-            private static readonly byte[] NotFound = Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-
-            private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
-            private readonly ManualResetEventSlim _connected = new();
-            private int _connections;
-
-            public ConnectionProbe()
-            {
-                _listener.Start();
-                _ = AcceptAsync();
-            }
-
-            public int Connections => Volatile.Read(ref _connections);
-
-            public string Url(string file) => $"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}/{file}";
-
-            public bool WaitForConnection(TimeSpan timeout) => _connected.Wait(timeout);
-
-            public void Dispose() => _listener.Stop();
-
-            private async Task AcceptAsync()
-            {
-                try
-                {
-                    while (true)
-                    {
-                        using var client = await _listener.AcceptTcpClientAsync();
-
-                        Interlocked.Increment(ref _connections);
-                        _connected.Set();
-
-                        try
-                        {
-                            await client.GetStream().WriteAsync(NotFound);
-                        }
-                        catch (IOException)
-                        {
-                            // the caller hung up first; the connection is counted
-                        }
-                    }
-                }
-                catch (Exception exception) when (exception is SocketException or ObjectDisposedException or InvalidOperationException)
-                {
-                    // the listener was stopped: the test is over
-                }
-            }
+            return (signed, issuerCertificate);
         }
     }
 }

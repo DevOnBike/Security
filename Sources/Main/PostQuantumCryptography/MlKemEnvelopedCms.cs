@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography
@@ -22,6 +23,12 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
     /// reliably detected and may decrypt to altered data. <see cref="Decrypt"/> accepts whatever content
     /// encryption algorithm the envelope names and the runtime supports; it does not require AES-256-CBC. Sign the content, or the envelope, when the receiver
     /// must know that it was not changed, and do not tell a sender why a decryption failed.
+    /// </para>
+    /// <para>
+    /// <see cref="Decrypt"/> uses the ML-KEM private key of the certificate it is given, and no other key: since 11.3.0 it
+    /// selects the ML-KEM recipient of the envelope that names this certificate and decrypts that one. An envelope for
+    /// another certificate, or with another kind of recipient (RSA key transport, key agreement), is refused with
+    /// <see cref="InvalidCiphertextException"/>. The certificate stores of the user and of the machine are not searched.
     /// </para>
     /// </summary>
     [Experimental("SYSLIB5006")]
@@ -44,12 +51,39 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         /// <inheritdoc />
         public byte[] Decrypt(byte[] envelopedCms, X509Certificate2 recipientCertificateWithPrivateKey)
         {
+            ArgumentNullException.ThrowIfNull(envelopedCms);
+            ArgumentNullException.ThrowIfNull(recipientCertificateWithPrivateKey);
+
             var cms = new EnvelopedCms();
 
             cms.Decode(envelopedCms);
-            cms.Decrypt(new X509Certificate2Collection(recipientCertificateWithPrivateKey));
+
+            // Never EnvelopedCms.Decrypt() or Decrypt(X509Certificate2Collection): those also search the certificate stores
+            // of the user and of the machine, so a sender could have any private key of the host used (its TLS key, for
+            // example) only by naming that certificate as the recipient.
+            var recipient = FindRecipient(cms.RecipientInfos, recipientCertificateWithPrivateKey)
+                ?? throw InvalidCiphertextException.NoRecipient();
+
+            using var key = recipientCertificateWithPrivateKey.GetMLKemPrivateKey()
+                ?? throw UnusableKeyException.NoMlKemPrivateKey();
+
+            cms.Decrypt(recipient, key);
 
             return cms.ContentInfo.Content;
+        }
+
+        /// <summary>The ML-KEM recipient of the envelope that names <paramref name="certificate"/>, or null.</summary>
+        private static KemRecipientInfo? FindRecipient(RecipientInfoCollection recipients, X509Certificate2 certificate)
+        {
+            foreach (var recipient in recipients)
+            {
+                if (recipient is KemRecipientInfo kem && kem.RecipientIdentifier.MatchesCertificate(certificate))
+                {
+                    return kem;
+                }
+            }
+
+            return null;
         }
     }
 }

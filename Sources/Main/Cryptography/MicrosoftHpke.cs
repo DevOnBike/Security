@@ -2,6 +2,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Primitives;
 
 namespace DevOnBike.Heimdall.Cryptography
 {
@@ -41,7 +42,8 @@ namespace DevOnBike.Heimdall.Cryptography
         {
             using var hpke = Hpke.GenerateKey(_suite);
 
-            return (hpke.ExportEncapsulationKey(), hpke.ExportDecapsulationKey());
+            // the private key: moved into an array that never moves, and the array of the platform is wiped
+            return (hpke.ExportEncapsulationKey(), SecretBytes.Own(hpke.ExportDecapsulationKey()));
         }
 
         /// <summary>
@@ -50,8 +52,8 @@ namespace DevOnBike.Heimdall.Cryptography
         public (byte[] EncapsulatedSecret, byte[] Ciphertext) Seal(
             byte[] recipientEncapsulationKey,
             byte[] plaintext,
-            byte[] associatedData = null,
-            byte[] info = null)
+            byte[]? associatedData = null,
+            byte[]? info = null)
         {
             using var hpke = Hpke.ImportEncapsulationKey(_suite, recipientEncapsulationKey);
 
@@ -68,8 +70,8 @@ namespace DevOnBike.Heimdall.Cryptography
             byte[] recipientDecapsulationKey,
             byte[] encapsulatedSecret,
             byte[] ciphertext,
-            byte[] associatedData = null,
-            byte[] info = null)
+            byte[]? associatedData = null,
+            byte[]? info = null)
         {
             using var hpke = Hpke.ImportDecapsulationKey(_suite, recipientDecapsulationKey);
 

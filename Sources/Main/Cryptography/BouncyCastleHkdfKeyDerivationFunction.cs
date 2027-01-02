@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Primitives;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.Generators;
@@ -39,21 +40,45 @@ namespace DevOnBike.Heimdall.Cryptography
                 throw new ArgumentOutOfRangeException(nameof(outputLength), "Output length must be positive.");
             }
 
+            var output = new byte[outputLength];
+
+            try
+            {
+                DeriveKey(ikm, output.AsSpan(), label, context);
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(output);
+
+                throw;
+            }
+
+            return output;
+        }
+
+        /// <inheritdoc />
+        public void DeriveKey(
+            ReadOnlySpan<byte> ikm,
+            Span<byte> destination,
+            ReadOnlySpan<byte> label,
+            ReadOnlySpan<byte> context)
+        {
+            if (destination.IsEmpty)
+            {
+                throw new ArgumentException("The destination must not be empty.", nameof(destination));
+            }
+
             var generator = new HkdfBytesGenerator(_digestFactory());
 
-            // Bouncy Castle takes arrays, so the key material is copied once here. This copy is wiped; the copies
-            // that Bouncy Castle makes of it inside its own objects are not reachable and stay until they are collected.
-            var keyMaterial = ikm.ToArray();
+            // Bouncy Castle takes arrays, so the key material is copied once here, into an array that the garbage
+            // collector never moves. This copy is wiped; the copies that Bouncy Castle makes of it inside its own
+            // objects are not reachable and stay until they are collected.
+            var keyMaterial = SecretBytes.Copy(ikm);
 
             try
             {
                 generator.Init(new HkdfParameters(keyMaterial, label.ToArray(), context.ToArray()));
-
-                var output = new byte[outputLength];
-
-                generator.GenerateBytes(output, 0, outputLength);
-
-                return output;
+                generator.GenerateBytes(destination);
             }
             finally
             {

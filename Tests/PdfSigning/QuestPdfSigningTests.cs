@@ -3,6 +3,7 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 using QuestPDF.Fluent;
@@ -104,7 +105,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
                     .Encrypt(new DocumentOperation.Encryption256Bit { OwnerPassword = "owner" })
                     .Save(encrypted);
 
-                Assert.Throws<NotSupportedException>(() =>
+                Assert.Throws<UnsupportedPdfException>(() =>
                     new MicrosoftPdfSigner().Sign(File.ReadAllBytes(encrypted), new PdfSigningOptions { Certificate = TestCertificates.Rsa }));
             }
             finally

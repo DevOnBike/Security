@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
 namespace DevOnBike.Heimdall.PdfSigning
@@ -36,6 +37,10 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// byte ranges (everything but the <c>/Contents</c> value). The signer must not need the content itself, which
         /// is what lets documents be signed without holding them in memory.
         /// The signed attributes must contain <c>signingCertificateV2</c> and no signing time.
+        /// <para>
+        /// When <see cref="PdfSigningOptions.PrivateKey"/> is set, the implementation must sign with that key. The
+        /// certificate can then be without a private key, and one that it has must not be used.
+        /// </para>
         /// </summary>
         protected abstract byte[] CreateDetachedSignature(byte[] digest, PdfSigningOptions options);
 
@@ -57,7 +62,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             ArgumentNullException.ThrowIfNull(pdf);
 
             var plan = Prepare(new PdfBytes(pdf), options);
-            using var output = new MemoryStream(plan.TotalLength);
+            using var output = plan.CreateBuffer();
 
             WriteSigned(plan, output, options);
 
@@ -72,24 +77,13 @@ namespace DevOnBike.Heimdall.PdfSigning
             ArgumentNullException.ThrowIfNull(pdf);
 
             var plan = Prepare(new PdfBytes(pdf), options);
-            using var output = new MemoryStream(plan.TotalLength);
+            using var output = plan.CreateBuffer();
 
             await WriteSignedAsync(plan, output, options, cancellationToken).ConfigureAwait(false);
 
             return output.TryGetBuffer(out var buffer) && buffer.Offset == 0 && buffer.Count == buffer.Array!.Length
                 ? buffer.Array
                 : output.ToArray();
-        }
-
-        /// <summary>
-        /// Everything about the signed document except the bytes of the original file and the signature value:
-        /// the appended update (with the <c>/ByteRange</c> filled in and a zeroed <c>/Contents</c>) and where the
-        /// signature goes. The signed bytes are the original file, an optional line feed, the update before
-        /// <c>/Contents</c> and the update after it.
-        /// </summary>
-        private sealed record SigningPlan(PdfBytes Input, bool Newline, byte[] Tail, int ContentsOffset, int ContentsLength)
-        {
-            public int TotalLength => checked(Input.Length + (Newline ? 1 : 0) + Tail.Length);
         }
 
         private void WriteSigned(SigningPlan plan, Stream output, PdfSigningOptions options)
@@ -152,11 +146,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         private static void WriteSignatureAndRest(SigningPlan plan, Stream output, byte[] signature, PdfSigningOptions options)
         {
-            if (signature.Length > options.SignatureSize)
-            {
-                throw new InvalidOperationException(
-                    $"The signature ({signature.Length} bytes) does not fit the reserved {options.SignatureSize} bytes. Increase PdfSigningOptions.SignatureSize.");
-            }
+            PdfSignatureSizeException.ThrowIfLonger(signature.Length, options.SignatureSize);
 
             // "<" + hex signature, zero padded + ">" : the same length as the placeholder it replaces
             var contents = Encoding.ASCII.GetBytes("<" + Convert.ToHexString(signature).PadRight(options.SignatureSize * 2, '0') + ">");
@@ -178,15 +168,12 @@ namespace DevOnBike.Heimdall.PdfSigning
             var structure = PdfStructure.Parse(pdf);
             var root = structure.ReadObject(structure.Root);
 
-            if (!root.Dictionary.Contains("/Pages"))
-            {
-                throw new FormatException("Malformed PDF: the catalog has no /Pages.");
-            }
+            MalformedPdfException.ThrowIfCatalogHasNoPages(!root.Dictionary.Contains("/Pages"));
 
             EnsureNotCertified(structure, root);
 
             var appearance = options.Appearance;
-            var page = structure.FindPage(structure.ReadRef(root.Dictionary, "/Pages"), (appearance?.PageNumber ?? 1) - 1, out _);
+            var page = structure.FindPage(structure.ReadRef(root.Dictionary, "/Pages"), (appearance?.PageNumber ?? 1) - 1);
 
             var signatureNumber = structure.Size;
             var widgetNumber = structure.Size + 1;
@@ -221,7 +208,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             var catalog = RewriteDictionary(root);
             string fieldName;
 
-            if (!root.Dictionary.TryGet("/AcroForm", out var acroFormEntry))
+            if (root.Dictionary.Find("/AcroForm") is not PdfEntry acroFormEntry)
             {
                 fieldName = options.FieldName ?? "Signature1";
 
@@ -232,7 +219,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 PdfDictionary acroForm;
                 PdfObjectRewrite acroFormTarget;
 
-                if (root.Dictionary.TryGetRef("/AcroForm", out var acroFormReference))
+                if (root.Dictionary.GetRef("/AcroForm") is PdfRef acroFormReference)
                 {
                     var acroFormObject = structure.ReadObject(acroFormReference);
 
@@ -243,26 +230,23 @@ namespace DevOnBike.Heimdall.PdfSigning
                 {
                     var scanner = new PdfScanner(root.Dictionary.Data, acroFormEntry.ValueStart);
 
-                    if (!scanner.Peek("<<"))
-                    {
-                        throw new FormatException("Malformed PDF: /AcroForm is neither a dictionary nor a reference.");
-                    }
+                    MalformedPdfException.ThrowIfNoAcroForm(!scanner.Peek("<<"));
 
                     acroForm = scanner.ReadDictionary();
                     acroFormTarget = catalog;
                 }
 
-                var existingNames = structure.ReadFieldNames(acroForm);
+                var existingNames = structure.ReadFieldNames(acroForm, Math.Max(options.FieldName?.Length ?? 0, LongestChosenName));
 
                 fieldName = ChooseFieldName(options.FieldName, existingNames);
 
                 AppendReference(structure, acroForm, "/Fields", acroFormTarget, widgetReference, Rewrite);
 
-                if (!acroForm.TryGet("/SigFlags", out var sigFlags))
+                if (acroForm.Find("/SigFlags") is not PdfEntry sigFlags)
                 {
                     acroFormTarget.Insert(acroForm.End - 2, " /SigFlags 3 ");
                 }
-                else if (acroForm.TryGetInt("/SigFlags", out var flags))
+                else if (acroForm.GetInt("/SigFlags") is int flags)
                 {
                     if ((flags & 3) != 3)
                     {
@@ -271,7 +255,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 }
                 else
                 {
-                    throw new NotSupportedException("The /SigFlags of the existing /AcroForm is not a plain integer.");
+                    throw UnsupportedPdfException.SigFlagsWithoutNumber();
                 }
             }
 
@@ -285,7 +269,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
 
             // 3. signature dictionary
-            var signingTime = options.SigningTime ?? DateTimeOffset.UtcNow;
+            var signingTime = options.SigningTime ?? options.Clock.Now;
             var signerName = options.Name ?? options.Certificate.GetNameInfo(X509NameType.SimpleName, false);
             var contentsPlaceholder = "<" + new string('0', options.SignatureSize * 2) + ">";
 
@@ -369,7 +353,10 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             // 6. fix the byte ranges: everything but the /Contents value is signed. All fields have a fixed width,
             //    so the ranges are known before anything is hashed or written.
-            var tail = Encoding.Latin1.GetBytes(update.ToString());
+            // the offsets above are 32-bit numbers: when the signed document is longer, some of them are already wrong
+            UnsupportedPdfException.ThrowIfTooLong((long)baseLength + update.Length > int.MaxValue);
+
+            var tail = Latin1(update);
             var totalLength = baseLength + tail.Length;
             var contentsOffset = contentsStart - baseLength;
             var signedBefore = contentsStart;
@@ -381,6 +368,20 @@ namespace DevOnBike.Heimdall.PdfSigning
             Encoding.ASCII.GetBytes(byteRange, 0, byteRange.Length, tail, byteRangePosition - baseLength + 3);
 
             return new SigningPlan(pdf, newline, tail, contentsOffset, contentsPlaceholder.Length);
+        }
+
+        /// <summary>The bytes of the update, chunk by chunk: one string of it could be longer than a string can be.</summary>
+        private static byte[] Latin1(StringBuilder text)
+        {
+            var bytes = new byte[text.Length];
+            var position = 0;
+
+            foreach (var chunk in text.GetChunks())
+            {
+                position += Encoding.Latin1.GetBytes(chunk.Span, bytes.AsSpan(position));
+            }
+
+            return bytes;
         }
 
         /// <inheritdoc />
@@ -395,9 +396,9 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new ArgumentException("The input and output streams must be different.", nameof(output));
             }
 
-            using var source = OpenSource(input, out var bytes);
+            using var source = OpenSource(input);
 
-            WriteSigned(Prepare(bytes, options), output, options);
+            WriteSigned(Prepare(source.Bytes, options), output, options);
         }
 
         /// <inheritdoc />
@@ -422,7 +423,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
             catch
             {
-                TryDelete(temporaryPath);
+                DeleteIfPossible(temporaryPath);
 
                 throw;
             }
@@ -467,38 +468,17 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
             catch
             {
-                TryDelete(temporaryPath);
+                DeleteIfPossible(temporaryPath);
 
                 throw;
             }
         }
 
-        /// <summary>
-        /// A document read from a stream: used in place when the stream is seekable, otherwise first spooled to a
-        /// temporary file (not to memory), so that a large document never has to fit in the managed heap.
-        /// </summary>
-        private sealed class SourceDocument : IDisposable
-        {
-            private readonly FileStream _spool;
-
-            public SourceDocument(PdfBytes bytes, FileStream spool)
-            {
-                Bytes = bytes;
-                _spool = spool;
-            }
-
-            public PdfBytes Bytes { get; }
-
-            public void Dispose() => _spool?.Dispose();
-        }
-
-        private static SourceDocument OpenSource(Stream input, out PdfBytes bytes)
+        private static SourceDocument OpenSource(Stream input)
         {
             if (input.CanSeek)
             {
-                bytes = new PdfBytes(input, input.Position, input.Length - input.Position);
-
-                return new SourceDocument(bytes, null);
+                return new SourceDocument(new PdfBytes(input, input.Position, input.Length - input.Position), null);
             }
 
             var spool = CreateSpool();
@@ -514,9 +494,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw;
             }
 
-            bytes = new PdfBytes(spool, 0, spool.Length);
-
-            return new SourceDocument(bytes, spool);
+            return new SourceDocument(new PdfBytes(spool, 0, spool.Length), spool);
         }
 
         private static async Task<SourceDocument> OpenSourceAsync(Stream input, CancellationToken cancellationToken)
@@ -585,7 +563,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         private static void AppendReference(PdfStructure structure, PdfDictionary dictionary, string key, PdfObjectRewrite owner,
             string reference, Func<PdfRef, PdfBytes, int, int, PdfObjectRewrite> rewrite)
         {
-            if (!dictionary.TryGet(key, out var entry))
+            if (dictionary.Find(key) is not PdfEntry entry)
             {
                 owner.Insert(dictionary.End - 2, $" {key} [{reference}] ");
             }
@@ -601,7 +579,10 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
         }
 
-        private static string ChooseFieldName(string requested, HashSet<string> existing)
+        /// <summary>The length of "Signature" with the largest number behind it.</summary>
+        private const int LongestChosenName = 19;
+
+        private static string ChooseFieldName(string? requested, HashSet<string> existing)
         {
             if (requested is not null)
             {
@@ -630,14 +611,14 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// </summary>
         private static void EnsureNotCertified(PdfStructure structure, PdfObject root)
         {
-            if (!root.Dictionary.TryGet("/Perms", out var permsEntry))
+            if (root.Dictionary.Find("/Perms") is not PdfEntry permsEntry)
             {
                 return;
             }
 
             PdfDictionary perms;
 
-            if (root.Dictionary.TryGetRef("/Perms", out var permsReference))
+            if (root.Dictionary.GetRef("/Perms") is PdfRef permsReference)
             {
                 perms = structure.ReadObject(permsReference).Dictionary;
             }
@@ -669,10 +650,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 var parameters = structure.ReadDictionaryValue(reference, "/TransformParams");
 
-                if (parameters is not null && parameters.TryGetInt("/P", out var level) && level == 1)
-                {
-                    throw new NotSupportedException("The document is certified (DocMDP level 1) and allows no changes, so it cannot be signed again.");
-                }
+                UnsupportedPdfException.ThrowIfCertified(parameters is not null && parameters.GetInt("/P") is int level && level == 1);
             }
         }
 
@@ -788,7 +766,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             return Path.Combine(Path.GetDirectoryName(fullPath)!, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
         }
 
-        private static void TryDelete(string path)
+        private static void DeleteIfPossible(string path)
         {
             try
             {

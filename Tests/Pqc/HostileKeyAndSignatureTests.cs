@@ -5,6 +5,7 @@ using System.Text;
 using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.Cryptography.Contracts;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PostQuantumCryptography;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
@@ -16,7 +17,6 @@ using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Pqc.Crypto.Lms;
-using Org.BouncyCastle.Security;
 using Org.BouncyCastle.X509;
 using static DevOnBike.Security.Tests.Pqc.EphemeralKeyEncodings;
 using Ed25519Signer = DevOnBike.Heimdall.PostQuantumCryptography.Ed25519Signer;
@@ -58,12 +58,6 @@ namespace DevOnBike.Security.Tests.Pqc
         // ------------------------------------------------------------------
         // fixtures
         // ------------------------------------------------------------------
-
-        private sealed record SignerCase(
-            Func<byte[], byte[], byte[], bool> Verify,
-            byte[] PublicKey,
-            byte[] PrivateKey,
-            byte[] Signature);
 
         private static readonly Lazy<SignerCase> EdCase = new(() =>
         {
@@ -918,7 +912,7 @@ namespace DevOnBike.Security.Tests.Pqc
 
             var ciphertext = kem.Encapsulate(MlKem.Value.Public).Encapsulation;
 
-            Assert.Throws<NullReferenceException>(() => kem.Decapsulate(null, ciphertext));
+            Assert.Throws<NullReferenceException>(() => kem.Decapsulate((IAsymmetricPrivateKey)null, ciphertext));
             Assert.Throws<NullReferenceException>(() => kem.Encapsulate(null));
         }
 
@@ -1063,28 +1057,28 @@ namespace DevOnBike.Security.Tests.Pqc
             var ephemeral = EcEphemeral.Value.EphemeralPublicKey;
             var random = new Random(Seed);
 
-            ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, Array.Empty<byte>()));
-            ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, Append(ephemeral, 0x00)));
-            ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, Ec.Value.Private.Content));
+            Assert.Throws<InvalidCiphertextException>(() => HybridKeyAgreement.Agree(privateKey, Array.Empty<byte>()));
+            Assert.Throws<InvalidCiphertextException>(() => HybridKeyAgreement.Agree(privateKey, Append(ephemeral, 0x00)));
+            Assert.Throws<InvalidCiphertextException>(() => HybridKeyAgreement.Agree(privateKey, Ec.Value.Private.Content));
 
             foreach (var length in AllPrefixes(ephemeral))
             {
-                ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, ephemeral[..length]));
+                Assert.Throws<InvalidCiphertextException>(() => HybridKeyAgreement.Agree(privateKey, ephemeral[..length]));
             }
 
             foreach (var length in RandomKeyLengths(random, ephemeral.Length))
             {
                 var key = RandomBytes(random, length);
 
-                ThrowsCryptographic(() => HybridKeyAgreement.Agree(privateKey, key));
+                Assert.Throws<InvalidCiphertextException>(() => HybridKeyAgreement.Agree(privateKey, key));
             }
         }
 
         [Fact]
         public void HybridKeyAgreement_Should_ThrowCryptographicException_ForNullEphemeralKey()
         {
-            ThrowsCryptographic(() => HybridKeyAgreement.Agree(Ec.Value.Private.Content, (byte[])null));
-            ThrowsCryptographic(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, (byte[])null));
+            Assert.Throws<InvalidCiphertextException>(() => HybridKeyAgreement.Agree(Ec.Value.Private.Content, (byte[])null));
+            Assert.Throws<InvalidCiphertextException>(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, (byte[])null));
         }
 
         // records current behaviour: NullReferenceException from PrivateKeyFactory.CreateKey(null) / PublicKeyFactory.CreateKey(null) for the caller's own key
@@ -1235,13 +1229,13 @@ namespace DevOnBike.Security.Tests.Pqc
         public void HybridKeyAgreement_Should_ThrowNotSupportedException_ForOwnKeyOfAnotherType()
         {
             // recipient side: the caller's own private key is not an EC or X25519 key - with a good and with a bad ephemeral key
-            Assert.Throws<NotSupportedException>(() => HybridKeyAgreement.Agree(MlKem.Value.Private.Content, Ec.Value.Public.Content));
-            Assert.Throws<NotSupportedException>(() => HybridKeyAgreement.Agree(MlKem.Value.Private.Content, Array.Empty<byte>()));
-            Assert.Throws<NotSupportedException>(() => HybridKeyAgreement.Agree(EdCase.Value.PrivateKey, Ec.Value.Public.Content));
+            Assert.Throws<UnsupportedAlgorithmException>(() => HybridKeyAgreement.Agree(MlKem.Value.Private.Content, Ec.Value.Public.Content));
+            Assert.Throws<UnsupportedAlgorithmException>(() => HybridKeyAgreement.Agree(MlKem.Value.Private.Content, Array.Empty<byte>()));
+            Assert.Throws<UnsupportedAlgorithmException>(() => HybridKeyAgreement.Agree(EdCase.Value.PrivateKey, Ec.Value.Public.Content));
 
             // sender side
-            Assert.Throws<NotSupportedException>(() => HybridKeyAgreement.Agree(EdCase.Value.PublicKey, RecommendedSecureRandom.Instance));
-            Assert.Throws<NotSupportedException>(() => HybridKeyAgreement.Agree(MlKem.Value.Public.Content, RecommendedSecureRandom.Instance));
+            Assert.Throws<UnsupportedAlgorithmException>(() => HybridKeyAgreement.Agree(EdCase.Value.PublicKey, RecommendedSecureRandom.Instance));
+            Assert.Throws<UnsupportedAlgorithmException>(() => HybridKeyAgreement.Agree(MlKem.Value.Public.Content, RecommendedSecureRandom.Instance));
         }
 
         /// <summary>
@@ -1476,16 +1470,16 @@ namespace DevOnBike.Security.Tests.Pqc
             Assert.Equal(Plaintext, DecryptHybrid());
         }
 
-        // records current behaviour: NullReferenceException, not an argument error
+        // until 11.2.0: NullReferenceException
         [Fact]
-        public void HybridDecryptor_Should_ThrowNullReferenceException_ForNullArgument()
+        public void HybridDecryptor_Should_ThrowArgumentNullException_ForNullArgument()
         {
             var decryptor = new HybridDecryptor();
             var good = EcHybrid.Value;
 
-            Assert.Throws<NullReferenceException>(() => decryptor.Decrypt(null, Ec.Value.Private, MlKem.Value.Private));
-            Assert.Throws<NullReferenceException>(() => decryptor.Decrypt(good, null, MlKem.Value.Private));
-            Assert.Throws<NullReferenceException>(() => decryptor.Decrypt(good, Ec.Value.Private, null));
+            Assert.Throws<ArgumentNullException>(() => decryptor.Decrypt(null, Ec.Value.Private, MlKem.Value.Private));
+            Assert.Throws<ArgumentNullException>(() => decryptor.Decrypt(good, null, MlKem.Value.Private));
+            Assert.Throws<ArgumentNullException>(() => decryptor.Decrypt(good, Ec.Value.Private, null));
         }
 
         [Fact]
@@ -1499,12 +1493,13 @@ namespace DevOnBike.Security.Tests.Pqc
             ThrowsCryptographic(() => DecryptHybrid(classicalEncapsulation: Append(classical, 0x00)));
         }
 
-        // records current behaviour: for the other fields null is an ArgumentException or a NullReferenceException, depending on the field
+        // A missing payload is a CryptographicException, as a payload that is shorter than its tag (until 11.2.0:
+        // NullReferenceException). The two other fields keep the ArgumentException of a wrong length.
         [Fact]
         public void HybridDecryptor_Should_ThrowDifferentExceptions_ForNullFieldOtherThanClassicalEncapsulation()
         {
             Assert.Throws<ArgumentException>(() => DecryptHybrid(nullField: "PqcEncapsulation"));
-            Assert.Throws<NullReferenceException>(() => DecryptHybrid(nullField: "Ciphertext"));
+            ThrowsCryptographic(() => DecryptHybrid(nullField: "Ciphertext"));
             Assert.Throws<ArgumentException>(() => DecryptHybrid(nullField: "Nonce"));
         }
 
@@ -1570,7 +1565,7 @@ namespace DevOnBike.Security.Tests.Pqc
             var good = EcHybrid.Value;
 
             // the PQC key in the classical position is refused by the library, with its own message
-            Assert.Throws<NotSupportedException>(() => decryptor.Decrypt(good, MlKem.Value.Private, MlKem.Value.Private));
+            Assert.Throws<UnsupportedAlgorithmException>(() => decryptor.Decrypt(good, MlKem.Value.Private, MlKem.Value.Private));
 
             // records current behaviour: the classical key in the PQC position is an InvalidCastException
             Assert.Throws<InvalidCastException>(() => decryptor.Decrypt(good, Ec.Value.Private, Ec.Value.Private));
@@ -1586,14 +1581,14 @@ namespace DevOnBike.Security.Tests.Pqc
             Assert.Equal(Plaintext, Envelope.Value.Decrypt(Enveloped.Value));
         }
 
-        // records current behaviour: NullReferenceException, not an argument error
+        // until 11.2.0: NullReferenceException
         [Fact]
-        public void PqcEnvelopedCryptoService_Should_ThrowNullReferenceException_ForNullEnvelope()
+        public void PqcEnvelopedCryptoService_Should_ThrowArgumentNullException_ForNullEnvelope()
         {
-            Assert.Throws<NullReferenceException>(() => Envelope.Value.Decrypt(null));
+            Assert.Throws<ArgumentNullException>(() => Envelope.Value.Decrypt(null));
         }
 
-        // an envelope with no field set: the missing ephemeral key is the first thing that is noticed
+        // an envelope with no field set: the missing data is the first thing that is noticed
         [Fact]
         public void PqcEnvelopedCryptoService_Should_ThrowCryptographicException_ForBlankEnvelope()
         {
@@ -1604,8 +1599,9 @@ namespace DevOnBike.Security.Tests.Pqc
         /// One row per field and damage. Whatever is wrong with the ephemeral key
         /// (<c>ClassicalEncapsulation</c>) is a CryptographicException. For the other fields
         /// the exception type depends on which layer meets the field first: Bouncy Castle
-        /// (ArgumentException), the library (NullReferenceException on <c>.Length</c> of a
-        /// null array) or <c>AesGcm</c> (argument errors for sizes,
+        /// (ArgumentException), the library (a missing wrapped key is refused with the wrong
+        /// lengths, missing data with CryptographicException; until 11.2.0 both were a
+        /// NullReferenceException) or <c>AesGcm</c> (argument errors for sizes,
         /// AuthenticationTagMismatchException for content).
         /// </summary>
         public static TheoryData<string, string, Type> EnvelopeFieldCases()
@@ -1623,7 +1619,6 @@ namespace DevOnBike.Security.Tests.Pqc
 
             var argument = typeof(ArgumentException);
             var argumentNull = typeof(ArgumentNullException);
-            var nullReference = typeof(NullReferenceException);
             var tagMismatch = typeof(AuthenticationTagMismatchException);
 
             // the base type: matched with ThrowsCryptographic, which also refuses a tag mismatch
@@ -1631,12 +1626,12 @@ namespace DevOnBike.Security.Tests.Pqc
 
             Add("Encapsulation", argument, argument, argument, argument, tagMismatch);
             Add("ClassicalEncapsulation", cryptographic, cryptographic, cryptographic, cryptographic, cryptographic);
-            Add("WrappedDek", nullReference, tagMismatch, tagMismatch, tagMismatch, tagMismatch);
+            Add("WrappedDek", tagMismatch, tagMismatch, tagMismatch, tagMismatch, tagMismatch);
             Add("KekNonce", argumentNull, argument, argument, argument, tagMismatch);
             Add("KekTag", argumentNull, argument, argument, argument, tagMismatch);
             Add("DataNonce", argumentNull, argument, argument, argument, tagMismatch);
             Add("DataTag", argumentNull, argument, argument, argument, tagMismatch);
-            Add("Encrypted", nullReference, tagMismatch, tagMismatch, tagMismatch, tagMismatch);
+            Add("Encrypted", cryptographic, tagMismatch, tagMismatch, tagMismatch, tagMismatch);
             Add("Aad", tagMismatch, tagMismatch, tagMismatch, tagMismatch, tagMismatch);
 
             return data;
@@ -1861,27 +1856,27 @@ namespace DevOnBike.Security.Tests.Pqc
             AsymmetricPrivateKey.Create("x", null).Dispose();
         }
 
-        // records current behaviour: NullReferenceException for four key types, ArgumentNullException (from Bouncy Castle) for the two Edwards/Montgomery ones
+        // the exception comes from Bouncy Castle; for a key of the platform it is still a NullReferenceException (records current behaviour)
         [Fact]
-        public void AsymmetricPublicKey_Should_ThrowDifferentExceptions_ForNullKeyParameters()
+        public void AsymmetricPublicKey_Should_ThrowArgumentNullException_ForNullKeyParameters()
         {
-            Assert.Throws<NullReferenceException>(() => AsymmetricPublicKey.Create((MLKemPublicKeyParameters)null));
-            Assert.Throws<NullReferenceException>(() => AsymmetricPublicKey.Create((MLDsaPublicKeyParameters)null));
-            Assert.Throws<NullReferenceException>(() => AsymmetricPublicKey.Create((SlhDsaPublicKeyParameters)null));
-            Assert.Throws<NullReferenceException>(() => AsymmetricPublicKey.Create((ECPublicKeyParameters)null));
+            Assert.Throws<ArgumentNullException>(() => AsymmetricPublicKey.Create((MLKemPublicKeyParameters)null));
+            Assert.Throws<ArgumentNullException>(() => AsymmetricPublicKey.Create((MLDsaPublicKeyParameters)null));
+            Assert.Throws<ArgumentNullException>(() => AsymmetricPublicKey.Create((SlhDsaPublicKeyParameters)null));
+            Assert.Throws<ArgumentNullException>(() => AsymmetricPublicKey.Create((ECPublicKeyParameters)null));
             Assert.Throws<NullReferenceException>(() => AsymmetricPublicKey.Create((MLKem)null));
             Assert.Throws<ArgumentNullException>(() => AsymmetricPublicKey.Create((X25519PublicKeyParameters)null));
             Assert.Throws<ArgumentNullException>(() => AsymmetricPublicKey.Create((Ed25519PublicKeyParameters)null));
         }
 
-        // records current behaviour: same split as the public key factory
+        // as for the public key factory
         [Fact]
-        public void AsymmetricPrivateKey_Should_ThrowDifferentExceptions_ForNullKeyParameters()
+        public void AsymmetricPrivateKey_Should_ThrowArgumentNullException_ForNullKeyParameters()
         {
-            Assert.Throws<NullReferenceException>(() => AsymmetricPrivateKey.Create((MLKemPrivateKeyParameters)null));
-            Assert.Throws<NullReferenceException>(() => AsymmetricPrivateKey.Create((MLDsaPrivateKeyParameters)null));
-            Assert.Throws<NullReferenceException>(() => AsymmetricPrivateKey.Create((SlhDsaPrivateKeyParameters)null));
-            Assert.Throws<NullReferenceException>(() => AsymmetricPrivateKey.Create((ECPrivateKeyParameters)null));
+            Assert.Throws<ArgumentNullException>(() => AsymmetricPrivateKey.Create((MLKemPrivateKeyParameters)null));
+            Assert.Throws<ArgumentNullException>(() => AsymmetricPrivateKey.Create((MLDsaPrivateKeyParameters)null));
+            Assert.Throws<ArgumentNullException>(() => AsymmetricPrivateKey.Create((SlhDsaPrivateKeyParameters)null));
+            Assert.Throws<ArgumentNullException>(() => AsymmetricPrivateKey.Create((ECPrivateKeyParameters)null));
             Assert.Throws<NullReferenceException>(() => AsymmetricPrivateKey.Create((MLKem)null));
             Assert.Throws<ArgumentNullException>(() => AsymmetricPrivateKey.Create((X25519PrivateKeyParameters)null));
             Assert.Throws<ArgumentNullException>(() => AsymmetricPrivateKey.Create((Ed25519PrivateKeyParameters)null));
@@ -1897,7 +1892,7 @@ namespace DevOnBike.Security.Tests.Pqc
 
             // as a recipient key the sender refuses it with the exception of Bouncy Castle, as an ephemeral key the recipient with CryptographicException
             Assert.Throws<InvalidOperationException>(() => HybridKeyAgreement.Agree(key.Content, RecommendedSecureRandom.Instance));
-            ThrowsCryptographic(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, key.Content));
+            Assert.Throws<InvalidCiphertextException>(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, key.Content));
         }
 
         [Fact]
@@ -2176,6 +2171,50 @@ namespace DevOnBike.Security.Tests.Pqc
                 default:
                     throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
             }
+        }
+
+        // ---------------------------------------------------------------- a key of another type as the classical encapsulation
+
+        public static TheoryData<string> KeysOfAnotherType => new()
+        {
+            "DSA 16384", "DSA 2048", "Diffie-Hellman 16384", "RSA 16384", "X25519"
+        };
+
+        private static byte[] KeyOfAnotherType(string name) => name switch
+        {
+            "DSA 16384" => HostileKeys.Dsa(16384, 16383),
+            "DSA 2048" => HostileKeys.Dsa(2048, 256),
+            "Diffie-Hellman 16384" => HostileKeys.DiffieHellman(16384),
+            "RSA 16384" => HostileKeys.Rsa(16384, 17),
+            "X25519" => X25519.Value.Public.Content,
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, null)
+        };
+
+        // The sender writes the classical encapsulation. Bouncy Castle decodes every key type that it knows and checks
+        // each with arithmetic, so a DSA or Diffie-Hellman key with numbers of 16 384 bits cost 4 seconds for each
+        // ciphertext before its type was compared with the recipient's key. The type is now read first: the error is the
+        // one of the comparison and has no error of the decoder inside it.
+        [Theory]
+        [MemberData(nameof(KeysOfAnotherType))]
+        public void Decrypt_Should_RefuseAClassicalEncapsulationOfAnotherType_BeforeItIsDecoded(string name)
+        {
+            const string expected = "The classical encapsulation of the ciphertext is a key of another type than the recipient's key.";
+
+            var key = KeyOfAnotherType(name);
+
+            void Refused(Action action)
+            {
+                var error = Assert.Throws<InvalidCiphertextException>(action);
+
+                Assert.Equal(expected, error.Message);
+                Assert.Null(error.InnerException);
+            }
+
+            Refused(() => DecryptHybrid(classicalEncapsulation: key));
+            Refused(() => DecryptEnvelope(nameof(PqcEnvelopedEncryptedData.ClassicalEncapsulation), key));
+
+            // and a recipient with an X25519 key, which every key above but the last differs from
+            Refused(() => HybridKeyAgreement.Agree(X25519.Value.Private.Content, name == "X25519" ? Ec.Value.Public.Content : key));
         }
 
         /// <summary>

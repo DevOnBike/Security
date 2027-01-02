@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Modes;
 using Org.BouncyCastle.Crypto.Parameters;
@@ -49,8 +50,8 @@ namespace DevOnBike.Heimdall.Cryptography
             }
             catch (InvalidCipherTextException e)
             {
-                // same exception type as MicrosoftStreamingAesGcm, so implementations stay interchangeable
-                throw new CryptographicException("Authentication tag mismatch.", e);
+                // the platform raises AuthenticationTagMismatchException here; CryptographicException is the base type of both
+                throw InvalidCiphertextException.TagMismatch(e);
             }
 
             buffer.CopyTo(plaintext);

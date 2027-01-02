@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography
 {
@@ -20,6 +22,12 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             using var mlDsa = MLDsa.ImportPkcs8PrivateKey(privateKey);
 
             return mlDsa.SignData(data);
+        }
+
+        /// <inheritdoc />
+        public byte[] CreateSignature(byte[] data, ISecret privateKey)
+        {
+            return SigningWithSecret.Sign(this, data, privateKey);
         }
 
         /// <inheritdoc />

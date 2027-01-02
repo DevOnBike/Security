@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using DevOnBike.Heimdall.Cryptography;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Hashing;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.AspNetCore.DataProtection;
@@ -41,7 +42,7 @@ namespace DevOnBike.Security.Tests.Cryptography
             var encrypted = aead.Encrypt(key, Encoding.UTF8.GetBytes("payload"));
             encrypted[^1] ^= 0xFF;
 
-            Assert.ThrowsAny<CryptographicException>(() => aead.Decrypt(key, encrypted));
+            Assert.Throws<InvalidCiphertextException>(() => aead.Decrypt(key, encrypted));
         }
 
         [Fact]
@@ -53,7 +54,7 @@ namespace DevOnBike.Security.Tests.Cryptography
 
             var encrypted = aead.Encrypt(key, Encoding.UTF8.GetBytes("payload"));
 
-            Assert.ThrowsAny<CryptographicException>(() => aead.Decrypt(wrongKey, encrypted));
+            Assert.Throws<InvalidCiphertextException>(() => aead.Decrypt(wrongKey, encrypted));
         }
 
         [Fact]

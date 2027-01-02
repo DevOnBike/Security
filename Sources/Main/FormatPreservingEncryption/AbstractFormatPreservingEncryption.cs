@@ -16,9 +16,18 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
     /// Text whose domain (radix^length) holds fewer than 1 000 000 values is rejected with <see cref="ArgumentException"/>;
     /// see <see cref="ValidateDomainSize"/>. The key is an AES key (16, 24 or 32 bytes).
     /// </para>
+    /// <para>
+    /// Text longer than <see cref="MaxLength"/> characters (256 unless a subclass says otherwise) is rejected with
+    /// <see cref="ArgumentException"/> since 11.3.0. The work of FF1 grows faster than the square of the length
+    /// (256 digits take about 10 milliseconds, 4000 digits took several seconds), so text of unbounded length from
+    /// outside is a way to keep a processor busy.
+    /// </para>
     /// </summary>
     public abstract class AbstractFormatPreservingEncryption
     {
+        /// <summary>The value of <see cref="MaxLength"/> unless a subclass overrides it.</summary>
+        public const int DefaultMaxLength = 256;
+
         /// <summary>The alphabet of the text; the number of its characters is the FF1 radix.</summary>
         protected readonly IAlphabetMapper Alphabet;
 
@@ -26,6 +35,12 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
         {
             Alphabet = alphabet;
         }
+
+        /// <summary>
+        /// Longest text, in characters, one call processes. It bounds the work per call; raise it in a subclass only for
+        /// text whose length the caller controls.
+        /// </summary>
+        protected virtual int MaxLength => DefaultMaxLength;
 
         /// <summary>Encrypts <paramref name="text"/> with FF1 under an AES key and a public tweak.</summary>
         protected virtual string Encrypt(string text, ReadOnlySpan<byte> key, byte[] tweak)
@@ -47,6 +62,14 @@ namespace DevOnBike.Heimdall.FormatPreservingEncryption
         protected virtual string Execute(string text, ReadOnlySpan<byte> key, byte[] tweak, bool forEncryption)
         {
             ValidateDomainSize(text);
+
+            if (text.Length > MaxLength)
+            {
+                // never echo the text: it is the secret, or personal data
+                throw new ArgumentException(
+                    FormattableString.Invariant($"Input too long: this class processes at most {MaxLength} characters per call."),
+                    nameof(text));
+            }
 
             var bytes = Alphabet.ConvertToIndexes(text.ToCharArray());
             var parameters = CreateParameters(key, tweak);

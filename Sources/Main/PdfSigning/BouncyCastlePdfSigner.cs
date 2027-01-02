@@ -1,21 +1,22 @@
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
+using DevOnBike.Heimdall.Exceptions;
+using DevOnBike.Heimdall.Primitives;
 using Org.BouncyCastle.Asn1;
-using Org.BouncyCastle.Asn1.Cms;
 using Org.BouncyCastle.Cms;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Operators;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities.Collections;
 using Org.BouncyCastle.X509;
-using BcAttribute = Org.BouncyCastle.Asn1.Cms.Attribute;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
     /// <summary>
     /// PDF signer whose CMS signature is produced by Bouncy Castle.
     /// Needs an exportable private key (it is exported once to PKCS#8 into a wiped buffer),
-    /// so use <see cref="MicrosoftPdfSigner"/> for non-exportable or hardware-backed keys.
+    /// so use <see cref="MicrosoftPdfSigner"/> for non-exportable or hardware-backed keys. Bouncy Castle keeps the key
+    /// in objects that nobody wipes, so use <see cref="MicrosoftPdfSigner"/> also where a dump of the process must not
+    /// hold a key that came from <see cref="PdfSigningOptions.PrivateKey"/>.
     /// </summary>
     public sealed class BouncyCastlePdfSigner : AbstractPdfSigner
     {
@@ -28,27 +29,27 @@ namespace DevOnBike.Heimdall.PdfSigning
             AsymmetricKeyParameter privateKey;
             string algorithm;
 
-            if (certificate.GetRSAPrivateKey() is { } rsa)
+            if (CertificateKey.Rsa(options) is { } rsa)
             {
                 using (rsa)
                 {
-                    privateKey = ImportKey(rsa.TryExportPkcs8PrivateKey);
+                    privateKey = ImportKey(rsa);
                 }
 
                 algorithm = options.HashAlgorithm.Name + "withRSA";
             }
-            else if (certificate.GetECDsaPrivateKey() is { } ecdsa)
+            else if (CertificateKey.Ecdsa(options) is { } ecdsa)
             {
                 using (ecdsa)
                 {
-                    privateKey = ImportKey(ecdsa.TryExportPkcs8PrivateKey);
+                    privateKey = ImportKey(ecdsa);
                 }
 
                 algorithm = options.HashAlgorithm.Name + "withECDSA";
             }
             else
             {
-                throw new NotSupportedException("Only RSA and ECDSA signing certificates are supported.");
+                throw UnsupportedAlgorithmException.SigningCertificateKey();
             }
 
             var signerInfoGenerator = new SignerInfoGeneratorBuilder()
@@ -91,16 +92,14 @@ namespace DevOnBike.Heimdall.PdfSigning
             return CmsSignedData.ReplaceSigners(data, new SignerInformationStore(updated)).GetEncoded("DER");
         }
 
-        private delegate bool TryExport(Span<byte> destination, out int bytesWritten);
-
-        private static AsymmetricKeyParameter ImportKey(TryExport tryExport)
+        private static AsymmetricKeyParameter ImportKey(AsymmetricAlgorithm key)
         {
             // Export into a pinned, wiped-on-dispose buffer; CreateKey needs an exact-length array.
             for (var size = 4096; size <= 1 << 16; size *= 2)
             {
                 using var scratch = SafeByteArray.Create(size);
 
-                if (!tryExport(scratch.Span, out var written))
+                if (!key.TryExportPkcs8PrivateKey(scratch.Span, out var written))
                 {
                     continue;
                 }
@@ -112,34 +111,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return PrivateKeyFactory.CreateKey((byte[])exact);
             }
 
-            throw new CryptographicException("The private key is too large to export.");
-        }
-
-        private sealed class PdfSignedAttributeGenerator : CmsAttributeTableGenerator
-        {
-            private readonly byte[] _digest;
-            private readonly byte[] _signingCertificateV2;
-
-            public PdfSignedAttributeGenerator(byte[] digest, byte[] signingCertificateV2)
-            {
-                _digest = digest;
-                _signingCertificateV2 = signingCertificateV2;
-            }
-
-            public Org.BouncyCastle.Asn1.Cms.AttributeTable GetAttributes(IDictionary<CmsAttributeTableParameter, object> parameters)
-            {
-                var contentType = (DerObjectIdentifier)parameters[CmsAttributeTableParameter.ContentType];
-                var attributes = new Asn1EncodableVector
-                {
-                    new BcAttribute(CmsAttributes.ContentType, new DerSet(contentType)),
-                    new BcAttribute(CmsAttributes.MessageDigest, new DerSet(new DerOctetString(_digest))),
-                    new BcAttribute(
-                        new DerObjectIdentifier(PdfSigningAttributes.SigningCertificateV2Oid),
-                        new DerSet(Asn1Object.FromByteArray(_signingCertificateV2)))
-                };
-
-                return new Org.BouncyCastle.Asn1.Cms.AttributeTable(attributes);
-            }
+            throw UnusableKeyException.TooLargeToExport();
         }
     }
 }

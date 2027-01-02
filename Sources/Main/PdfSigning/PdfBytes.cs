@@ -1,30 +1,42 @@
 using System.Security.Cryptography;
 using System.Text;
+using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
     /// <summary>
     /// Read access to the bytes of a PDF: an array held in memory, or a seekable <see cref="Stream"/> read through a small
-    /// page cache, so that the parser can work on a file without loading it. Positions are 32-bit, so a document may
-    /// be at most <see cref="int.MaxValue"/> bytes long.
+    /// page cache, so that the parser can work on a file without loading it. Positions are 32-bit, so a document that is
+    /// read from a stream may be at most <see cref="MaxStreamLength"/> bytes long.
     /// </summary>
     internal sealed class PdfBytes
     {
         private const int PageSize = 64 * 1024;
         private const int MaxCachedPages = 64;
 
-        private readonly byte[] _array;
-        private readonly Stream _stream;
+        /// <summary>One page less than 2 GB: no position, no end of a page and no short look past a position leaves the range of <see cref="int"/>.</summary>
+        internal const int MaxStreamLength = int.MaxValue - PageSize;
+
+        private readonly byte[]? _array;
+        private readonly Stream? _stream;
         private readonly long _origin;
-        private readonly byte[][] _pages;
+        private readonly byte[]?[]? _pages;
         private readonly Queue<int> _loaded = new();
 
-        public PdfBytes(byte[] array)
+        public PdfBytes(byte[] array) : this(array, new PdfReadBudget(array?.Length ?? 0))
+        {
+        }
+
+        /// <param name="array">The bytes of a decoded stream.</param>
+        /// <param name="budget">The budget of the document that the stream is in.</param>
+        public PdfBytes(byte[] array, PdfReadBudget budget)
         {
             ArgumentNullException.ThrowIfNull(array);
+            ArgumentNullException.ThrowIfNull(budget);
 
             _array = array;
             Length = array.Length;
+            Budget = budget;
         }
 
         /// <param name="stream">Seekable stream positioned anywhere; reads are absolute from <paramref name="origin"/>.</param>
@@ -39,18 +51,19 @@ namespace DevOnBike.Heimdall.PdfSigning
                 throw new ArgumentException("The stream must be readable and seekable.", nameof(stream));
             }
 
-            if (length > int.MaxValue)
-            {
-                throw new NotSupportedException("PDF documents larger than 2 GB are not supported.");
-            }
+            UnsupportedPdfException.ThrowIfTooLong(length > MaxStreamLength);
 
             _stream = stream;
             _origin = origin;
-            Length = (int)length;
+            Length = (int)Math.Max(0, length); // the caller can leave a stream behind its end: then there is nothing to read
             _pages = new byte[(Length + PageSize - 1) / PageSize][];
+            Budget = new PdfReadBudget(Length);
         }
 
         public int Length { get; }
+
+        /// <summary>The work that the parser may still do for the document that these bytes belong to.</summary>
+        public PdfReadBudget Budget { get; }
 
         public byte this[int index]
         {
@@ -58,12 +71,12 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 if (_array is not null)
                 {
-                    return (uint)index < (uint)_array.Length ? _array[index] : throw OutOfRange();
+                    return (uint)index < (uint)_array.Length ? _array[index] : throw MalformedPdfException.OffsetOutsideTheFile();
                 }
 
                 if ((uint)index >= (uint)Length)
                 {
-                    throw OutOfRange();
+                    throw MalformedPdfException.OffsetOutsideTheFile();
                 }
 
                 return GetPage(index / PageSize)[index % PageSize];
@@ -74,7 +87,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             if (start < 0 || length < 0 || start + (long)length > Length)
             {
-                throw OutOfRange();
+                throw MalformedPdfException.OffsetOutsideTheFile();
             }
 
             if (_array is not null)
@@ -96,9 +109,18 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             if (start < 0 || start > Length)
             {
-                throw OutOfRange();
+                throw MalformedPdfException.OffsetOutsideTheFile();
             }
 
+            var found = Find(needle, start);
+
+            Budget.Read((found < 0 ? Length : found) - start);
+
+            return found;
+        }
+
+        private int Find(ReadOnlySpan<byte> needle, int start)
+        {
             if (_array is not null)
             {
                 var found = _array.AsSpan(start).IndexOf(needle);
@@ -136,7 +158,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// <summary>
         /// Writes the whole document to <paramref name="destination"/> and feeds it to <paramref name="hash"/> (when given), in chunks.
         /// </summary>
-        public void CopyTo(Stream destination, IncrementalHash hash)
+        public void CopyTo(Stream destination, IncrementalHash? hash)
         {
             var buffer = new byte[PageSize];
 
@@ -154,7 +176,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>Asynchronous variant of <see cref="CopyTo"/>.</summary>
-        public async Task CopyToAsync(Stream destination, IncrementalHash hash, CancellationToken cancellationToken)
+        public async Task CopyToAsync(Stream destination, IncrementalHash? hash, CancellationToken cancellationToken)
         {
             var buffer = new byte[PageSize];
 
@@ -173,9 +195,6 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
         }
 
-        /// <summary>Offsets come from the (possibly hostile) file, so an offset outside it means a malformed file.</summary>
-        private static FormatException OutOfRange() => new("Malformed PDF: an offset points outside the file.");
-
         private void CopyChunk(int position, Span<byte> destination)
         {
             if (_array is not null)
@@ -190,13 +209,16 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         private void ReadAt(int position, Span<byte> destination)
         {
-            _stream.Position = _origin + position;
-            _stream.ReadExactly(destination);
+            var stream = _stream!; // a document over an array does not come here: the callers tested _array
+
+            stream.Position = _origin + position;
+            stream.ReadExactly(destination);
         }
 
         private byte[] GetPage(int index)
         {
-            var page = _pages[index];
+            var pages = _pages!; // a document over a stream has pages; the callers tested _array
+            var page = pages[index];
 
             if (page is not null)
             {
@@ -205,7 +227,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             if (_loaded.Count >= MaxCachedPages)
             {
-                _pages[_loaded.Dequeue()] = null;
+                pages[_loaded.Dequeue()] = null;
             }
 
             var length = Math.Min(PageSize, Length - index * PageSize);
@@ -214,7 +236,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             ReadAt(index * PageSize, page);
 
-            _pages[index] = page;
+            pages[index] = page;
             _loaded.Enqueue(index);
 
             return page;

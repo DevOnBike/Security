@@ -1,13 +1,13 @@
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
+using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
-using Org.BouncyCastle.Crypto.Agreement;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
-using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.X509;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography
@@ -86,12 +86,13 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         {
             // 1. Generate a new, random Data Encryption Key (DEK) for this session.
             var dek = GenerateDataEncryptionKey();
-
-            // 2. Create a hybrid Key Encryption Key (KEK) to wrap the DEK.
-            var (kek, pqcEncapsulation, classicalEncapsulation) = CreateKeyWrappingKeyForEncryption();
+            byte[]? kek = null;
 
             try
             {
+                // 2. Create a hybrid Key Encryption Key (KEK) to wrap the DEK. Inside the try: the DEK exists already.
+                (kek, var pqcEncapsulation, var classicalEncapsulation) = CreateKeyWrappingKeyForEncryption();
+
                 // 3. Wrap the DEK with the KEK.
                 var (wrappedDek, kekNonce, tag1) = Encrypt(kek, dek, aad);
 
@@ -120,16 +121,34 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
         public byte[] Decrypt(PqcEnvelopedEncryptedData encrypted)
         {
+            ArgumentNullException.ThrowIfNull(encrypted);
+
+            // The object comes out of a deserializer, and a field that the sender left out is null there. Before a
+            // secret exists. (A missing wrapped key is refused below with the wrong lengths; a missing encapsulation,
+            // nonce or tag is refused by the step that reads it.)
+            InvalidCiphertextException.ThrowIfNoEncryptedData(encrypted.Encrypted is null);
+
             // 1. Regenerate the KEK from the private master keys and the stored encapsulations.
             var kek = CreateKeyWrappingKeyForDecryption(encrypted.Encapsulation, encrypted.ClassicalEncapsulation);
-            byte[] dek = null;
+            byte[]? dek = null;
 
             try
             {
+                // The length of the wrapped DEK comes from the envelope. Only a key length of AES can be genuine. Any
+                // other length is refused here, before a buffer of that length is allocated for the key and before a
+                // second key agreement for the earlier derivation. The exception type is the one such an envelope
+                // always had.
+                if (encrypted.WrappedDek?.Length is not (16 or 24 or 32))
+                {
+#pragma warning disable HMD016 // the platform raises this type for a changed wrapped key, a wrong length must look the same, and the type is sealed
+                    throw new AuthenticationTagMismatchException("The wrapped key of the envelope does not have a key length of AES.");
+#pragma warning restore HMD016
+                }
+
                 // 2. Decrypt the wrapped DEK to recover the original Data Encryption Key.
                 try
                 {
-                    dek = Decrypt(kek, encrypted.WrappedDek, encrypted.KekNonce, encrypted.KekTag, encrypted.Aad);
+                    dek = Decrypt(kek, encrypted.WrappedDek, encrypted.KekNonce, encrypted.KekTag, encrypted.Aad, secret: true);
                 }
                 catch (AuthenticationTagMismatchException) when (_acceptLegacyKeyDerivation)
                 {
@@ -137,11 +156,11 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
                     CryptographicOperations.ZeroMemory(kek);
 
                     kek = CreateLegacyKeyWrappingKeyForDecryption(encrypted.Encapsulation, encrypted.ClassicalEncapsulation);
-                    dek = Decrypt(kek, encrypted.WrappedDek, encrypted.KekNonce, encrypted.KekTag, encrypted.Aad);
+                    dek = Decrypt(kek, encrypted.WrappedDek, encrypted.KekNonce, encrypted.KekTag, encrypted.Aad, secret: true);
                 }
 
                 // 3. Decrypt the main ciphertext using the recovered DEK.
-                return Decrypt(dek, encrypted.Encrypted, encrypted.DataNonce, encrypted.DataTag, encrypted.Aad);
+                return Decrypt(dek, encrypted.Encrypted, encrypted.DataNonce, encrypted.DataTag, encrypted.Aad, secret: false);
             }
             finally
             {
@@ -167,24 +186,33 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             var staticPublic = (ECPublicKeyParameters)PublicKeyFactory.CreateKey(_classicKeyPair.Public.Content);
             var ephemeral = GenerateEphemeralKeyPair(staticPublic.Parameters);
 
-            var agreement = new ECDHBasicAgreement();
-            agreement.Init(ephemeral.Private);
+            var classicSecret = HybridKeyAgreement.AgreeEc(ephemeral.Private, staticPublic);
+            byte[]? pqcSecret = null;
 
-            var agreementValue = agreement.CalculateAgreement(staticPublic);
-            var classicSecret = BigIntegers.AsUnsignedByteArray(agreement.GetFieldSize(), agreementValue);
+            try
+            {
+                var ephemeralPublicKey = SubjectPublicKeyInfoFactory
+                    .CreateSubjectPublicKeyInfo(ephemeral.Public)
+                    .GetDerEncoded();
 
-            var ephemeralPublicKey = SubjectPublicKeyInfoFactory
-                .CreateSubjectPublicKeyInfo(ephemeral.Public)
-                .GetDerEncoded();
+                // PQC secret: encapsulate against the static ML-KEM public key.
+                var encapsulationResult = _encapsulation.Encapsulate(_pqcKeyPair.Public);
 
-            // PQC secret: encapsulate against the static ML-KEM public key.
-            var encapsulationResult = _encapsulation.Encapsulate(_pqcKeyPair.Public);
-            var pqcSecret = encapsulationResult.SharedSecret;
+                pqcSecret = encapsulationResult.SharedSecret;
 
-            var derivedKey = CombineAndDerive(classicSecret, pqcSecret,
-                HybridKeyAgreement.BindingInfo(BoundContextLabel, ephemeralPublicKey, encapsulationResult.Encapsulation));
+                var context = HybridKeyAgreement.BindingInfo(BoundContextLabel, ephemeralPublicKey, encapsulationResult.Encapsulation);
+                var derivedKey = CombineAndDerive(classicSecret, pqcSecret, context); // wipes both secrets
 
-            return (derivedKey, encapsulationResult.Encapsulation, ephemeralPublicKey);
+                return (derivedKey, encapsulationResult.Encapsulation, ephemeralPublicKey);
+            }
+            catch
+            {
+                // a step before the derivation failed (for example the encapsulation): the secrets exist already
+                CryptographicOperations.ZeroMemory(classicSecret);
+                CryptographicOperations.ZeroMemory(pqcSecret);
+
+                throw;
+            }
         }
 
         /// <summary>
@@ -197,7 +225,8 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             // before the secrets exist, so that nothing secret is left behind when an encapsulation is missing
             var context = HybridKeyAgreement.BindingInfo(BoundContextLabel, classicalEncapsulation ?? [], pqcEncapsulation ?? []);
 
-            var (classicSecret, pqcSecret) = RecoverSecrets(pqcEncapsulation, classicalEncapsulation);
+            // an envelope from outside can lack an encapsulation; the key agreement and the decapsulation refuse it
+            var (classicSecret, pqcSecret) = RecoverSecrets(pqcEncapsulation!, classicalEncapsulation!);
 
             return CombineAndDerive(classicSecret, pqcSecret, context);
         }
@@ -238,9 +267,10 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         /// NIST SP 800-56C Rev. 2 hybrid construction: Z' = Z_classic || Z_pqc fed into an approved KDF.
         /// With a <paramref name="context"/> the key is bound to it; without one it is the derivation used before 11.2.0.
         /// </summary>
-        private byte[] CombineAndDerive(byte[] classicSecret, byte[] pqcSecret, byte[] context)
+        private byte[] CombineAndDerive(byte[] classicSecret, byte[] pqcSecret, byte[]? context)
         {
-            var combinedKey = new byte[classicSecret.Length + pqcSecret.Length];
+            // never moved by the garbage collector, so the wipe below removes the only copy
+            var combinedKey = SecretBytes.Allocate(classicSecret.Length + pqcSecret.Length);
 
             Buffer.BlockCopy(classicSecret, 0, combinedKey, 0, classicSecret.Length);
             Buffer.BlockCopy(pqcSecret, 0, combinedKey, classicSecret.Length, pqcSecret.Length);
@@ -284,9 +314,11 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             return (encrypted, nonce, tag);
         }
 
-        private static byte[] Decrypt(byte[] key, byte[] encrypted, byte[] nonce, byte[] tag, byte[] aad)
+        // "secret" is true when the result is a key: it then goes into an array that the garbage collector never moves,
+        // so that the wipe of the caller removes the only copy. The data of the caller is not put there.
+        private static byte[] Decrypt(byte[] key, byte[] encrypted, byte[] nonce, byte[] tag, byte[]? aad, bool secret)
         {
-            var decryptedBytes = new byte[encrypted.Length];
+            var decryptedBytes = secret ? SecretBytes.Allocate(encrypted.Length) : new byte[encrypted.Length];
 
             using var aesGcm = CreateAesGcm(key);
 
@@ -307,7 +339,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         [Obsolete("Since 11.2.0 new envelopes derive their key with DeriveKey(byte[], byte[]): override that overload too. This one only reads envelopes written before 11.2.0.")]
         protected virtual byte[] DeriveKey(byte[] data)
         {
-            return _kdf.DeriveKey(data, 32, "HybridKey"u8, "HybridContext"u8);
+            return DeriveInPlace(data, "HybridContext"u8);
         }
 
         /// <summary>
@@ -316,12 +348,35 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         /// </summary>
         protected virtual byte[] DeriveKey(byte[] data, byte[] context)
         {
-            return _kdf.DeriveKey(data, 32, "HybridKey"u8, context);
+            return DeriveInPlace(data, context);
         }
 
+        /// <summary>The KEK, derived directly into an array that the garbage collector never moves.</summary>
+        private byte[] DeriveInPlace(byte[] data, ReadOnlySpan<byte> context)
+        {
+            var key = SecretBytes.Allocate(32);
+
+            try
+            {
+                _kdf.DeriveKey(data, key.AsSpan(), "HybridKey"u8, context);
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(key);
+
+                throw;
+            }
+
+            return key;
+        }
+
+        /// <summary>
+        /// A new data encryption key of 256 bits. The bytes come from <see cref="GenerateRandomBytes"/>; they are moved
+        /// into an array that the garbage collector never moves, and the array they came in is wiped.
+        /// </summary>
         protected virtual byte[] GenerateDataEncryptionKey()
         {
-            return GenerateRandomBytes(32); // 256-bit AES key
+            return SecretBytes.Own(GenerateRandomBytes(32)); // 256-bit AES key
         }
 
         protected virtual byte[] GenerateRandomBytes(int size)

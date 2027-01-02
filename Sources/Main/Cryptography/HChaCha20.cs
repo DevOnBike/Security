@@ -1,6 +1,7 @@
 ﻿using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using DevOnBike.Heimdall.Primitives;
 using static DevOnBike.Heimdall.Cryptography.XChaCha20Constants;
 
 namespace DevOnBike.Heimdall.Cryptography
@@ -9,12 +10,12 @@ namespace DevOnBike.Heimdall.Cryptography
     {
         public static byte[] CreateSubKeyBuffer()
         {
-            return new byte[SubKeySizeInBytes];
+            return SecretBytes.Allocate(SubKeySizeInBytes);
         }
 
         public static byte[] DeriveSubKey(ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce)
         {
-            var subKey = new byte[SubKeySizeInBytes];
+            var subKey = SecretBytes.Allocate(SubKeySizeInBytes);
 
             DeriveSubKey(key, nonce, subKey);
 

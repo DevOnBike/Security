@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
+using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography
@@ -52,7 +53,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
             using var key = SafeByteArray.Create(KeySizeInBytes);
 
-            IEncapsulationResult pqcResult = null;
+            IEncapsulationResult? pqcResult = null;
 
             try
             {

@@ -1,4 +1,5 @@
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Primitives;
 using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.Crypto.Parameters;
 
@@ -20,9 +21,17 @@ namespace DevOnBike.Heimdall.Cryptography
 
             engine.Init(true, new KeyParameter(kek));
 
-            var input = keyToWrap.ToArray();
+            // Bouncy Castle takes an array: the key is copied once, into an array that never moves, and wiped there
+            var input = SecretBytes.Copy(keyToWrap);
 
-            return engine.Wrap(input, 0, input.Length);
+            try
+            {
+                return engine.Wrap(input, 0, input.Length);
+            }
+            finally
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(input);
+            }
         }
 
         /// <inheritdoc />
@@ -34,7 +43,8 @@ namespace DevOnBike.Heimdall.Cryptography
 
             var input = wrapped.ToArray();
 
-            return engine.Unwrap(input, 0, input.Length);
+            // the unwrapped key: moved into an array that never moves; the array of Bouncy Castle is wiped
+            return SecretBytes.Own(engine.Unwrap(input, 0, input.Length));
         }
     }
 }

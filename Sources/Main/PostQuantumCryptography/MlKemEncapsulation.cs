@@ -1,6 +1,9 @@
+using System.Security.Cryptography;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
+using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
+using Microsoft.AspNetCore.DataProtection;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 
@@ -35,12 +38,21 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
             encapsulator.Init(new ParametersWithRandom(keyParams, _random));
 
-            Span<byte> encapsulation = new byte[encapsulator.EncapsulationLength];
-            Span<byte> secret = new byte[encapsulator.SecretLength];
+            var encapsulation = new byte[encapsulator.EncapsulationLength];
+            var secret = SecretBytes.Allocate(encapsulator.SecretLength); // never moves; whoever takes the result wipes it
 
-            encapsulator.Encapsulate(encapsulation, secret);
+            try
+            {
+                encapsulator.Encapsulate(encapsulation, secret);
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(secret);
 
-            return KeyEncapsulationResult.Create(secret.ToArray(), encapsulation.ToArray());
+                throw;
+            }
+
+            return KeyEncapsulationResult.Create(secret, encapsulation);
         }
 
         /// <inheritdoc />
@@ -52,11 +64,26 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
             decapsulator.Init(new ParametersWithRandom(keyParams, _random));
 
-            Span<byte> secret = new byte[decapsulator.SecretLength];
+            var secret = SecretBytes.Allocate(decapsulator.SecretLength); // never moves; the caller wipes it
 
-            decapsulator.Decapsulate(encapsulation, secret);
+            try
+            {
+                decapsulator.Decapsulate(encapsulation, secret);
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(secret);
 
-            return secret.ToArray();
+                throw;
+            }
+
+            return secret;
+        }
+
+        /// <inheritdoc />
+        public byte[] Decapsulate(ISecret privateKey, byte[] encapsulation)
+        {
+            return DecapsulationWithSecret.Decapsulate(this, privateKey, encapsulation);
         }
     }
 }

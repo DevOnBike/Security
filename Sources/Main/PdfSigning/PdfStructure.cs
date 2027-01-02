@@ -1,33 +1,9 @@
 using System.Globalization;
-using System.Text;
+using System.Runtime.ExceptionServices;
+using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
-    internal readonly record struct PdfRef(int Number, int Generation)
-    {
-        public override string ToString() => $"{Number} {Generation} R";
-    }
-
-    internal sealed class PdfObject
-    {
-        public PdfObject(PdfRef reference, PdfDictionary dictionary)
-        {
-            Reference = reference;
-            Dictionary = dictionary;
-        }
-
-        public PdfRef Reference { get; }
-
-        /// <summary>
-        /// The object's dictionary. Its offsets refer to <see cref="PdfDictionary.Data"/>, which is the file
-        /// itself for a regular object and the decoded stream for an object stored in an object stream.
-        /// </summary>
-        public PdfDictionary Dictionary { get; }
-    }
-
-    /// <summary>An object whose value is an array; offsets refer to <see cref="Data"/>.</summary>
-    internal sealed record PdfArrayObject(PdfRef Reference, PdfBytes Data, int Start, int End);
-
     /// <summary>
     /// The parts of a PDF file needed to append an incremental update: the cross-reference chain
     /// (classic tables, cross-reference streams and hybrid files), the newest trailer, and access to
@@ -40,10 +16,10 @@ namespace DevOnBike.Heimdall.PdfSigning
         private const int InUse = 1;
         private const int Compressed = 2;
 
-        private readonly Dictionary<int, XrefEntry> _entries = new();
-        private readonly Dictionary<int, ObjectStream> _objectStreams = new();
-        private readonly Dictionary<int, PdfObject> _objects = new();
-        private long _decodedBytes;
+        private readonly Dictionary<int, XrefEntry> _entries = new(ObjectNumberComparer.Instance);
+        private readonly Dictionary<int, ObjectStream> _objectStreams = new(ObjectNumberComparer.Instance);
+        private readonly Dictionary<int, ExceptionDispatchInfo> _refusedObjectStreams = new(ObjectNumberComparer.Instance);
+        private readonly Dictionary<int, PdfObject> _objects = new(ObjectNumberComparer.Instance);
 
         private PdfStructure(PdfBytes data)
         {
@@ -69,7 +45,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         public PdfRef? Info { get; private set; }
 
         /// <summary>Raw text of the trailer's <c>/ID</c> value, or null.</summary>
-        public string Id { get; private set; }
+        public string? Id { get; private set; }
 
         public static PdfStructure Parse(byte[] data)
         {
@@ -84,25 +60,19 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             var head = data.ToArray(0, Math.Min(data.Length, 1024));
 
-            if (head.AsSpan().IndexOf("%PDF-"u8) < 0)
-            {
-                throw new FormatException("The input is not a PDF document (missing %PDF- header).");
-            }
+            MalformedPdfException.ThrowIfNoHeader(head.AsSpan().IndexOf("%PDF-"u8) < 0);
 
             var tailStart = Math.Max(0, data.Length - 2048);
             var marker = data.ToArray(tailStart, data.Length - tailStart).AsSpan().LastIndexOf("startxref"u8);
 
-            if (marker < 0)
-            {
-                throw new FormatException("Malformed PDF: 'startxref' not found near the end of the file.");
-            }
+            MalformedPdfException.ThrowIfNoStartXref(marker < 0);
 
             var structure = new PdfStructure(data);
             var scanner = new PdfScanner(data, tailStart + marker + "startxref".Length);
 
-            if (!scanner.TryReadInt(out var startXref) || startXref <= 0 || startXref >= data.Length)
+            if (scanner.ReadInt() is not int startXref || startXref <= 0 || startXref >= data.Length)
             {
-                throw new FormatException("Malformed PDF: invalid startxref offset.");
+                throw MalformedPdfException.InvalidStartXref();
             }
 
             structure.StartXref = startXref;
@@ -126,10 +96,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             scanner.SkipWhitespace();
 
-            if (!scanner.Peek("<<"))
-            {
-                throw new FormatException($"Malformed PDF: object {reference.Number} is not a dictionary.");
-            }
+            MalformedPdfException.ThrowIfNoDictionary(!scanner.Peek("<<"), reference.Number);
 
             var parsed = new PdfObject(actual, scanner.ReadDictionary());
 
@@ -147,10 +114,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             var (data, position, actual) = LocateBody(reference);
             var scanner = new PdfScanner(data, position);
 
-            if (!scanner.Peek("["))
-            {
-                throw new FormatException($"Malformed PDF: object {reference.Number} was expected to be an array.");
-            }
+            MalformedPdfException.ThrowIfNoArray(!scanner.Peek("["), reference.Number);
 
             var start = scanner.Position;
 
@@ -167,12 +131,9 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             while (!scanner.Peek("]"))
             {
-                if (scanner.AtEnd)
-                {
-                    throw new FormatException("Malformed PDF: unterminated array.");
-                }
+                MalformedPdfException.ThrowIfArrayDoesNotEnd(scanner.AtEnd);
 
-                if (!scanner.TryReadRef(out var reference))
+                if (scanner.ReadRef() is not PdfRef reference)
                 {
                     scanner.SkipValue();
 
@@ -191,7 +152,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// </summary>
         public List<PdfRef> ReadReferenceArray(PdfDictionary dictionary, string key)
         {
-            if (!dictionary.TryGet(key, out var entry))
+            if (dictionary.Find(key) is not PdfEntry entry)
             {
                 return [];
             }
@@ -210,14 +171,14 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// Value of <paramref name="key"/> as a dictionary, whether it is written inline or as an indirect
         /// reference; null when the key is missing or holds something else.
         /// </summary>
-        public PdfDictionary ReadDictionaryValue(PdfDictionary owner, string key)
+        public PdfDictionary? ReadDictionaryValue(PdfDictionary owner, string key)
         {
-            if (!owner.TryGet(key, out var entry))
+            if (owner.Find(key) is not PdfEntry entry)
             {
                 return null;
             }
 
-            if (owner.TryGetRef(key, out var reference))
+            if (owner.GetRef(key) is PdfRef reference)
             {
                 return ReadObject(reference).Dictionary;
             }
@@ -235,7 +196,7 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             var result = new List<PdfDictionary>();
 
-            if (!owner.TryGet(key, out var entry))
+            if (owner.Find(key) is not PdfEntry entry)
             {
                 return result;
             }
@@ -262,16 +223,13 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             while (!scanner.Peek("]"))
             {
-                if (scanner.AtEnd)
-                {
-                    throw new FormatException("Malformed PDF: unterminated array.");
-                }
+                MalformedPdfException.ThrowIfArrayDoesNotEnd(scanner.AtEnd);
 
                 if (scanner.Peek("<<"))
                 {
                     result.Add(scanner.ReadDictionary());
                 }
-                else if (scanner.TryReadRef(out var reference))
+                else if (scanner.ReadRef() is PdfRef reference)
                 {
                     result.Add(ReadObject(reference).Dictionary);
                 }
@@ -280,33 +238,19 @@ namespace DevOnBike.Heimdall.PdfSigning
                     scanner.SkipValue();
                 }
 
-                if (result.Count > 64)
-                {
-                    throw new FormatException("Malformed PDF: an array lists implausibly many dictionaries.");
-                }
+                MalformedPdfException.ThrowIfTooManyDictionaries(result.Count > 64);
             }
 
             return result;
         }
 
         /// <summary>
-        /// Fully qualified names (<c>parent.child</c>) of the existing form fields, read best-effort:
-        /// unreadable branches are skipped. Used to choose a free signature field name.
+        /// Fully qualified names (<c>parent.child</c>) of the existing form fields, read best-effort: unreadable fields are
+        /// skipped. Used to choose a free signature field name. A name longer than <paramref name="maxLength"/> is left
+        /// out: the caller looks for no name of that length, and a form can make long names out of a few bytes.
         /// </summary>
-        public HashSet<string> ReadFieldNames(PdfDictionary acroForm)
-        {
-            var names = new HashSet<string>(StringComparer.Ordinal);
-
-            WalkFields(acroForm, (name, _, _) =>
-            {
-                if (name.Length > 0)
-                {
-                    names.Add(name);
-                }
-            });
-
-            return names;
-        }
+        public HashSet<string> ReadFieldNames(PdfDictionary acroForm, int maxLength) =>
+            ReadFields(acroForm).Select(field => field.Name).Where(name => name.Length > 0 && name.Length <= maxLength).ToHashSet(StringComparer.Ordinal);
 
         /// <summary>
         /// Signature fields (<c>/FT /Sig</c>, inherited from parents) of the form with their signature
@@ -316,145 +260,159 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             var signatures = new List<(string, PdfDictionary)>();
 
-            WalkFields(acroForm, (name, field, fieldType) =>
+            foreach (var field in ReadFields(acroForm))
             {
-                if (fieldType == "/Sig" && ReadDictionaryValue(field, "/V") is { } signature)
+                if (field.Type == "/Sig" && ReadOrSkip(() => ReadDictionaryValue(field.Dictionary, "/V")) is { } signature)
                 {
-                    signatures.Add((name, signature));
+                    signatures.Add((field.Name, signature));
+
+                    MalformedPdfException.ThrowIfTooManySignatures(signatures.Count > PdfLimits.MaxSignatures);
                 }
-            });
+            }
 
             return signatures;
         }
 
-        private void WalkFields(PdfDictionary acroForm, Action<string, PdfDictionary, string> visit)
+        /// <summary>
+        /// The fields of the form in document order, each parent before its kids. An unreadable field is skipped. A form with
+        /// more than <see cref="PdfLimits.MaxFormFields"/> fields is refused and never read in part: the answer "no signatures"
+        /// would hide that some fields were not read.
+        /// </summary>
+        private IEnumerable<FormField> ReadFields(PdfDictionary acroForm)
         {
-            var budget = 10000;
-            var seen = new HashSet<int>(); // each field object once: no cycles, and a huge /Kids array is parsed once, not once per reference
+            var seen = new HashSet<int>(ObjectNumberComparer.Instance); // each field object once: no cycles, and a huge /Kids array is parsed once, not once per reference
+            var open = new Stack<(PdfRef Field, string Prefix, string? Type)>(); // not recursive, so the depth of a form needs no limit
+            var listed = 0;
 
-            void Walk(List<PdfRef> fields, string prefix, string inheritedType, int depth)
+            void Open(PdfDictionary owner, string key, string prefix, string? type)
             {
-                foreach (var reference in fields)
+                var fields = ReadOrSkip(() => ReadReferenceArray(owner, key)) ?? [];
+
+                listed += fields.Count;
+
+                MalformedPdfException.ThrowIfTooManyFields(listed > PdfLimits.MaxFormFields);
+
+                for (var i = fields.Count - 1; i >= 0; i--)
                 {
-                    if (--budget < 0 || depth > 16)
-                    {
-                        return;
-                    }
-
-                    if (!seen.Add(reference.Number))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        var field = ReadObject(reference).Dictionary;
-                        var name = prefix;
-                        var type = field.GetName("/FT") ?? inheritedType;
-
-                        if (field.TryGet("/T", out var title) && PdfText.Decode(field.Text(title)) is { } partial)
-                        {
-                            name = prefix.Length == 0 ? partial : prefix + "." + partial;
-                        }
-
-                        visit(name, field, type);
-
-                        Walk(ReadReferenceArray(field, "/Kids"), name, type, depth + 1);
-                    }
-                    catch (Exception exception) when (exception is FormatException or NotSupportedException)
-                    {
-                        // best effort only
-                    }
+                    open.Push((fields[i], prefix, type));
                 }
             }
 
+            Open(acroForm, "/Fields", string.Empty, null);
+
+            while (open.TryPop(out var next))
+            {
+                if (seen.Add(next.Field.Number) && ReadOrSkip(() => ReadField(next.Field, next.Prefix, next.Type)) is { } field)
+                {
+                    Open(field.Dictionary, "/Kids", field.Name, field.Type);
+
+                    yield return field;
+                }
+            }
+        }
+
+        private FormField ReadField(PdfRef reference, string prefix, string? inheritedType)
+        {
+            var field = ReadObject(reference).Dictionary;
+            var type = field.GetName("/FT") ?? inheritedType;
+
+            return field.Find("/T") is PdfEntry title && PdfText.Decode(field.Text(title)) is { } partial
+                ? new FormField(Join(prefix, partial), type, field)
+                : new FormField(prefix, type, field);
+        }
+
+        /// <summary>What <paramref name="read"/> gives; null when that part of the document is damaged.</summary>
+        private T? ReadOrSkip<T>(Func<T?> read) where T : class
+        {
             try
             {
-                Walk(ReadReferenceArray(acroForm, "/Fields"), string.Empty, null, 0);
+                return read();
             }
-            catch (Exception exception) when (exception is FormatException or NotSupportedException)
+            catch (Exception exception) when (CanSkip(exception))
             {
-                // an unreadable /Fields array simply yields no fields
+                Data.Budget.Read(PdfLimits.ReadsPerSkip);
+
+                return null;
             }
+        }
+
+        /// <summary>
+        /// A damaged part is skipped; a document that has no work left is refused. Without the second rule each further
+        /// reference would cost an exception, and the answer "no signatures" would hide that most of the fields were not read.
+        /// </summary>
+        private bool CanSkip(Exception exception) => exception is FormatException or NotSupportedException && !Data.Budget.IsSpent;
+
+        /// <summary>
+        /// The full name of a field. Each kid repeats the name of its parent, so a long name costs its length for each kid:
+        /// the copy is counted as read.
+        /// </summary>
+        private string Join(string prefix, string partial)
+        {
+            if (prefix.Length == 0)
+            {
+                return partial;
+            }
+
+            Data.Budget.Read(prefix.Length);
+
+            return prefix + "." + partial;
         }
 
         private (PdfBytes Data, int Position, PdfRef Reference) LocateBody(PdfRef reference)
         {
-            if (!_entries.TryGetValue(reference.Number, out var entry) || entry.Kind == Free)
-            {
-                throw new FormatException($"Malformed PDF: object {reference.Number} is not in use (missing or free cross-reference entry).");
-            }
+            MalformedPdfException.ThrowIfNotInUse(!_entries.TryGetValue(reference.Number, out var entry) || entry.Kind == Free, reference.Number);
 
             if (entry.Kind == Compressed)
             {
-                if (entry.Field2 is < 0 or > int.MaxValue)
-                {
-                    throw new FormatException($"Malformed PDF: object {reference.Number} names an invalid object stream.");
-                }
+                MalformedPdfException.ThrowIfInvalidObjectStream(entry.Field2 is < 0 or > int.MaxValue, reference.Number);
 
                 var (streamData, offset) = LocateCompressed(reference, (int)entry.Field2);
 
                 return (streamData, offset, new PdfRef(reference.Number, 0));
             }
 
-            if (entry.Kind != InUse)
-            {
-                throw new FormatException($"Malformed PDF: object {reference.Number} has an unknown cross-reference entry type {entry.Kind}.");
-            }
+            MalformedPdfException.ThrowIfUnknownEntryType(entry.Kind != InUse, reference.Number, entry.Kind);
 
-            if (entry.Field2 < 0 || entry.Field2 >= Data.Length)
-            {
-                throw new FormatException($"Malformed PDF: the offset of object {reference.Number} lies outside the file.");
-            }
+            MalformedPdfException.ThrowIfOutsideTheFile(entry.Field2 < 0 || entry.Field2 >= Data.Length, reference.Number);
 
             var position = (int)entry.Field2;
             var scanner = new PdfScanner(Data, position);
 
-            if (!scanner.TryReadInt(out var number) || !scanner.TryReadInt(out var generation) || scanner.ReadToken() != "obj")
+            if (scanner.ReadInt() is not int number || scanner.ReadInt() is not int generation || scanner.ReadToken() != "obj")
             {
-                throw new FormatException($"Malformed PDF: object header expected at offset {position}.");
+                throw MalformedPdfException.NoObjectHeader(position);
             }
 
-            if (number != reference.Number)
-            {
-                throw new FormatException($"Malformed PDF: xref points object {reference.Number} at object {number}.");
-            }
+            MalformedPdfException.ThrowIfOtherObject(number != reference.Number, reference.Number, number);
 
             return (Data, scanner.Position, new PdfRef(number, generation));
         }
 
         public PdfRef ReadRef(PdfDictionary dictionary, string key)
         {
-            if (!dictionary.TryGetRef(key, out var reference))
+            if (dictionary.GetRef(key) is not PdfRef reference)
             {
-                throw new FormatException($"Malformed PDF: an indirect reference was expected for {key}.");
+                throw MalformedPdfException.NoReference(key);
             }
 
             return reference;
         }
 
         /// <summary>The first leaf page of the page tree.</summary>
-        public PdfObject FindFirstPage(PdfRef pagesRoot) => FindPage(pagesRoot, 0, out _);
+        public PdfObject FindFirstPage(PdfRef pagesRoot) => FindPage(pagesRoot, 0);
 
         /// <summary>
-        /// Finds the leaf page at the zero-based <paramref name="index"/> in document order. <paramref name="pageCount"/>
-        /// is the number of pages when the whole tree had to be walked, otherwise the root's <c>/Count</c> or -1.
+        /// Finds the leaf page at the zero-based <paramref name="index"/> in document order.
         /// Throws <see cref="ArgumentOutOfRangeException"/> when the document has fewer pages.
         /// </summary>
-        public PdfObject FindPage(PdfRef pagesRoot, int index, out int pageCount)
+        public PdfObject FindPage(PdfRef pagesRoot, int index)
         {
             var budget = 100000;
             var remaining = index;
             var root = ReadObject(pagesRoot);
-
-            pageCount = root.Dictionary.TryGetInt("/Count", out var declared) ? declared : -1;
-
             var found = Descend(root, ref remaining, ref budget, 0);
 
-            if (found is null && index == 0)
-            {
-                throw new FormatException("Malformed PDF: the page tree has no pages.");
-            }
+            MalformedPdfException.ThrowIfNoPage(found is null && index == 0);
 
             if (found is null)
             {
@@ -465,12 +423,9 @@ namespace DevOnBike.Heimdall.PdfSigning
             return found;
         }
 
-        private PdfObject Descend(PdfObject node, ref int remaining, ref int budget, int depth)
+        private PdfObject? Descend(PdfObject node, ref int remaining, ref int budget, int depth)
         {
-            if (--budget < 0 || depth > 64)
-            {
-                throw new FormatException("Malformed PDF: the page tree is too large or too deep.");
-            }
+            MalformedPdfException.ThrowIfPageTreeIsTooLarge(--budget < 0 || depth > 64);
 
             if (!node.Dictionary.Contains("/Kids"))
             {
@@ -489,7 +444,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 var child = ReadObject(kid);
 
                 // skip a whole subtree when its declared page count says the wanted page is not inside
-                if (child.Dictionary.Contains("/Kids") && child.Dictionary.TryGetInt("/Count", out var count) && count >= 0 && remaining >= count)
+                if (child.Dictionary.Contains("/Kids") && child.Dictionary.GetInt("/Count") is int count && count >= 0 && remaining >= count)
                 {
                     remaining -= count;
 
@@ -509,63 +464,68 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         private (PdfBytes Data, int Offset) LocateCompressed(PdfRef reference, int streamNumber)
         {
+            // a refused stream is decoded once, and each object in it gives the same answer
+            if (_refusedObjectStreams.TryGetValue(streamNumber, out var refusal))
+            {
+                refusal.Throw();
+            }
+
             if (!_objectStreams.TryGetValue(streamNumber, out var stream))
             {
-                stream = LoadObjectStream(streamNumber);
+                try
+                {
+                    stream = LoadObjectStream(streamNumber);
+                }
+                catch (Exception exception) when (exception is FormatException or NotSupportedException)
+                {
+                    _refusedObjectStreams[streamNumber] = ExceptionDispatchInfo.Capture(exception);
+
+                    throw;
+                }
+
                 _objectStreams[streamNumber] = stream;
             }
 
-            if (!stream.Offsets.TryGetValue(reference.Number, out var offset))
-            {
-                throw new FormatException($"Malformed PDF: object {reference.Number} is not in object stream {streamNumber}.");
-            }
+            MalformedPdfException.ThrowIfNotInObjectStream(!stream.Offsets.TryGetValue(reference.Number, out var offset), reference.Number, streamNumber);
 
             return (stream.Data, offset);
         }
 
         private ObjectStream LoadObjectStream(int number)
         {
-            if (!_entries.TryGetValue(number, out var entry) || entry.Kind != InUse)
-            {
-                throw new FormatException($"Malformed PDF: object stream {number} is not an ordinary in-use object.");
-            }
+            MalformedPdfException.ThrowIfObjectStreamIsNotInUse(!_entries.TryGetValue(number, out var entry) || entry.Kind != InUse, number);
 
-            if (entry.Field2 < 0 || entry.Field2 >= Data.Length)
-            {
-                throw new FormatException($"Malformed PDF: the offset of object stream {number} lies outside the file.");
-            }
+            MalformedPdfException.ThrowIfObjectStreamIsOutsideTheFile(entry.Field2 < 0 || entry.Field2 >= Data.Length, number);
 
             var (dictionary, raw) = ReadStreamObject((int)entry.Field2, number);
 
-            if (dictionary.GetName("/Type") != "/ObjStm")
+            MalformedPdfException.ThrowIfNoObjectStream(dictionary.GetName("/Type") != "/ObjStm", number);
+
+            if (dictionary.GetInt("/N") is not int count || dictionary.GetInt("/First") is not int first || count < 0 || first < 0)
             {
-                throw new FormatException($"Malformed PDF: object {number} is not an object stream.");
+                throw MalformedPdfException.ObjectStreamWithoutCount(number);
             }
 
-            if (!dictionary.TryGetInt("/N", out var count) || !dictionary.TryGetInt("/First", out var first) || count < 0 || first < 0)
-            {
-                throw new FormatException($"Malformed PDF: object stream {number} lacks /N or /First.");
-            }
+            var data = new PdfBytes(PdfStreamDecoder.Decode(dictionary, raw), Data.Budget);
 
-            var data = new PdfBytes(Decode(dictionary, raw));
-
-            // every header entry is at least "n o " (4 bytes), so a larger /N is a lie (and would size a huge table)
-            if (count > data.Length / 4 + 1 || first > data.Length)
-            {
-                throw new FormatException($"Malformed PDF: object stream {number} declares more objects than it can hold.");
-            }
+            // every header entry is at least "n o " (4 bytes), so a larger /N is a lie
+            MalformedPdfException.ThrowIfObjectStreamHoldsLess(count > data.Length / 4 + 1 || first > data.Length, number);
 
             var header = new PdfScanner(data, 0);
-            var offsets = new Dictionary<int, int>(count);
+            var offsets = new Dictionary<int, int>(ObjectNumberComparer.Instance); // not sized by the count, which is a claim of the file
 
             for (var i = 0; i < count; i++)
             {
-                if (!header.TryReadInt(out var objectNumber) || !header.TryReadInt(out var relative) || (long)first + relative > data.Length)
+                if (header.ReadInt() is not int objectNumber || header.ReadInt() is not int relative || (long)first + relative > data.Length)
                 {
-                    throw new FormatException($"Malformed PDF: object stream {number} has a damaged header.");
+                    throw MalformedPdfException.DamagedObjectStreamHeader(number);
                 }
 
-                offsets.TryAdd(objectNumber, first + relative);
+                // an object that the cross-reference table does not know is never asked for
+                if (_entries.ContainsKey(objectNumber))
+                {
+                    offsets.TryAdd(objectNumber, first + relative);
+                }
             }
 
             return new ObjectStream(data, offsets);
@@ -579,22 +539,16 @@ namespace DevOnBike.Heimdall.PdfSigning
         {
             var scanner = new PdfScanner(Data, offset);
 
-            if (!scanner.TryReadInt(out var number) || !scanner.TryReadInt(out _) || scanner.ReadToken() != "obj")
+            if (scanner.ReadInt() is not int number || scanner.ReadInt() is null || scanner.ReadToken() != "obj")
             {
-                throw new FormatException($"Malformed PDF: object header expected at offset {offset}.");
+                throw MalformedPdfException.NoObjectHeader(offset);
             }
 
-            if (expectedNumber is { } expected && number != expected)
-            {
-                throw new FormatException($"Malformed PDF: xref points object {expected} at object {number}.");
-            }
+            MalformedPdfException.ThrowIfOtherObject(expectedNumber is { } expected && number != expected, expectedNumber, number);
 
             var dictionary = scanner.ReadDictionary();
 
-            if (scanner.ReadToken() != "stream")
-            {
-                throw new FormatException($"Malformed PDF: object {number} is expected to be a stream.");
-            }
+            MalformedPdfException.ThrowIfNoStream(scanner.ReadToken() != "stream", number);
 
             var position = scanner.Position;
 
@@ -614,7 +568,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             int length;
 
-            if (dictionary.TryGetInt("/Length", out var declared) && declared >= 0 && (long)position + declared <= Data.Length
+            if (dictionary.GetInt("/Length") is int declared && declared >= 0 && (long)position + declared <= Data.Length
                 && new PdfScanner(Data, position + declared).Peek("endstream"))
             {
                 length = declared;
@@ -624,10 +578,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 // /Length is an indirect reference or wrong: fall back to locating endstream.
                 var end = Data.IndexOf("endstream"u8, position);
 
-                if (end < 0)
-                {
-                    throw new FormatException($"Malformed PDF: stream of object {number} has no endstream.");
-                }
+                MalformedPdfException.ThrowIfStreamDoesNotEnd(end < 0, number);
 
                 length = end - position;
 
@@ -642,25 +593,21 @@ namespace DevOnBike.Heimdall.PdfSigning
                 }
             }
 
-            if (length > PdfLimits.MaxRawStream)
-            {
-                throw new FormatException($"Malformed PDF: the structural stream of object {number} is larger than {PdfLimits.MaxRawStream} bytes.");
-            }
+            MalformedPdfException.ThrowIfRawStreamIsTooLarge(length > PdfLimits.MaxRawStream, number);
+
+            Data.Budget.Read(length); // the copy
 
             return (dictionary, Data.ToArray(position, length));
         }
 
         private void ReadXrefChain(int offset)
         {
-            var visited = new HashSet<int>();
+            var visited = new HashSet<int>(ObjectNumberComparer.Instance);
             var newest = true;
 
             while (true)
             {
-                if (!visited.Add(offset))
-                {
-                    throw new FormatException("Malformed PDF: cyclic xref chain.");
-                }
+                MalformedPdfException.ThrowIfXrefIsCyclic(!visited.Add(offset));
 
                 PdfDictionary trailer;
                 var isStream = false;
@@ -676,13 +623,10 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                     trailer = scanner.ReadDictionary();
 
-                    if (trailer.TryGetInt("/XRefStm", out var hybrid))
+                    if (trailer.GetInt("/XRefStm") is int hybrid)
                     {
                         // Hybrid-reference file: the stream supplements the table and takes precedence over /Prev.
-                        if (hybrid <= 0 || hybrid >= Data.Length || !visited.Add(hybrid))
-                        {
-                            throw new FormatException("Malformed PDF: invalid /XRefStm offset.");
-                        }
+                        MalformedPdfException.ThrowIfInvalidXrefStm(hybrid <= 0 || hybrid >= Data.Length || !visited.Add(hybrid));
 
                         ReadXrefStream(hybrid, freedHere);
                     }
@@ -700,22 +644,24 @@ namespace DevOnBike.Heimdall.PdfSigning
                     newest = false;
                 }
 
-                if (!trailer.TryGet("/Prev", out _))
+                if (!trailer.Contains("/Prev"))
                 {
                     return;
                 }
 
-                if (!trailer.TryGetInt("/Prev", out offset) || offset <= 0 || offset >= Data.Length)
+                if (trailer.GetInt("/Prev") is not int previous || previous <= 0 || previous >= Data.Length)
                 {
-                    throw new FormatException("Malformed PDF: invalid /Prev offset.");
+                    throw MalformedPdfException.InvalidPrev();
                 }
+
+                offset = previous;
             }
         }
 
         /// <summary>Reads the table's subsections; returns the object numbers it lists as free (a hybrid file's stream may redefine those).</summary>
         private HashSet<int> ReadClassicSubsections(PdfScanner scanner)
         {
-            var freed = new HashSet<int>();
+            var freed = new HashSet<int>(ObjectNumberComparer.Instance);
 
             while (true)
             {
@@ -726,15 +672,12 @@ namespace DevOnBike.Heimdall.PdfSigning
                     return freed;
                 }
 
-                if (!scanner.TryReadInt(out var first) || !scanner.TryReadInt(out var count))
+                if (scanner.ReadInt() is not int first || scanner.ReadInt() is not int count)
                 {
-                    throw new FormatException($"Malformed PDF: xref subsection header expected at offset {scanner.Position}.");
+                    throw MalformedPdfException.NoXrefSubsection(scanner.Position);
                 }
 
-                if ((long)first + count > int.MaxValue - 16)
-                {
-                    throw new FormatException("Malformed PDF: an xref subsection names object numbers that are out of range.");
-                }
+                MalformedPdfException.ThrowIfXrefSubsectionIsOutOfRange((long)first + count > int.MaxValue - 16);
 
                 for (var i = 0; i < count; i++)
                 {
@@ -745,13 +688,10 @@ namespace DevOnBike.Heimdall.PdfSigning
                     if (!long.TryParse(entryOffset, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
                         || !int.TryParse(generation, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedGeneration))
                     {
-                        throw new FormatException("Malformed PDF: invalid xref entry.");
+                        throw MalformedPdfException.InvalidXrefEntry();
                     }
 
-                    if (_entries.Count >= PdfLimits.MaxXrefEntries)
-                    {
-                        throw new FormatException($"Malformed PDF: more than {PdfLimits.MaxXrefEntries} cross-reference entries.");
-                    }
+                    MalformedPdfException.ThrowIfTooManyXrefEntries(_entries.Count >= PdfLimits.MaxXrefEntries);
 
                     if (_entries.TryAdd(first + i, kind == "n"
                             ? new XrefEntry(InUse, parsed, parsedGeneration)
@@ -764,56 +704,38 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>Reads a cross-reference stream: fills the entry table and returns the stream dictionary (the trailer).</summary>
-        private PdfDictionary ReadXrefStream(int offset, HashSet<int> redefinable)
+        private PdfDictionary ReadXrefStream(int offset, HashSet<int>? redefinable)
         {
             var (dictionary, raw) = ReadStreamObject(offset);
 
-            if (dictionary.GetName("/Type") != "/XRef")
-            {
-                throw new FormatException($"Malformed PDF: expected a cross-reference stream at offset {offset}.");
-            }
+            MalformedPdfException.ThrowIfNoXrefStream(dictionary.GetName("/Type") != "/XRef", offset);
 
             var widths = dictionary.GetIntArray("/W");
 
-            if (widths is not { Length: 3 } || widths.Any(w => w is < 0 or > 8))
-            {
-                throw new FormatException("Malformed PDF: invalid /W in a cross-reference stream.");
-            }
+            MalformedPdfException.ThrowIfInvalidWidths(widths is not { Length: 3 } || widths.Any(w => w is < 0 or > 8));
 
-            if (!dictionary.TryGetInt("/Size", out var size) || size <= 0)
+            if (dictionary.GetInt("/Size") is not int size || size <= 0)
             {
-                throw new FormatException("Malformed PDF: a cross-reference stream has no valid /Size.");
+                throw MalformedPdfException.XrefStreamWithoutSize();
             }
 
             var index = dictionary.GetIntArray("/Index") ?? [0, size];
 
-            if (index.Length % 2 != 0)
-            {
-                throw new FormatException("Malformed PDF: invalid /Index in a cross-reference stream.");
-            }
+            MalformedPdfException.ThrowIfInvalidIndex(index.Length % 2 != 0);
 
-            var data = Decode(dictionary, raw);
+            var data = PdfStreamDecoder.Decode(dictionary, raw);
             var rowLength = widths[0] + widths[1] + widths[2];
             var position = 0;
 
             for (var pair = 0; pair < index.Length; pair += 2)
             {
-                if (index[pair] < 0 || index[pair + 1] < 0 || (long)index[pair] + index[pair + 1] > int.MaxValue - 16)
-                {
-                    throw new FormatException("Malformed PDF: /Index of a cross-reference stream is out of range.");
-                }
+                MalformedPdfException.ThrowIfIndexIsOutOfRange(index[pair] < 0 || index[pair + 1] < 0 || (long)index[pair] + index[pair + 1] > int.MaxValue - 16);
 
                 for (var i = 0; i < index[pair + 1]; i++)
                 {
-                    if (_entries.Count >= PdfLimits.MaxXrefEntries)
-                    {
-                        throw new FormatException($"Malformed PDF: more than {PdfLimits.MaxXrefEntries} cross-reference entries.");
-                    }
+                    MalformedPdfException.ThrowIfTooManyXrefEntries(_entries.Count >= PdfLimits.MaxXrefEntries);
 
-                    if (rowLength == 0 || position + rowLength > data.Length)
-                    {
-                        throw new FormatException("Malformed PDF: a cross-reference stream is shorter than its /Index declares.");
-                    }
+                    MalformedPdfException.ThrowIfXrefStreamIsShort(rowLength == 0 || position + rowLength > data.Length);
 
                     var kind = widths[0] == 0 ? InUse : (int)ReadBigEndian(data, position, widths[0]);
                     var field2 = ReadBigEndian(data, position + widths[0], widths[1]);
@@ -853,26 +775,23 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         private void ReadNewestTrailer(PdfDictionary trailer)
         {
-            if (trailer.Contains("/Encrypt"))
-            {
-                throw new NotSupportedException("Encrypted documents are not supported. Sign the document before encrypting it, or sign an unencrypted copy.");
-            }
+            UnsupportedPdfException.ThrowIfEncrypted(trailer.Contains("/Encrypt"));
 
             Root = ReadRef(trailer, "/Root");
 
-            if (trailer.TryGetRef("/Info", out var info))
+            if (trailer.GetRef("/Info") is PdfRef info)
             {
                 Info = info;
             }
 
-            if (trailer.TryGet("/ID", out var id))
+            if (trailer.Find("/ID") is PdfEntry id)
             {
                 Id = trailer.Text(id);
             }
 
-            if (!trailer.TryGetInt("/Size", out var size) || size <= 0)
+            if (trailer.GetInt("/Size") is not int size || size <= 0)
             {
-                throw new FormatException("Malformed PDF: the trailer has no valid /Size.");
+                throw MalformedPdfException.TrailerWithoutSize();
             }
 
             Size = size;
@@ -891,31 +810,9 @@ namespace DevOnBike.Heimdall.PdfSigning
                 highest = Math.Max(highest, number);
             }
 
-            if (highest >= int.MaxValue - 16 || Size >= int.MaxValue - 16)
-            {
-                throw new FormatException("Malformed PDF: object numbers are too large.");
-            }
+            MalformedPdfException.ThrowIfObjectNumbersAreTooLarge(highest >= int.MaxValue - 16 || Size >= int.MaxValue - 16);
 
             Size = Math.Max(Size, highest + 1);
         }
-
-        /// <summary>Decodes a structural stream and charges the result against the document's total budget.</summary>
-        private byte[] Decode(PdfDictionary dictionary, byte[] raw)
-        {
-            var decoded = PdfStreamDecoder.Decode(dictionary, raw);
-
-            _decodedBytes += decoded.Length;
-
-            if (_decodedBytes > PdfLimits.MaxDecodedTotal)
-            {
-                throw new FormatException($"Malformed PDF: its structural streams decode to more than {PdfLimits.MaxDecodedTotal} bytes in total.");
-            }
-
-            return decoded;
-        }
-
-        private readonly record struct XrefEntry(int Kind, long Field2, int Field3);
-
-        private sealed record ObjectStream(PdfBytes Data, Dictionary<int, int> Offsets);
     }
 }

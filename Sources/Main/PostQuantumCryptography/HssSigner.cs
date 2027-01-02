@@ -1,5 +1,6 @@
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
+using DevOnBike.Heimdall.Primitives;
 using Org.BouncyCastle.Pqc.Crypto.Lms;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography
@@ -23,7 +24,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             return new StatefulSignatureResult
             {
                 Signature = signature.GetEncoded(),
-                UpdatedPrivateKey = keyParams.GetEncoded(),
+                UpdatedPrivateKey = SecretBytes.Own(keyParams.GetEncoded()),
                 RemainingSignatures = keyParams.GetUsagesRemaining(),
             };
         }

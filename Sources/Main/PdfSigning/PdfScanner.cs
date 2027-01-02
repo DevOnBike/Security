@@ -1,4 +1,4 @@
-using System.Text;
+using DevOnBike.Heimdall.Exceptions;
 
 namespace DevOnBike.Heimdall.PdfSigning
 {
@@ -33,6 +33,8 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         public void SkipWhitespace()
         {
+            var start = Position;
+
             while (Position < _data.Length)
             {
                 var b = _data[Position];
@@ -53,13 +55,38 @@ namespace DevOnBike.Heimdall.PdfSigning
                     break;
                 }
             }
+
+            Charge(start);
         }
+
+        /// <summary>
+        /// Counts the bytes from <paramref name="start"/> to the position as read. Each loop that moves the position ends with it,
+        /// also before an exception that says that the end is missing.
+        /// </summary>
+        private void Charge(int start) => _data.Budget.Read(Position - start);
 
         /// <summary>Reads a run of regular characters (a number, keyword, boolean or null).</summary>
         public string ReadToken()
         {
+            var start = SkipToken();
+
+            return _data.Latin1(start, Position - start);
+        }
+
+        /// <summary>Moves past white space and one run of regular characters. Returns the offset where the run starts.</summary>
+        private int SkipToken()
+        {
             SkipWhitespace();
 
+            var start = Position;
+
+            SkipRegularCharacters();
+
+            return start;
+        }
+
+        private void SkipRegularCharacters()
+        {
             var start = Position;
 
             while (Position < _data.Length && !IsWhitespace(_data[Position]) && !IsDelimiter(_data[Position]))
@@ -67,69 +94,101 @@ namespace DevOnBike.Heimdall.PdfSigning
                 Position++;
             }
 
-            return _data.Latin1(start, Position - start);
+            Charge(start);
         }
 
-        public bool TryReadInt(out int value)
+        /// <summary>The bytes from <paramref name="start"/> to <paramref name="end"/> as an integer; null when they are not only digits or exceed <see cref="int"/>.</summary>
+        private int? ParseInt(int start, int end)
         {
-            var saved = Position;
-            var token = ReadToken();
-
-            if (token.Length > 0 && int.TryParse(token, System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out value))
+            if (start == end)
             {
-                return true;
+                return null;
             }
 
-            Position = saved;
-            value = 0;
+            var value = 0L;
 
-            return false;
+            for (var i = start; i < end; i++)
+            {
+                var digit = _data[i] - '0';
+
+                if (digit is < 0 or > 9)
+                {
+                    return null;
+                }
+
+                value = value * 10 + digit;
+
+                if (value > int.MaxValue)
+                {
+                    return null;
+                }
+            }
+
+            return (int)value;
         }
 
         /// <summary>
-        /// Reads an integer that is not the start of an indirect reference (<c>12 0 R</c> is rejected).
+        /// Reads an integer at the current position. Null, with the position unchanged, when the token there is
+        /// not one.
         /// </summary>
-        public bool TryReadDirectInt(out int value)
+        public int? ReadInt()
+        {
+            var saved = Position;
+            var start = SkipToken();
+
+            if (ParseInt(start, Position) is int value)
+            {
+                return value;
+            }
+
+            Position = saved;
+
+            return null;
+        }
+
+        /// <summary>
+        /// Reads an integer that is not the start of an indirect reference (<c>12 0 R</c> is rejected). Null, with
+        /// the position unchanged, when no such integer is there.
+        /// </summary>
+        public int? ReadDirectInt()
         {
             var saved = Position;
 
-            if (!TryReadInt(out value))
+            if (ReadInt() is not int value)
             {
-                return false;
+                return null;
             }
 
             var afterNumber = Position;
 
-            if (TryReadInt(out _) && Peek("R") && IsReferenceEnd(Position + 1))
+            if (ReadInt() is not null && Peek("R") && IsReferenceEnd(Position + 1))
             {
                 Position = saved;
-                value = 0;
 
-                return false;
+                return null;
             }
 
             Position = afterNumber;
 
-            return true;
+            return value;
         }
 
-        /// <summary>Reads <c>number generation R</c> at the current position.</summary>
-        public bool TryReadRef(out PdfRef reference)
+        /// <summary>
+        /// Reads <c>number generation R</c> at the current position. Null, with the position unchanged, when no
+        /// reference is there.
+        /// </summary>
+        public PdfRef? ReadRef()
         {
             var saved = Position;
 
-            if (TryReadInt(out var number) && TryReadInt(out var generation) && ReadToken() == "R")
+            if (ReadInt() is int number && ReadInt() is int generation && ReadToken() == "R")
             {
-                reference = new PdfRef(number, generation);
-
-                return true;
+                return new PdfRef(number, generation);
             }
 
             Position = saved;
-            reference = default;
 
-            return false;
+            return null;
         }
 
         private bool IsReferenceEnd(int index) => index >= _data.Length || IsWhitespace(_data[index]) || IsDelimiter(_data[index]);
@@ -156,10 +215,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         public void Expect(string literal)
         {
-            if (!Peek(literal))
-            {
-                throw new FormatException($"Malformed PDF: expected '{literal}' at offset {Position}.");
-            }
+            MalformedPdfException.ThrowIfNotFound(!Peek(literal), literal, Position);
 
             Position += literal.Length;
         }
@@ -170,12 +226,11 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// </summary>
         public int SkipValue()
         {
+            _data.Budget.Read(PdfLimits.ReadsPerValue); // the delimiters, which no loop counts, and the step itself
+
             SkipWhitespace();
 
-            if (AtEnd)
-            {
-                throw new FormatException("Malformed PDF: unexpected end of file.");
-            }
+            MalformedPdfException.ThrowIfEndOfFile(AtEnd);
 
             var b = _data[Position];
 
@@ -209,15 +264,16 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             if (b == (byte)'<')
             {
+                var start = Position;
+
                 while (Position < _data.Length && _data[Position] != (byte)'>')
                 {
                     Position++;
                 }
 
-                if (Position >= _data.Length)
-                {
-                    throw new FormatException("Malformed PDF: unterminated hexadecimal string.");
-                }
+                Charge(start);
+
+                MalformedPdfException.ThrowIfHexStringDoesNotEnd(Position >= _data.Length);
 
                 return ++Position;
             }
@@ -225,6 +281,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             if (b == (byte)'(')
             {
                 var depth = 0;
+                var start = Position;
 
                 while (Position < _data.Length)
                 {
@@ -240,11 +297,15 @@ namespace DevOnBike.Heimdall.PdfSigning
                     }
                     else if (c == (byte)')' && --depth == 0)
                     {
+                        Charge(start);
+
                         return Position;
                     }
                 }
 
-                throw new FormatException("Malformed PDF: unterminated string.");
+                Charge(start);
+
+                throw MalformedPdfException.StringDoesNotEnd();
             }
 
             if (b == (byte)'[')
@@ -258,10 +319,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                     {
                         SkipWhitespace();
 
-                        if (AtEnd)
-                        {
-                            throw new FormatException("Malformed PDF: unterminated array.");
-                        }
+                        MalformedPdfException.ThrowIfArrayDoesNotEnd(AtEnd);
 
                         if (_data[Position] == (byte)']')
                         {
@@ -281,26 +339,20 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 Position++;
 
-                while (Position < _data.Length && !IsWhitespace(_data[Position]) && !IsDelimiter(_data[Position]))
-                {
-                    Position++;
-                }
+                SkipRegularCharacters();
 
                 return Position;
             }
 
-            var token = ReadToken();
+            var tokenStart = SkipToken();
 
-            if (token.Length == 0)
-            {
-                throw new FormatException($"Malformed PDF: unexpected byte at offset {Position}.");
-            }
+            MalformedPdfException.ThrowIfUnexpectedByte(tokenStart == Position, Position);
 
-            if (int.TryParse(token, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _))
+            if (ParseInt(tokenStart, Position) is not null)
             {
                 var afterNumber = Position;
 
-                if (TryReadInt(out _))
+                if (ReadInt() is not null)
                 {
                     SkipWhitespace();
 
@@ -324,7 +376,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 _nesting--;
 
-                throw new FormatException($"Malformed PDF: arrays and dictionaries are nested more than {PdfLimits.MaxNesting} levels deep.");
+                throw MalformedPdfException.NestedTooDeep();
             }
         }
 
@@ -356,10 +408,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                         return new PdfDictionary(_data, start, Position, entries);
                     }
 
-                    if (AtEnd || _data[Position] != (byte)'/')
-                    {
-                        throw new FormatException($"Malformed PDF: dictionary key expected at offset {Position}.");
-                    }
+                    MalformedPdfException.ThrowIfNoDictionaryKey(AtEnd || _data[Position] != (byte)'/', Position);
 
                     var keyStart = Position;
                     SkipValue();
@@ -371,6 +420,8 @@ namespace DevOnBike.Heimdall.PdfSigning
                     var valueStart = Position;
                     var valueEnd = SkipValue();
 
+                    _data.Budget.AddEntry();
+
                     entries.Add(new PdfEntry(key, valueStart, valueEnd));
                 }
             }
@@ -378,114 +429,6 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 _nesting--;
             }
-        }
-    }
-
-    internal readonly record struct PdfEntry(string Key, int ValueStart, int ValueEnd);
-
-    internal sealed class PdfDictionary
-    {
-        public PdfDictionary(PdfBytes data, int start, int end, List<PdfEntry> entries)
-        {
-            Data = data;
-            Start = start;
-            End = end;
-            Entries = entries;
-        }
-
-        /// <summary>The buffer every offset of this dictionary refers to (the file, or a decoded object stream).</summary>
-        public PdfBytes Data { get; }
-
-        /// <summary>Offset of the opening <c>&lt;&lt;</c>.</summary>
-        public int Start { get; }
-
-        /// <summary>Offset just past the closing <c>&gt;&gt;</c>.</summary>
-        public int End { get; }
-
-        public List<PdfEntry> Entries { get; }
-
-        public bool TryGet(string key, out PdfEntry entry)
-        {
-            foreach (var candidate in Entries)
-            {
-                if (candidate.Key == key)
-                {
-                    entry = candidate;
-
-                    return true;
-                }
-            }
-
-            entry = default;
-
-            return false;
-        }
-
-        public bool Contains(string key) => TryGet(key, out _);
-
-        /// <summary>The dictionary's own source text (Latin-1, one char per byte).</summary>
-        public string Text() => Data.Latin1(Start, End - Start);
-
-        /// <summary>The source text of one entry's value.</summary>
-        public string Text(PdfEntry entry) => Data.Latin1(entry.ValueStart, entry.ValueEnd - entry.ValueStart);
-
-        /// <summary>Reads the entry as a direct integer; false when absent or not a plain integer.</summary>
-        public bool TryGetInt(string key, out int value)
-        {
-            value = 0;
-
-            return TryGet(key, out var entry) && new PdfScanner(Data, entry.ValueStart).TryReadDirectInt(out value);
-        }
-
-        /// <summary>Reads the entry as an indirect reference; false when absent or not a reference.</summary>
-        public bool TryGetRef(string key, out PdfRef reference)
-        {
-            reference = default;
-
-            return TryGet(key, out var entry) && new PdfScanner(Data, entry.ValueStart).TryReadRef(out reference);
-        }
-
-        /// <summary>Reads the entry as a direct array of integers; null when absent or malformed.</summary>
-        public int[] GetIntArray(string key)
-        {
-            if (!TryGet(key, out var entry))
-            {
-                return null;
-            }
-
-            var scanner = new PdfScanner(Data, entry.ValueStart);
-
-            if (!scanner.Peek("["))
-            {
-                return null;
-            }
-
-            scanner.Position++;
-
-            var values = new List<int>();
-
-            while (!scanner.Peek("]"))
-            {
-                if (!scanner.TryReadDirectInt(out var value))
-                {
-                    return null;
-                }
-
-                values.Add(value);
-            }
-
-            return [.. values];
-        }
-
-        /// <summary>The name value of an entry such as <c>/Type /XRef</c>, or null.</summary>
-        public string GetName(string key)
-        {
-            if (!TryGet(key, out var entry) || Data[entry.ValueStart] != (byte)'/')
-            {
-                return null;
-            }
-
-            return Text(entry);
         }
     }
 }

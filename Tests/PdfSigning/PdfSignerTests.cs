@@ -4,6 +4,7 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
@@ -250,7 +251,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
                 File.WriteAllBytes(path, content);
 
-                Assert.Throws<FormatException>(() => new MicrosoftPdfSigner().Sign(path, path, Options()));
+                Assert.Throws<MalformedPdfException>(() => new MicrosoftPdfSigner().Sign(path, path, Options()));
 
                 Assert.Equal(content, File.ReadAllBytes(path));
                 Assert.Single(Directory.GetFileSystemEntries(directory.FullName));
@@ -295,8 +296,10 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var structure = PdfStructureFor(signed);
             var page = structure.ReadObject(new(3, 0));
 
-            Assert.True(page.Dictionary.TryGet("/Annots", out var annots));
-            Assert.Contains("6 0 R", page.Dictionary.Text(annots));
+            var annots = page.Dictionary.Find("/Annots");
+
+            Assert.NotNull(annots);
+            Assert.Contains("6 0 R", page.Dictionary.Text(annots.Value));
         }
 
         [Theory]
@@ -309,9 +312,11 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             var structure = PdfStructureFor(signed);
 
-            Assert.True(structure.ReadObject(new(3, 0)).Dictionary.TryGet("/Annots", out var annots));
+            var annots = structure.ReadObject(new(3, 0)).Dictionary.Find("/Annots");
 
-            var text = structure.ReadObject(new(3, 0)).Dictionary.Text(annots);
+            Assert.NotNull(annots);
+
+            var text = structure.ReadObject(new(3, 0)).Dictionary.Text(annots.Value);
 
             Assert.Contains("4 0 R", text);
             Assert.Contains("6 0 R", text);
@@ -321,16 +326,16 @@ namespace DevOnBike.Security.Tests.PdfSigning
         [MemberData(nameof(Signers))]
         public void Sign_Should_RejectUnsupportedDocuments(IPdfSigner signer)
         {
-            Assert.Throws<NotSupportedException>(() => signer.Sign(TestPdf.Create(trailerExtras: "/Encrypt 4 0 R"), Options()));
-            Assert.Throws<FormatException>(() => signer.Sign(TestPdf.Create(pageExtras: "/Annots 4 0 R"), Options())); // not an array
+            Assert.Throws<UnsupportedPdfException>(() => signer.Sign(TestPdf.Create(trailerExtras: "/Encrypt 4 0 R"), Options()));
+            Assert.Throws<MalformedPdfException>(() => signer.Sign(TestPdf.Create(pageExtras: "/Annots 4 0 R"), Options())); // not an array
         }
 
         [Theory]
         [MemberData(nameof(Signers))]
         public void Sign_Should_RejectInputThatIsNotAPdf(IPdfSigner signer)
         {
-            Assert.Throws<FormatException>(() => signer.Sign("hello world"u8.ToArray(), Options()));
-            Assert.Throws<FormatException>(() => signer.Sign("%PDF-1.7\nno trailer here"u8.ToArray(), Options()));
+            Assert.Throws<MalformedPdfException>(() => signer.Sign("hello world"u8.ToArray(), Options()));
+            Assert.Throws<MalformedPdfException>(() => signer.Sign("%PDF-1.7\nno trailer here"u8.ToArray(), Options()));
         }
 
         [Theory]
@@ -351,7 +356,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 SignatureSize = PdfSigningOptions.MinSignatureSize
             };
 
-            Assert.Throws<InvalidOperationException>(() => signer.Sign(TestPdf.Create(), options));
+            Assert.Throws<PdfSignatureSizeException>(() => signer.Sign(TestPdf.Create(), options));
         }
 
         [Theory]

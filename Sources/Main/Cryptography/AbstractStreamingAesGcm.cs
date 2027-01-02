@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Exceptions;
+using DevOnBike.Heimdall.Primitives;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.Cryptography
@@ -19,9 +21,12 @@ namespace DevOnBike.Heimdall.Cryptography
     /// removed, duplicated, or the stream truncated, without failing authentication.
     /// Memory use is constant (one chunk buffer), independent of stream length.
     /// <para>
-    /// The key given to <see cref="Encrypt"/> and <see cref="Decrypt"/> is input to HKDF, not the AES key, so its
-    /// length is not fixed; a fresh salt gives every stream its own AES key. Salt and nonce prefix come from the
-    /// operating system's random number generator.
+    /// The key given to <see cref="Encrypt"/> and <see cref="Decrypt"/> is input to HKDF, not the AES key; a fresh salt
+    /// gives every stream its own AES key. The key must hold at least <see cref="MinKeySizeInBytes"/> (32) bytes of
+    /// key material: HKDF does not add strength, so a shorter key would make an "AES-256" stream that is only as strong
+    /// as that key, and an empty key one that everybody can read. Since 11.3.0 a shorter key is refused with
+    /// <see cref="ArgumentException"/> before anything is read or written. Salt and nonce prefix come from the operating
+    /// system's random number generator.
     /// </para>
     /// <para>
     /// <see cref="Decrypt"/> raises <see cref="CryptographicException"/> for a chunk that does not authenticate (altered
@@ -44,6 +49,8 @@ namespace DevOnBike.Heimdall.Cryptography
         public const int TagSizeInBytes = 16;
         /// <summary>Length of the derived AES-256 key of a stream. It is not the length of the caller's key.</summary>
         public const int KeySizeInBytes = 32;
+        /// <summary>Smallest accepted length of the caller's key (the HKDF input): 256 bits, the strength of the derived key.</summary>
+        public const int MinKeySizeInBytes = 32;
 
         private static readonly byte[] KdfInfo = "DevOnBike.Heimdall.StreamingAesGcm.v1"u8.ToArray();
 
@@ -61,6 +68,8 @@ namespace DevOnBike.Heimdall.Cryptography
         /// <inheritdoc />
         public void Encrypt(ISecret key, Stream input, Stream output)
         {
+            ValidateKey(key);
+
             Span<byte> header = stackalloc byte[SaltSizeInBytes + NoncePrefixSizeInBytes];
 
             RandomNumberGenerator.Fill(header);
@@ -104,6 +113,8 @@ namespace DevOnBike.Heimdall.Cryptography
         /// <inheritdoc />
         public void Decrypt(ISecret key, Stream input, Stream output)
         {
+            ValidateKey(key);
+
             Span<byte> header = stackalloc byte[SaltSizeInBytes + NoncePrefixSizeInBytes];
 
             input.ReadExactly(header);
@@ -125,10 +136,7 @@ namespace DevOnBike.Heimdall.Cryptography
                 var last = buffered <= ChunkSizeInBytes + TagSizeInBytes;
                 var length = last ? buffered : ChunkSizeInBytes + TagSizeInBytes;
 
-                if (length < TagSizeInBytes)
-                {
-                    throw new CryptographicException("Truncated stream: incomplete final chunk.");
-                }
+                InvalidCiphertextException.ThrowIfStreamIsTruncated(length < TagSizeInBytes);
 
                 FillNonce(nonce, counter, last);
                 OpenChunk(subKey, nonce, sealedChunk.AsSpan(0, length), plain.AsSpan(0, length - TagSizeInBytes));
@@ -160,15 +168,40 @@ namespace DevOnBike.Heimdall.Cryptography
         /// </summary>
         protected abstract void OpenChunk(ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> sealedChunk, Span<byte> plaintext);
 
+        private static void ValidateKey(ISecret key)
+        {
+            ArgumentNullException.ThrowIfNull(key);
+
+            if (key.Length < MinKeySizeInBytes)
+            {
+                // the length is not secret, and it is the caller's own key: say what is wrong
+                throw new ArgumentException(
+                    FormattableString.Invariant($"The key must hold at least {MinKeySizeInBytes} bytes; this one holds {key.Length}."),
+                    nameof(key));
+            }
+        }
+
         private SafeByteArray DeriveSubKey(ISecret key, ReadOnlySpan<byte> salt)
         {
             using var ikm = SafeByteArray.Create(key.Length);
 
             key.Fill(ikm);
 
-            var derived = _kdf.DeriveKey(ikm, KeySizeInBytes, salt, KdfInfo);
+            // derived into a buffer that cannot move, so the wipe of the caller's using removes the only copy
+            var subKey = SafeByteArray.Create(KeySizeInBytes);
 
-            return new SafeByteArray(derived); // zeroed on dispose by the caller's using
+            try
+            {
+                _kdf.DeriveKey(ikm, subKey.Span, salt, KdfInfo);
+            }
+            catch
+            {
+                subKey.Dispose();
+
+                throw;
+            }
+
+            return subKey;
         }
 
         private static void FillNonce(Span<byte> nonce, uint counter, bool lastChunk)

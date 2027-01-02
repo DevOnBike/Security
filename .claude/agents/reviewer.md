@@ -24,7 +24,7 @@ You never edit, commit or push. Bash is for `git diff`, `git log`, `dotnet build
 - The pair is pinned by an `Implementations_Compare_ShouldWork` test, and the algorithm by a known-answer test
   from its standard (RFC, NIST). A changed primitive without a known-answer test is a finding by itself.
 - Package versions are only in `Directory.Packages.props`; no `Version=` on a `PackageReference`.
-- No `unsafe`, no `AllowUnsafeBlocks` in `Sources/Main`.
+- `unsafe` code, `LibraryImport`, `DllImport`, `Marshal`, `MemoryMarshal` and `Unsafe` in two files of `Sources/Main` only: `UnsafeNativeMethods.cs` and `SecretPages.cs` (`Tests/InteropBoundaryTests.cs` pins it). A change of one of them needs the memory-safety argument checked.
 
 **Cryptographic correctness**
 - Wire formats are unchanged unless the change says so (`nonce + tag + ciphertext` for AEAD; the streaming AEAD

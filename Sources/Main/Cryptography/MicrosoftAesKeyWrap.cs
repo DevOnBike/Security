@@ -1,6 +1,7 @@
 #if NET11_0_OR_GREATER
 using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using DevOnBike.Heimdall.Primitives;
 
 namespace DevOnBike.Heimdall.Cryptography
 {
@@ -28,7 +29,8 @@ namespace DevOnBike.Heimdall.Cryptography
 
             aes.SetKey(kek);
 
-            return aes.DecryptKeyWrapPadded(wrapped);
+            // the unwrapped key: moved into an array that never moves; the array of the platform is wiped
+            return SecretBytes.Own(aes.DecryptKeyWrapPadded(wrapped));
         }
     }
 }

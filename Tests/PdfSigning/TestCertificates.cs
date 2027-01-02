@@ -57,6 +57,53 @@ namespace DevOnBike.Security.Tests.PdfSigning
             return Reload(request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30)));
         }
 
+        /// <summary>The extensions of a time-stamping certificate: not a CA, digital signature, critical id-kp-timeStamping.</summary>
+        public static void TimestampAuthorityExtensions(CertificateRequest request)
+        {
+            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.8")], true));
+        }
+
+        /// <summary>The extensions of a certification authority.</summary>
+        public static void AuthorityExtensions(CertificateRequest request)
+        {
+            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        }
+
+        /// <summary>A self-signed RSA certificate with a chosen validity period.</summary>
+        public static X509Certificate2 CreateSelfSigned(string subject, DateTimeOffset notBefore, DateTimeOffset notAfter, Action<CertificateRequest> extend = null,
+            int rsaBits = 2048)
+        {
+            using var key = RSA.Create(rsaBits);
+            var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+
+            extend?.Invoke(request);
+
+            return Reload(request.CreateSelfSigned(notBefore, notAfter));
+        }
+
+        /// <summary>An RSA certificate issued with the key of <paramref name="issuer"/>, with a chosen validity period.</summary>
+        public static X509Certificate2 CreateIssued(X509Certificate2 issuer, string subject, DateTimeOffset notBefore, DateTimeOffset notAfter,
+            Action<CertificateRequest> extend = null)
+        {
+            using var key = RSA.Create(2048);
+            var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+
+            extend?.Invoke(request);
+
+            var serial = RandomNumberGenerator.GetBytes(8);
+
+            serial[0] = (byte)((serial[0] & 0x7F) | 0x01);
+
+            using var issuerKey = issuer.GetRSAPrivateKey()!;
+            using var certificate = request.Create(issuer.SubjectName, X509SignatureGenerator.CreateForRSA(issuerKey, RSASignaturePadding.Pkcs1),
+                notBefore, notAfter, serial);
+
+            return Reload(certificate.CopyWithPrivateKey(key));
+        }
+
         private static X509Certificate2 Reload(X509Certificate2 certificate)
         {
             // detach the certificate from the (disposed) key object that created it

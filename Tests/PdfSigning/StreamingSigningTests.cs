@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Text;
 using System.Text.RegularExpressions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
@@ -160,7 +161,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
                 File.WriteAllText(path, "this is not a pdf, it only pretends to be");
 
-                Assert.Throws<FormatException>(() => signer.Sign(path, path, Options()));
+                Assert.Throws<MalformedPdfException>(() => signer.Sign(path, path, Options()));
                 Assert.Equal("this is not a pdf, it only pretends to be", File.ReadAllText(path));
                 Assert.Equal([path], Directory.GetFiles(directory.FullName));
             }
@@ -186,8 +187,8 @@ namespace DevOnBike.Security.Tests.PdfSigning
         [MemberData(nameof(Signers))]
         public void Sign_Should_RejectEmptyInput(IPdfSigner signer)
         {
-            Assert.Throws<FormatException>(() => signer.Sign(new MemoryStream(), new MemoryStream(), Options()));
-            Assert.Throws<FormatException>(() => signer.Sign([], Options()));
+            Assert.Throws<MalformedPdfException>(() => signer.Sign(new MemoryStream(), new MemoryStream(), Options()));
+            Assert.Throws<MalformedPdfException>(() => signer.Sign([], Options()));
         }
 
         /// <summary>
@@ -308,6 +309,37 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 .Values[0].RawData[2..]; // strip the OCTET STRING header (tag + 1-byte length)
         }
 
+        // the document itself is within the limit and the signed one is not: the offsets in it became negative numbers, the
+        // whole file was written, and the caller got no error
+        [Theory]
+        [MemberData(nameof(Signers))]
+        public async Task Sign_Should_RefuseADocument_WhoseSignedFormIsAbove2Gb_BeforeItWritesAByte(IPdfSigner signer)
+        {
+            using var output = new MemoryStream();
+            using var input = new VirtualPdfStream(PdfBytes.MaxStreamLength, pageExtras: 100_000);
+
+            Assert.Throws<UnsupportedPdfException>(() => signer.Sign(input, output, Options()));
+
+            input.Position = 0;
+
+            await Assert.ThrowsAsync<UnsupportedPdfException>(() => signer.SignAsync(input, output, Options()));
+
+            Assert.Equal(0, output.Length);
+        }
+
+        [Theory]
+        [MemberData(nameof(Signers))]
+        public async Task Sign_Should_RefuseAStreamLongerThanTheLimit_WithTheDocumentedException(IPdfSigner signer)
+        {
+            foreach (var length in new[] { PdfBytes.MaxStreamLength + 1L, int.MaxValue, int.MaxValue + 1L })
+            {
+                using var input = new ClaimedLengthStream(length);
+
+                Assert.Throws<UnsupportedPdfException>(() => signer.Sign(input, Stream.Null, Options()));
+                await Assert.ThrowsAsync<UnsupportedPdfException>(() => signer.SignAsync(input, Stream.Null, Options()));
+            }
+        }
+
         private static (long First, long SecondStart, long SecondLength) ReadByteRange(string path)
         {
             // the signature is the last thing in the file: its /ByteRange is in the final ~40 KB
@@ -335,71 +367,5 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
         [GeneratedRegex(@"/ByteRange \[0 (\d+) (\d+) (\d+)\]")]
         private static partial Regex ByteRangeRegex();
-
-        /// <summary>A readable stream that cannot seek or report its length, like a network or pipe stream.</summary>
-        private sealed class ForwardOnlyReadStream(byte[] data) : Stream
-        {
-            private readonly MemoryStream _inner = new(data);
-
-            public override bool CanRead => true;
-
-            public override bool CanSeek => false;
-
-            public override bool CanWrite => false;
-
-            public override long Length => throw new NotSupportedException();
-
-            public override long Position
-            {
-                get => throw new NotSupportedException();
-                set => throw new NotSupportedException();
-            }
-
-            public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
-
-            public override void Flush()
-            {
-            }
-
-            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-            public override void SetLength(long value) => throw new NotSupportedException();
-
-            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        }
-
-        /// <summary>A writable stream that cannot seek, read back or report its length.</summary>
-        private sealed class ForwardOnlyWriteStream : Stream
-        {
-            private readonly MemoryStream _inner = new();
-
-            public byte[] ToArray() => _inner.ToArray();
-
-            public override bool CanRead => false;
-
-            public override bool CanSeek => false;
-
-            public override bool CanWrite => true;
-
-            public override long Length => throw new NotSupportedException();
-
-            public override long Position
-            {
-                get => throw new NotSupportedException();
-                set => throw new NotSupportedException();
-            }
-
-            public override void Write(byte[] buffer, int offset, int count) => _inner.Write(buffer, offset, count);
-
-            public override void Flush()
-            {
-            }
-
-            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-            public override void SetLength(long value) => throw new NotSupportedException();
-        }
     }
 }

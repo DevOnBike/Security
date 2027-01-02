@@ -2,6 +2,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using DevOnBike.Heimdall.Hashing.Abstractions;
+using DevOnBike.Heimdall.Primitives;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.Extensions.Options;
 using Org.BouncyCastle.Crypto.Generators;
@@ -63,7 +64,7 @@ namespace DevOnBike.Heimdall.Hashing
         /// malformed or outside the configured bounds (see <see cref="Argon2PasswordHasherOptions"/>); it throws only for
         /// real failures such as out of memory, which must not be mistaken for "wrong password".
         /// </summary>
-        public bool Verify(string password, string storedHash)
+        public bool Verify(string? password, string? storedHash)
         {
             try
             {
@@ -83,7 +84,7 @@ namespace DevOnBike.Heimdall.Hashing
                     return false;
                 }
 
-                if (!TryParsePerformance(parts[3], out var memoryKb, out var iterations, out var parallelism))
+                if (ParsePerformance(parts[3]) is not var (memoryKb, iterations, parallelism))
                 {
                     return false;
                 }
@@ -141,7 +142,10 @@ namespace DevOnBike.Heimdall.Hashing
 
             generator.Init(parameters);
 
-            var passwordBytes = Encoding.UTF8.GetBytes(password);
+            // in an array that never moves, so the wipe below removes this copy; the string of the caller stays
+            var passwordBytes = SecretBytes.Allocate(Encoding.UTF8.GetByteCount(password));
+
+            Encoding.UTF8.GetBytes(password, passwordBytes);
             var hash = new byte[hashSize];
 
             try
@@ -156,29 +160,29 @@ namespace DevOnBike.Heimdall.Hashing
             return hash;
         }
 
-        private static bool TryParsePerformance(string part, out int memoryKb, out int iterations, out int parallelism)
+        /// <summary>The three numbers of <c>m=19456,t=2,p=1</c>; null when the part does not have that form.</summary>
+        private static (int MemoryKb, int Iterations, int Parallelism)? ParsePerformance(string part)
         {
-            // m=19456,t=2,p=1
-            memoryKb = iterations = parallelism = 0;
-
             var fields = part.Split(',');
 
-            if (fields.Length != 3)
+            if (fields.Length != 3
+                || ParseField(fields[0], "m=") is not int memoryKb
+                || ParseField(fields[1], "t=") is not int iterations
+                || ParseField(fields[2], "p=") is not int parallelism)
             {
-                return false;
+                return null;
             }
 
-            return TryParseField(fields[0], "m=", out memoryKb)
-                   && TryParseField(fields[1], "t=", out iterations)
-                   && TryParseField(fields[2], "p=", out parallelism);
+            return (memoryKb, iterations, parallelism);
         }
 
-        private static bool TryParseField(string field, string prefix, out int value)
+        /// <summary>The number after <paramref name="prefix"/>; null when the field has another prefix or no plain number.</summary>
+        private static int? ParseField(string field, string prefix)
         {
-            value = 0;
-
             return field.StartsWith(prefix, StringComparison.Ordinal)
-                   && int.TryParse(field.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out value);
+                   && int.TryParse(field.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+                ? value
+                : null;
         }
 
         private static string ToBase64NoPadding(byte[] data)

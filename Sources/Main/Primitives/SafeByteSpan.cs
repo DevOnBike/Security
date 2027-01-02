@@ -1,7 +1,6 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
-
-namespace DevOnBike.Heimdall
+namespace DevOnBike.Heimdall.Primitives
 {
     /// <summary>
     /// A stack-only wrapper for secret material held in a <see cref="Span{T}"/>
@@ -14,6 +13,7 @@ namespace DevOnBike.Heimdall
         public Span<byte> Buffer { get; }
 
         public int Length => Buffer.Length;
+        
         public ReadOnlySpan<byte> ReadOnlySpan => Buffer;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -97,12 +97,28 @@ namespace DevOnBike.Security.Tests.FormatPreservingEncryption
         {
             var fpe = Create();
 
-            // no RFC limit (the old parser had none either, so such values may already be stored), only a bound on the work
+            // no RFC limit (the old parser had none either, so such values may already be stored), only a bound on the work:
+            // 256 characters before the '@' (FF1 runs over them, and its work grows faster than the square of the length),
+            // 1024 after it (the host is only the tweak)
             var longLocal = new string('a', 200) + "@x.com";
+            var longestLocal = new string('a', 256) + "@x.com";
+            var longestHost = "abcd@" + new string('x', 1024);
 
             Assert.Equal(longLocal, fpe.Decrypt(fpe.Encrypt(longLocal)));
+            Assert.Equal(longestLocal, fpe.Decrypt(fpe.Encrypt(longestLocal)));
+            Assert.Equal(longestHost, fpe.Decrypt(fpe.Encrypt(longestHost)));
+            // refused by this class, with its own parameter name, before the base class sees the local part
+            Assert.Equal("address", Assert.Throws<ArgumentException>(() => fpe.Encrypt(new string('a', 257) + "@x.com")).ParamName);
+            Assert.Equal("address", Assert.Throws<ArgumentException>(() => fpe.Decrypt(new string('a', 257) + "@x.com")).ParamName);
             Assert.Throws<ArgumentException>(() => fpe.Encrypt(new string('a', 1025) + "@x.com"));
             Assert.Throws<ArgumentException>(() => fpe.Encrypt("abcd@" + new string('x', 1025)));
+
+            // the way out for a longer value that is already stored: a subclass that raises the bound
+            var lenient = new LongLocalPartEmailFpe(new Secret(Key));
+            var stored = new string('a', 300) + "@x.com";
+
+            Assert.Equal(stored, lenient.Decrypt(lenient.Encrypt(stored)));
+            Assert.Throws<ArgumentException>(() => lenient.Encrypt(new string('a', 401) + "@x.com"));
         }
 
         [Theory]

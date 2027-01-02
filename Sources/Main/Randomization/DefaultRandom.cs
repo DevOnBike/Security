@@ -39,7 +39,9 @@ namespace DevOnBike.Heimdall.Randomization
 
         public byte[] GenerateSeed(int numBytes)
         {
+#pragma warning disable HMD006 // random bytes for any purpose, as the interface states; the library takes no key from this method
             var seed = new byte[numBytes];
+#pragma warning restore HMD006
             
             RandomNumberGenerator.Fill(seed);
             

@@ -183,52 +183,5 @@ namespace DevOnBike.Security.Tests.Pqc
                 Aad = source.Aad
             };
         }
-
-#pragma warning disable CS0672, CS0618 // the tests override and call the overload that only reads earlier envelopes
-
-        private sealed class CountingService(IAsymmetricKeyPair classical, IAsymmetricKeyPair kem, bool acceptLegacy)
-            : PqcEnvelopedCryptoService(classical, kem, new Sp800108HmacCounterKeyDerivationFunction(), new MlKemEncapsulation(), new DefaultRandom(), acceptLegacy)
-        {
-            public int BoundDerivations { get; private set; }
-            public int LegacyDerivations { get; private set; }
-            public int LegacyKeyRecoveries { get; private set; }
-
-            protected override byte[] DeriveKey(byte[] data, byte[] context)
-            {
-                BoundDerivations++;
-
-                return base.DeriveKey(data, context);
-            }
-
-            protected override byte[] DeriveKey(byte[] data)
-            {
-                LegacyDerivations++;
-
-                return base.DeriveKey(data);
-            }
-
-            protected override byte[] CreateLegacyKeyWrappingKeyForDecryption(byte[] pqcEncapsulation, byte[] classicalEncapsulation)
-            {
-                LegacyKeyRecoveries++;
-
-                return base.CreateLegacyKeyWrappingKeyForDecryption(pqcEncapsulation, classicalEncapsulation);
-            }
-        }
-
-        private sealed class PepperedService(IAsymmetricKeyPair classical, IAsymmetricKeyPair kem, byte[] pepper)
-            : PqcEnvelopedCryptoService(classical, kem, new Sp800108HmacCounterKeyDerivationFunction(), new MlKemEncapsulation(), new DefaultRandom())
-        {
-            protected override byte[] DeriveKey(byte[] data, byte[] context)
-            {
-                return base.DeriveKey([.. data, .. pepper], context);
-            }
-
-            protected override byte[] DeriveKey(byte[] data)
-            {
-                return base.DeriveKey([.. data, .. pepper]);
-            }
-        }
-
-#pragma warning restore CS0672, CS0618
     }
 }

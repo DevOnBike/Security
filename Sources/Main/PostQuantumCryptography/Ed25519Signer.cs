@@ -1,4 +1,6 @@
+using DevOnBike.Heimdall.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
+using Microsoft.AspNetCore.DataProtection;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 using BcEd25519Signer = Org.BouncyCastle.Crypto.Signers.Ed25519Signer;
@@ -23,6 +25,12 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
             signer.BlockUpdate(data, 0, data.Length);
 
             return signer.GenerateSignature();
+        }
+
+        /// <inheritdoc />
+        public byte[] CreateSignature(byte[] data, ISecret privateKey)
+        {
+            return SigningWithSecret.Sign(this, data, privateKey);
         }
 
         /// <inheritdoc />

@@ -28,8 +28,11 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         /// <para>
         /// <see cref="PqcEnvelopedCryptoService"/> raises a <see cref="System.Security.Cryptography.CryptographicException"/>
         /// when the envelope does not authenticate (an altered field, or other keys than it was made for) and when its
-        /// classical encapsulation is not a usable public key. A field that is missing or has an impossible length
-        /// is reported with other exception types. Treat every exception as "not decrypted".
+        /// classical encapsulation is not a usable public key, and also when the encrypted data, the wrapped key or
+        /// the classical encapsulation is missing (<c>null</c>, as a deserializer leaves a field that the sender left
+        /// out) or the wrapped key does not have a key length of AES. A post-quantum encapsulation, a nonce or a tag
+        /// that is missing or has an impossible length is an <see cref="ArgumentException"/>, and an envelope that is
+        /// <c>null</c> an <see cref="ArgumentNullException"/>. Treat every exception as "not decrypted".
         /// </para>
         /// </summary>
         byte[] Decrypt(PqcEnvelopedEncryptedData encrypted);

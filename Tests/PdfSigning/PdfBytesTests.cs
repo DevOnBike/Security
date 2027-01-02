@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 
 namespace DevOnBike.Security.Tests.PdfSigning
@@ -31,9 +32,9 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Assert.Equal(array[0], stream[0]);
             Assert.Equal(array[data.Length - 1], stream[data.Length - 1]);
-            Assert.Throws<FormatException>(() => stream[data.Length]);
-            Assert.Throws<FormatException>(() => array[data.Length]);
-            Assert.Throws<FormatException>(() => stream[-1]);
+            Assert.Throws<MalformedPdfException>(() => stream[data.Length]);
+            Assert.Throws<MalformedPdfException>(() => array[data.Length]);
+            Assert.Throws<MalformedPdfException>(() => stream[-1]);
         }
 
         [Fact]
@@ -113,16 +114,46 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Assert.Equal(SHA256.HashData(data), hash.GetHashAndReset());
         }
 
+        // a caller can leave a stream behind its end; then nothing is left to read, and no length is negative
+        [Theory]
+        [InlineData(1)]
+        [InlineData(200_000)]
+        public void AStreamThatIsBehindItsEnd_Should_BeEmpty(int behind)
+        {
+            using var input = new MemoryStream(TestPdf.Create());
+
+            input.Position = input.Length + behind;
+
+            Assert.Equal(0, new PdfBytes(input, input.Position, input.Length - input.Position).Length);
+            Assert.Throws<MalformedPdfException>(() => new MicrosoftPdfSigner().Sign(input, new MemoryStream(), new PdfSigningOptions { Certificate = TestCertificates.Rsa }));
+        }
+
         [Fact]
         public void Constructor_Should_RejectUnusableStreams()
         {
-            Assert.Throws<ArgumentException>(() => new PdfBytes(new ForwardOnly(), 0, 10));
-            Assert.Throws<NotSupportedException>(() => new PdfBytes(new MemoryStream(), 0, (long)int.MaxValue + 1));
+            Assert.Throws<ArgumentException>(() => new PdfBytes(new NonSeekableMemoryStream(), 0, 10));
+            Assert.Throws<UnsupportedPdfException>(() => new PdfBytes(new MemoryStream(), 0, (long)int.MaxValue + 1));
         }
 
-        private sealed class ForwardOnly : MemoryStream
+        // a length between the two limits made the number of pages negative, and the caller got an OverflowException
+        [Theory]
+        [InlineData(PdfBytes.MaxStreamLength + 1)]
+        [InlineData(int.MaxValue - 1)]
+        [InlineData(int.MaxValue)]
+        public void Constructor_Should_RefuseALength_WhosePagesDoNotFit(int length)
         {
-            public override bool CanSeek => false;
+            Assert.Throws<UnsupportedPdfException>(() => new PdfBytes(new VirtualPdfStream(length, 0), 0, length));
+        }
+
+        [Fact]
+        public void TheLongestStream_Should_BeReadToItsLastByte()
+        {
+            var bytes = new PdfBytes(new VirtualPdfStream(PdfBytes.MaxStreamLength, 0), 0, PdfBytes.MaxStreamLength);
+
+            Assert.Equal((byte)'%', bytes[0]);
+            Assert.Equal((byte)'\n', bytes[bytes.Length - 1]);
+            Assert.Equal(bytes.Length - 6, bytes.IndexOf("%%EOF"u8, bytes.Length - 100));
+            Assert.Throws<MalformedPdfException>(() => bytes[bytes.Length]);
         }
     }
 }

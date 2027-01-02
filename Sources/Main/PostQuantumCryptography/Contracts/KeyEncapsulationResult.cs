@@ -15,9 +15,12 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Contracts
         /// <inheritdoc />
         public byte[] Encapsulation { get; }
 
+        // No code of the library calls this. It stays for code that makes the object through a constructor that is not
+        // public, as it could before the library was compiled with nullable reference types.
         private KeyEncapsulationResult()
         {
-            
+            SharedSecret = null!;
+            Encapsulation = null!;
         }
 
         private KeyEncapsulationResult(byte[] sharedSecret, byte[] encapsulation)

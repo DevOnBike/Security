@@ -1,3 +1,5 @@
+using DevOnBike.Heimdall.Exceptions;
+
 namespace DevOnBike.Heimdall.PdfSigning.Abstractions
 {
     /// <summary>
@@ -12,11 +14,12 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
     /// </para>
     /// <para>
     /// The document is held in memory while it is validated. <see cref="PdfValidationOptions.MaxDocumentLength"/>
-    /// (256 MiB by default) bounds its size for all three overloads; a larger document raises <see cref="FormatException"/>.
+    /// (256 MiB by default) bounds its size for all three overloads; a larger document raises <see cref="MalformedPdfException"/>.
     /// </para>
     /// <para>
-    /// A document whose structure cannot be read raises <see cref="FormatException"/>, an encrypted one
-    /// <see cref="NotSupportedException"/>. A signature that is wrong does not raise an exception: it is in the result with
+    /// A document whose structure cannot be read raises <see cref="MalformedPdfException"/>, an encrypted one
+    /// <see cref="UnsupportedPdfException"/>. A document with more than 100 signatures, or one that makes its reader do much
+    /// more work than its size says, raises <see cref="MalformedPdfException"/> too: it is never validated in part. A signature that is wrong does not raise an exception: it is in the result with
     /// <see cref="PdfSignatureInfo.IsValid"/> false and the reasons in <see cref="PdfSignatureInfo.Errors"/>. Check
     /// <see cref="PdfSignatureInfo.IsValid"/> of every entry, and that there is an entry at all: the result for an
     /// unsigned document is an empty list, not an error.
@@ -28,15 +31,15 @@ namespace DevOnBike.Heimdall.PdfSigning.Abstractions
         /// Validates every signature in the PDF held in <paramref name="pdf"/>, in file order. An unsigned
         /// document yields an empty list.
         /// </summary>
-        IReadOnlyList<PdfSignatureInfo> Validate(byte[] pdf, PdfValidationOptions options = null);
+        IReadOnlyList<PdfSignatureInfo> Validate(byte[] pdf, PdfValidationOptions? options = null);
 
         /// <summary>
         /// Validates the PDF read from <paramref name="input"/>. The stream is read to its end, or until it has given
         /// more than <see cref="PdfValidationOptions.MaxDocumentLength"/> bytes.
         /// </summary>
-        IReadOnlyList<PdfSignatureInfo> Validate(Stream input, PdfValidationOptions options = null);
+        IReadOnlyList<PdfSignatureInfo> Validate(Stream input, PdfValidationOptions? options = null);
 
         /// <summary>Validates the PDF file at <paramref name="path"/>.</summary>
-        IReadOnlyList<PdfSignatureInfo> Validate(string path, PdfValidationOptions options = null);
+        IReadOnlyList<PdfSignatureInfo> Validate(string path, PdfValidationOptions? options = null);
     }
 }

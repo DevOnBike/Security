@@ -56,7 +56,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Assert.Equal(8, structure.Size);
             Assert.Equal("[50 60 250 130]", widget.Text(widget.Entries.Single(e => e.Key == "/Rect")));
-            Assert.True(widget.TryGetRef("/AP", out _) || widget.Text().Contains("/AP << /N 7 0 R >>", StringComparison.Ordinal));
+            Assert.True(widget.GetRef("/AP") is not null || widget.Text().Contains("/AP << /N 7 0 R >>", StringComparison.Ordinal));
             Assert.Equal("/Form", form.GetName("/Subtype"));
             Assert.Equal("[0 0 200 70]", form.Text(form.Entries.Single(e => e.Key == "/BBox")));
         }
@@ -104,6 +104,26 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 Assert.True(page.Contains("/Annots"), $"page {pageNumber} should be object {expectedObject}");
                 Assert.Contains($"/P {expectedObject} 0 R", widget.Text());
             }
+        }
+
+        // The walk goes by the page count that a node states: a node that states no pages is not entered. The page
+        // tree of this document states 0 for the node with the pages 5 and 6, so its one page is object 4.
+        [Theory]
+        [MemberData(nameof(Signers))]
+        public void Sign_Should_SkipANodeOfThePageTree_ThatStatesNoPages(IPdfSigner signer)
+        {
+            const string node = "/Kids [5 0 R 6 0 R] /Count 2";
+
+            var genuine = Encoding.Latin1.GetString(TestPdf.CreateNestedPages());
+
+            Assert.Contains(node, genuine);
+
+            var pdf = Encoding.Latin1.GetBytes(genuine.Replace(node, "/Kids [5 0 R 6 0 R] /Count 0", StringComparison.Ordinal));
+            var signed = signer.Sign(pdf, Options(new PdfSignatureAppearance { PageNumber = 1 }));
+            var structure = PdfStructure.Parse(signed);
+
+            Assert.Contains("/P 4 0 R", structure.ReadObject(new(structure.Size - 2, 0)).Dictionary.Text());
+            Assert.Throws<ArgumentOutOfRangeException>(() => signer.Sign(pdf, Options(new PdfSignatureAppearance { PageNumber = 2 })));
         }
 
         [Theory]

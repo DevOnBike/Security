@@ -5,6 +5,7 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.PdfSigning;
 using DevOnBike.Heimdall.PdfSigning.Abstractions;
 
@@ -50,7 +51,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var pdf = TestPdf.Create(trailerExtras: "/X " + new string('[', 50_000) + new string(']', 50_000));
 
-            Assert.Throws<FormatException>(() => signer.Sign(pdf, Options()));
+            Assert.Throws<MalformedPdfException>(() => signer.Sign(pdf, Options()));
         }
 
         [Theory]
@@ -59,7 +60,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var pdf = TestPdf.Create(trailerExtras: "/X " + new string('[', 50_000) + new string(']', 50_000));
 
-            Assert.Throws<FormatException>(() => validator.Validate(pdf));
+            Assert.Throws<MalformedPdfException>(() => validator.Validate(pdf));
         }
 
         [Theory]
@@ -68,7 +69,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var pdf = TestPdf.Create(trailerExtras: "/X " + string.Concat(Enumerable.Repeat("<< /K ", 30_000)) + string.Concat(Enumerable.Repeat(">> ", 30_000)));
 
-            Assert.Throws<FormatException>(() => validator.Validate(pdf));
+            Assert.Throws<MalformedPdfException>(() => validator.Validate(pdf));
         }
 
         [Theory]
@@ -83,9 +84,9 @@ namespace DevOnBike.Security.Tests.PdfSigning
         [Fact]
         public void Scanner_Should_RejectUnterminatedHexStringAndDeepNesting()
         {
-            Assert.Throws<FormatException>(() => new PdfScanner(Latin1("<ABCDEF"), 0).SkipValue());
-            Assert.Throws<FormatException>(() => new PdfScanner(Latin1(new string('[', 100_000)), 0).SkipValue());
-            Assert.Throws<FormatException>(() => new PdfScanner(Latin1(string.Concat(Enumerable.Repeat("<< /A ", 100_000))), 0).ReadDictionary());
+            Assert.Throws<MalformedPdfException>(() => new PdfScanner(Latin1("<ABCDEF"), 0).SkipValue());
+            Assert.Throws<MalformedPdfException>(() => new PdfScanner(Latin1(new string('[', 100_000)), 0).SkipValue());
+            Assert.Throws<MalformedPdfException>(() => new PdfScanner(Latin1(string.Concat(Enumerable.Repeat("<< /A ", 100_000))), 0).ReadDictionary());
         }
 
         // ---------------------------------------------------------------- lying /Size
@@ -158,7 +159,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var pdf = Latin1(Regex.Replace(Encoding.Latin1.GetString(TestPdf.CreateWithXrefStream()), @"/N \d+", "/N 2000000000"));
 
-            Assert.Throws<FormatException>(() => validator.Validate(pdf));
+            Assert.Throws<MalformedPdfException>(() => validator.Validate(pdf));
         }
 
         [Fact]
@@ -167,7 +168,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var dictionary = new PdfScanner(
                 Latin1("<< /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 2000000000 /Colors 3 /BitsPerComponent 16 >> >>"), 0).ReadDictionary();
 
-            Assert.Throws<FormatException>(() => PdfStreamDecoder.Decode(dictionary, Deflate(new byte[100])));
+            Assert.Throws<MalformedPdfException>(() => PdfStreamDecoder.Decode(dictionary, Deflate(new byte[100])));
         }
 
         // ---------------------------------------------------------------- decompression and table bombs
@@ -179,7 +180,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var structure = PdfStructure.Parse(pdf);
 
             // object 5 lives in object stream 4, which inflates to more than the per-stream limit
-            Assert.Throws<FormatException>(() => structure.ReadObject(new PdfRef(5, 0)));
+            Assert.Throws<MalformedPdfException>(() => structure.ReadObject(new PdfRef(5, 0)));
         }
 
         [Fact]
@@ -191,7 +192,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             Assert.NotNull(structure.ReadObject(new PdfRef(7, 0)));
             Assert.NotNull(structure.ReadObject(new PdfRef(8, 0)));
-            Assert.Throws<FormatException>(() => structure.ReadObject(new PdfRef(9, 0)));
+            Assert.Throws<MalformedPdfException>(() => structure.ReadObject(new PdfRef(9, 0)));
         }
 
         [Fact]
@@ -199,7 +200,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
         {
             var pdf = BuildWithHugeXrefIndex(PdfLimits.MaxXrefEntries + 1000);
 
-            Assert.Throws<FormatException>(() => PdfStructure.Parse(pdf));
+            Assert.Throws<MalformedPdfException>(() => PdfStructure.Parse(pdf));
         }
 
         /// <summary>
@@ -314,11 +315,8 @@ namespace DevOnBike.Security.Tests.PdfSigning
             var fields = string.Join(' ', Enumerable.Repeat("5 0 R", 30_000));
             var pdf = TestPdf.Create(catalogExtras: $"/AcroForm << /Fields [{fields}] >>", extraObjects: big);
 
-            var stopwatch = Stopwatch.StartNew();
-
-            validator.Validate(pdf);
-
-            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"took {stopwatch.Elapsed}");
+            // no clock: an object that is parsed for each reference spends the budget of the document, which refuses it
+            Assert.Empty(validator.Validate(pdf));
         }
 
         [Theory]
@@ -337,7 +335,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             }
 
             Assert.Equal(PdfLimits.MaxSignatures, Run(PdfLimits.MaxSignatures));
-            Assert.Throws<FormatException>(() => Run(PdfLimits.MaxSignatures + 1));
+            Assert.Throws<MalformedPdfException>(() => Run(PdfLimits.MaxSignatures + 1));
         }
 
         // ---------------------------------------------------------------- validator verdicts
@@ -388,6 +386,87 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 Assert.Contains(strict.Errors, e => e.Contains(expected));
 
                 Assert.True(Assert.Single(validator.Validate(forged, new PdfValidationOptions { ValidateCertificateChain = false, AllowWeakAlgorithms = true })).IsValid);
+            }
+        }
+
+        // The digest algorithm of a SignerInfo is outside what the signature covers, and both CMS libraries read SHA-1 and
+        // MD5 there under the names of the matching RSA signature algorithms as well. A list of weak names let these
+        // signatures through as valid; the policy is now a list of what is accepted.
+        [Theory]
+        [InlineData("1.3.14.3.2.26", "1.2.840.113549.1.1.5", "SHA-1")]      // SHA-1 written as sha1WithRSAEncryption
+        [InlineData("1.2.840.113549.2.5", "1.2.840.113549.1.1.4", "MD5")]   // MD5 written as md5WithRSAEncryption
+        public void Validate_Should_RejectAWeakDigestWrittenUnderAnotherName(string digestOid, string aliasOid, string expected)
+        {
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached",
+                content => CmsForge.SignWithDigest(content, TestCertificates.Rsa, digestOid, aliasOid));
+
+            foreach (var validator in BothValidators())
+            {
+                var strict = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.True(strict.IntegrityValid, $"{validator.GetType().Name}: {string.Join("; ", strict.Errors)}");   // the library does read the alias...
+                Assert.False(strict.IsValid);                                                                             // ...and the policy refuses it
+                Assert.Contains(strict.Errors, e => e.Contains($"weak digest algorithm {expected}"));
+
+                Assert.True(Assert.Single(validator.Validate(forged, new PdfValidationOptions { ValidateCertificateChain = false, AllowWeakAlgorithms = true })).IsValid);
+            }
+        }
+
+        [Fact]
+        public void Validate_Should_AcceptOnlyTheListedDigests()
+        {
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+
+            // SHA-224 was on no list of weak names; it is not on the list of accepted digests
+            var sha224 = ReplaceSignature(signed, "/adbe.pkcs7.detached",
+                content => CmsForge.SignWithDigest(content, TestCertificates.Rsa, "2.16.840.1.101.3.4.2.4"));
+
+            var byBouncyCastle = Assert.Single(new BouncyCastlePdfSignatureValidator().Validate(sha224, TestPdf.IntegrityOnly));
+
+            Assert.True(byBouncyCastle.IntegrityValid, string.Join("; ", byBouncyCastle.Errors));
+            Assert.False(byBouncyCastle.IsValid);
+            Assert.Contains(byBouncyCastle.Errors, e => e.Contains("2.16.840.1.101.3.4.2.4") && e.Contains("not one of the accepted"));
+
+            // the platform cannot compute SHA-224 at all: not valid there either, for its own reason
+            Assert.False(Assert.Single(new MicrosoftPdfSignatureValidator().Validate(sha224, TestPdf.IntegrityOnly)).IsValid);
+
+            // the list itself, entry by entry: SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, SHA3-512 and nothing else
+            string[] listed =
+            [
+                "2.16.840.1.101.3.4.2.1", "2.16.840.1.101.3.4.2.2", "2.16.840.1.101.3.4.2.3",
+                "2.16.840.1.101.3.4.2.8", "2.16.840.1.101.3.4.2.9", "2.16.840.1.101.3.4.2.10"
+            ];
+
+            Assert.All(listed, oid => Assert.Null(AbstractPdfSignatureValidator.WeakDigest(oid, "The signature")));
+
+            string[] notListed =
+            [
+                null, "", "1.3.14.3.2.26", "1.2.840.113549.2.5", "1.2.840.113549.1.1.5", "1.2.840.113549.1.1.4",
+                "2.16.840.1.101.3.4.2.4", "2.16.840.1.101.3.4.2.7", "2.16.840.1.101.3.4.2.11", "2.16.840.1.101.3.4.2.12",
+                "1.2.840.113549.1.1.11", "2.16.840.1.101.3.4.2"
+            ];
+
+            Assert.All(notListed, oid => Assert.NotNull(AbstractPdfSignatureValidator.WeakDigest(oid, "The signature")));
+
+            // a SHA-3 signature from end to end (Bouncy Castle computes SHA-3 on every platform)
+            var sha3 = ReplaceSignature(signed, "/adbe.pkcs7.detached",
+                content => CmsForge.SignWithDigest(content, TestCertificates.Rsa, "2.16.840.1.101.3.4.2.8"));
+            var sha3Result = Assert.Single(new BouncyCastlePdfSignatureValidator().Validate(sha3, TestPdf.IntegrityOnly));
+
+            Assert.True(sha3Result.IsValid, string.Join("; ", sha3Result.Errors));
+
+            // control: what the signers of this library can produce stays valid
+            foreach (var accepted in new[] { "2.16.840.1.101.3.4.2.1", "2.16.840.1.101.3.4.2.2", "2.16.840.1.101.3.4.2.3" })
+            {
+                var resigned = ReSign(signed, "/adbe.pkcs7.detached", TestCertificates.Rsa, accepted);
+
+                foreach (var validator in BothValidators())
+                {
+                    var result = Assert.Single(validator.Validate(resigned, TestPdf.IntegrityOnly));
+
+                    Assert.True(result.IsValid, $"{accepted} {validator.GetType().Name}: {string.Join("; ", result.Errors)}");
+                }
             }
         }
 
@@ -470,10 +549,10 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 Assert.True(Assert.Single(validator.Validate(path, exact)).IsValid);
 
                 // one byte more than the limit is not
-                Assert.Throws<FormatException>(() => validator.Validate(signed, oneByteLess));
-                Assert.Throws<FormatException>(() => validator.Validate(new MemoryStream(signed), oneByteLess));
-                Assert.Throws<FormatException>(() => validator.Validate(new ForwardOnlyStream(signed), oneByteLess));
-                Assert.Throws<FormatException>(() => validator.Validate(path, oneByteLess));
+                Assert.Throws<MalformedPdfException>(() => validator.Validate(signed, oneByteLess));
+                Assert.Throws<MalformedPdfException>(() => validator.Validate(new MemoryStream(signed), oneByteLess));
+                Assert.Throws<MalformedPdfException>(() => validator.Validate(new ForwardOnlyStream(signed), oneByteLess));
+                Assert.Throws<MalformedPdfException>(() => validator.Validate(path, oneByteLess));
             }
             finally
             {
@@ -493,7 +572,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
                 // a stream that never ends; with claimsToBeShort it is seekable and says it holds 10 bytes
                 var stream = new EndlessStream(claimsToBeShort);
 
-                Assert.Throws<FormatException>(() => validator.Validate(stream, new PdfValidationOptions { MaxDocumentLength = limit }));
+                Assert.Throws<MalformedPdfException>(() => validator.Validate(stream, new PdfValidationOptions { MaxDocumentLength = limit }));
 
                 // the stream was not drained: at most the limit and one read buffer
                 Assert.InRange(stream.BytesGiven, limit, limit + 128 * 1024);
@@ -529,7 +608,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             {
                 var stream = new ClaimedLengthStream(3L * 1024 * 1024 * 1024);
 
-                Assert.Throws<FormatException>(() => validator.Validate(stream, new PdfValidationOptions { MaxDocumentLength = maxDocumentLength }));
+                Assert.Throws<MalformedPdfException>(() => validator.Validate(stream, new PdfValidationOptions { MaxDocumentLength = maxDocumentLength }));
             }
         }
 
@@ -614,107 +693,265 @@ namespace DevOnBike.Security.Tests.PdfSigning
             }
         }
 
-        /// <summary>Says it holds <paramref name="length"/> bytes and must never be read.</summary>
-        private sealed class ClaimedLengthStream(long length) : Stream
+        // The size rule asked only the key types it knew (RSA, EC) and let every other type through. A DSA key of 1024 bits
+        // with SHA-256 was a valid signature for the Bouncy Castle validator (the platform does not verify DSA in CMS).
+        [Theory]
+        [MemberData(nameof(Validators))]
+        public void Validate_Should_RefuseASignerKeyOfATypeThatThePolicyDoesNotKnow(IPdfSignatureValidator validator)
         {
-            public override bool CanRead => true;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", CmsForge.SignWithDsa);
 
-            public override bool CanSeek => true;
+            var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
 
-            public override bool CanWrite => false;
+            Assert.False(result.IsValid);
 
-            public override long Length => length;
-
-            public override long Position { get => 0; set => throw new NotSupportedException(); }
-
-            public override int Read(byte[] buffer, int offset, int count) =>
-                throw new InvalidOperationException("Test guard: the validator read a stream it had to refuse by its length.");
-
-            public override void Flush() { }
-
-            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-            public override void SetLength(long value) => throw new NotSupportedException();
-
-            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        }
-
-        /// <summary>Gives its bytes once, front to back, and cannot tell its length (a network stream).</summary>
-        private sealed class ForwardOnlyStream(byte[] content, bool claimsToSeek = false) : Stream
-        {
-            private int _position;
-
-            public override bool CanRead => true;
-
-            // with claimsToSeek it says it can seek, and then cannot tell its length
-            public override bool CanSeek => claimsToSeek;
-
-            public override bool CanWrite => false;
-
-            public override long Length => throw new NotSupportedException();
-
-            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-
-            public override int Read(byte[] buffer, int offset, int count)
+            if (validator is BouncyCastlePdfSignatureValidator)
             {
-                // short reads, as a socket gives them
-                var take = Math.Min(Math.Min(count, 1000), content.Length - _position);
+                // the signature itself is genuine: only the policy refuses it, and the opt-out takes the refusal away
+                Assert.True(result.IntegrityValid, string.Join("; ", result.Errors));
+                Assert.Contains(result.Errors, e => e.Contains("1.2.840.10040.4.1", StringComparison.Ordinal));
 
-                Array.Copy(content, _position, buffer, offset, take);
-                _position += take;
+                var lenient = new PdfValidationOptions { ValidateCertificateChain = false, AllowWeakAlgorithms = true };
 
-                return take;
+                Assert.True(Assert.Single(validator.Validate(forged, lenient)).IsValid);
             }
-
-            public override void Flush() { }
-
-            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-            public override void SetLength(long value) => throw new NotSupportedException();
-
-            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         }
 
-        /// <summary>
-        /// Never reaches its end. To keep a broken validator from eating the test machine's memory it throws (an
-        /// exception type the validator does not document) once far more was read than any limit used in these tests.
-        /// </summary>
-        private sealed class EndlessStream(bool claimsToBeShort) : Stream
+        [Fact]
+        public void KeyPolicy_Should_MeasureAnRsaKeyThatIsWrittenUnderThePssIdentifier()
         {
-            private const long Guard = 64L * 1024 * 1024;
+            // GetRSAPublicKey returns null for this identifier, so a rule that asks it alone accepts a key of any size
+            var small = AbstractPdfSignatureValidator.WeakKey(CmsForge.CertificateWithPssKey(1024), "The signer's");
 
-            public long BytesGiven { get; private set; }
+            Assert.NotNull(small);
+            Assert.Contains("1024 bits", small, StringComparison.Ordinal);
 
-            public override bool CanRead => true;
+            Assert.Null(AbstractPdfSignatureValidator.WeakKey(CmsForge.CertificateWithPssKey(2048), "The signer's"));
+            Assert.Null(AbstractPdfSignatureValidator.WeakKey(TestCertificates.Rsa, "The signer's"));
+            Assert.Null(AbstractPdfSignatureValidator.WeakKey(TestCertificates.Ecdsa, "The signer's"));
+            Assert.NotNull(AbstractPdfSignatureValidator.WeakKey(TestCertificates.CreateCustom("CN=Small", 1024), "The signer's"));
+        }
 
-            public override bool CanSeek => claimsToBeShort;
+        // ---------------------------------------------------------------- a key that costs the reader much
 
-            public override bool CanWrite => false;
+        internal static readonly string[] CostlyKeyNames =
+            ["RSA 16384", "RSA 8193", "RSA exponent 8191", "RSA-PSS 16384", "DSA 16384", "Diffie-Hellman 16384", "EC with a curve of its own"];
 
-            public override long Length => claimsToBeShort ? 10 : throw new NotSupportedException();
+        public static TheoryData<string> CostlyKeys() => new(CostlyKeyNames);
 
-            public override long Position { get => claimsToBeShort ? 0 : throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        /// <summary>A public key that a CMS library checks for seconds (the first, the fourth and the fifth) or that the bound refuses for its type or size.</summary>
+        internal static byte[] CostlyKey(string name) => name switch
+        {
+            "RSA 16384" => HostileKeys.Rsa(16384, 17),
+            "RSA 8193" => HostileKeys.Rsa(8193, 17),
+            "RSA exponent 8191" => HostileKeys.Rsa(8192, 8191),
+            "RSA-PSS 16384" => HostileKeys.Rsa(16384, 17, HostileKeys.RsaPssOid),
+            "DSA 16384" => HostileKeys.Dsa(16384, 16383),
+            "Diffie-Hellman 16384" => HostileKeys.DiffieHellman(16384),
+            "EC with a curve of its own" => HostileKeys.EcWithACurveOfItsOwn(),
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, null)
+        };
 
-            public override int Read(byte[] buffer, int offset, int count)
+        // The signer of a document chooses the key in its certificate, and a CMS library checks a key with arithmetic
+        // before it checks a signature: Bouncy Castle spent 4 to 9 seconds on one signature with such a key. The bound
+        // is applied first, in both validators, so the error is the one of the bound and not the one of a failed check
+        // (the key below cannot verify this signature, so a validator that verifies first reports another error).
+        [Theory]
+        [MemberData(nameof(CostlyKeys))]
+        public void Validate_Should_RefuseTheKeyOfASigner_BeforeACmsLibraryGetsIt(string name)
+        {
+            const string sha256 = "2.16.840.1.101.3.4.2.1";
+
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), new PdfSigningOptions
             {
-                if (BytesGiven > Guard)
+                Certificate = signer,
+                SigningTime = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
+                SignatureSize = 32768
+            });
+
+            var certificate = CmsForge.CertificateWithKey(signer, CostlyKey(name));
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached",
+                content => CmsForge.WithCertificate(CmsForge.SignWithDigest(content, signer, sha256), certificate));
+
+            using var loaded = X509CertificateLoader.LoadCertificate(certificate);
+
+            var expected = PublicKeyBounds.Error(loaded, "The signer's");
+
+            Assert.NotNull(expected);
+
+            // the option that accepts weak algorithms does not take the bound away: it is a bound on work
+            var lenient = new PdfValidationOptions { ValidateCertificateChain = false, AllowWeakAlgorithms = true };
+
+            foreach (var validator in BothValidators())
+            {
+                Assert.True(Assert.Single(validator.Validate(signed, lenient)).IsValid);
+
+                var result = Assert.Single(validator.Validate(forged, lenient));
+
+                Assert.False(result.IsValid);
+                Assert.False(result.IntegrityValid);
+                Assert.Contains(expected, result.Errors);
+
+                // The chain engine verifies with the key too, so it does not get the key either: the chain of this
+                // certificate, which is its own issuer and is trusted here, is not built.
+                var withChain = new PdfValidationOptions { AllowWeakAlgorithms = true, TrustedCertificates = [loaded] };
+                var chained = Assert.Single(validator.Validate(forged, withChain));
+
+                Assert.False(chained.IsValid);
+                Assert.False(chained.CertificateChainValid);
+                Assert.Contains($"Certificate chain: The chain is not built. {expected.Replace("The signer's", "The certificate's", StringComparison.Ordinal)}", chained.Errors);
+            }
+        }
+
+        [Fact]
+        public void ACertificateOfTheDocument_WhoseKeyTheBoundRefuses_Should_NotChangeAValidSignature()
+        {
+            // a genuine signature; the document also carries a certificate with a key that the bound refuses
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), new PdfSigningOptions { Certificate = signer, SignatureSize = 32768 });
+            var other = TestCertificates.CreateRsa("CN=Carried Along");
+            var carried = CmsForge.CertificateWithKey(other, HostileKeys.Rsa(16384, 17));
+            var options = new PdfValidationOptions { TrustedCertificates = [X509CertificateLoader.LoadCertificate(signer.RawData)] };
+
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", content =>
+            {
+                var cms = new SignedCms(new ContentInfo(content), detached: true);
+
+                cms.ComputeSignature(new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, signer));
+                cms.AddCertificate(X509CertificateLoader.LoadCertificate(carried));
+
+                return cms.Encode();
+            });
+
+            foreach (var validator in BothValidators())
+            {
+                // the signature stays valid: the carried certificate is not part of the chain, and it is left out
+                var result = Assert.Single(validator.Validate(forged, options));
+
+                Assert.True(result.IsValid, string.Join("; ", result.Errors));
+                Assert.True(result.CertificateChainValid);
+            }
+        }
+
+        // Both sub-filters are detached signatures. Where the structure also carries content, Bouncy Castle digests the
+        // bytes of the document and the platform digests the carried content and then the bytes of the document. So a
+        // signature of the signer over a longer message that ends with the bytes of a document was a valid signature of
+        // that document for the platform validator, and a signature that carried the whole document was valid for the
+        // Bouncy Castle validator only. With signed attributes the digest of the document is now ours for both, so the
+        // libraries differ only where the signature has none. The last two values say which library verifies the signature
+        // by itself: that is where the rule of the shared validator is the one thing that stops it.
+        [Theory]
+        [InlineData(true, true, false, false)]
+        [InlineData(true, false, true, false)]
+        [InlineData(false, true, true, true)]
+        [InlineData(false, false, false, true)]
+        public void Validate_Should_RefuseASignatureThatCarriesContentOfItsOwn(bool aLongerMessage, bool signedAttributes, bool platformVerifies, bool bouncyCastleVerifies)
+        {
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), new PdfSigningOptions { Certificate = signer, SignatureSize = 65536 });
+            var control = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithContentType(content, signer, DataOid, DataOid));
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", content =>
+            {
+                var carried = aLongerMessage ? "Pay to the bearer. "u8.ToArray() : content;
+                byte[] message = aLongerMessage ? [.. carried, .. content] : content;
+
+                return new SignedDataForge(signer)
                 {
-                    throw new InvalidOperationException("Test guard: the validator read far past its limit.");
-                }
+                    CarriedContent = carried,
+                    Attributes = signedAttributes ? [SignedDataForge.ContentTypeAttribute(), SignedDataForge.DigestAttribute(SHA256.HashData(message))] : null
+                }.Create(message);
+            });
 
-                Array.Fill(buffer, (byte)'%', offset, count);
-                BytesGiven += count;
+            foreach (var validator in BothValidators())
+            {
+                Assert.True(Assert.Single(validator.Validate(control, TestPdf.IntegrityOnly)).IsValid);
 
-                return count;
+                var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.False(result.IsValid, validator.GetType().Name);
+                Assert.False(result.IntegrityValid);
+
+                var verifies = validator is MicrosoftPdfSignatureValidator ? platformVerifies : bouncyCastleVerifies;
+
+                Assert.Equal(verifies, result.Errors.Contains("The signature carries content of its own; the signature of a document is detached."));
             }
+        }
 
-            public override void Flush() { }
+        // ---------------------------------------------------------------- a signature of another protocol
 
-            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        private const string DataOid = "1.2.840.113549.1.7.1";
+        private const string TstInfoOid = "1.2.840.113549.1.9.16.1.4";
+        private const string AuthenticodeOid = "1.3.6.1.4.1.311.2.1.4";
 
-            public override void SetLength(long value) => throw new NotSupportedException();
+        // A key signs for several protocols, and each CMS signature states what its content is. Neither validator asked:
+        // a genuine signature over the bytes of the document whose content type was that of a time-stamp token or of a
+        // signed program was a valid signature of the document. The field is outside the signature and the attribute is
+        // inside; the platform does not compare them, so the rule reads both.
+        [Theory]
+        [InlineData(TstInfoOid, TstInfoOid)]
+        [InlineData(AuthenticodeOid, AuthenticodeOid)]
+        [InlineData(DataOid, TstInfoOid)]
+        [InlineData(TstInfoOid, DataOid)]
+        public void Validate_Should_RefuseASignatureOverAnotherContentTypeThanData(string fieldOid, string signedOid)
+        {
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
 
-            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            byte[] Forge(string field, string attribute) =>
+                ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithContentType(content, signer, field, attribute));
+
+            var control = Forge(DataOid, DataOid);
+            var forged = Forge(fieldOid, signedOid);
+            var other = fieldOid == DataOid ? signedOid : fieldOid;
+
+            foreach (var validator in BothValidators())
+            {
+                // control: the same forge with the content type of a document is a valid signature
+                var genuine = Assert.Single(validator.Validate(control, TestPdf.IntegrityOnly));
+
+                Assert.True(genuine.IsValid, string.Join("; ", genuine.Errors));
+
+                var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.False(result.IsValid);
+                Assert.False(result.IntegrityValid);
+
+                // Bouncy Castle refuses a field that differs from the attribute by itself; in every other case the
+                // signature verifies, and only the rule of the shared validator refuses it
+                if (fieldOid == signedOid || validator is MicrosoftPdfSignatureValidator)
+                {
+                    Assert.Contains(result.Errors, e => e.Contains(other, StringComparison.Ordinal) && e.Contains($"data ({DataOid})", StringComparison.Ordinal));
+                }
+            }
+        }
+
+        // CMS requires the content-type attribute wherever a signature has signed attributes. The platform verifies a
+        // signature without it, and then nothing that the signature covers says what the content is.
+        [Fact]
+        public void Validate_Should_RefuseSignedAttributesThatNameNoContentType()
+        {
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+            var control = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithContentType(content, signer, DataOid, DataOid));
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithoutContentTypeAttribute(content, signer));
+
+            foreach (var validator in BothValidators())
+            {
+                Assert.True(Assert.Single(validator.Validate(control, TestPdf.IntegrityOnly)).IsValid);
+
+                var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.False(result.IsValid, validator.GetType().Name);
+                Assert.False(result.IntegrityValid);
+
+                // Bouncy Castle refuses such a signature by itself; for the platform the rule of the shared validator does
+                if (validator is MicrosoftPdfSignatureValidator)
+                {
+                    Assert.Contains("The signed attributes do not name a content type.", result.Errors);
+                }
+            }
         }
 
         /// <summary>
@@ -722,7 +959,205 @@ namespace DevOnBike.Security.Tests.PdfSigning
         /// <paramref name="digestOid"/> through <see cref="SignedCms"/> (which can do what the library's signers refuse to do),
         /// optionally switching the sub-filter (same length, so the byte ranges stay valid).
         /// </summary>
-        private static byte[] ReSign(byte[] signed, string subFilter, X509Certificate2 certificate, string digestOid)
+        private static byte[] ReSign(byte[] signed, string subFilter, X509Certificate2 certificate, string digestOid) =>
+            ReplaceSignature(signed, subFilter, content =>
+            {
+                var cms = new SignedCms(new ContentInfo(content), detached: true);
+
+                cms.ComputeSignature(new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, certificate) { DigestAlgorithm = new Oid(digestOid) });
+
+                return cms.Encode();
+            });
+
+        // The signingCertificate attribute is signed, and it names the certificate that the signer meant. A signature
+        // whose attribute names another certificate, or cannot be read, is not the signature of the certificate that
+        // verified it. Each row is a genuine signature with one such attribute, and the control is the same signature
+        // with the right hash: nothing but the check of the attribute can tell the two apart.
+        [Theory]
+        [InlineData(true, "another certificate", null, "The signingCertificate attribute does not match the certificate the signature was verified with.")]
+        [InlineData(false, "another certificate", null, "The signingCertificate attribute does not match the certificate the signature was verified with.")]
+        [InlineData(true, "version 2 under SHA-1", "1.3.14.3.2.26", "The signingCertificate attribute could not be checked:")]
+        [InlineData(true, "no certificate at all", null, "The signingCertificate attribute could not be checked:")]
+        [InlineData(false, "no certificate at all", null, "The signingCertificate attribute could not be checked:")]
+        public void Validate_Should_RefuseASignatureWhoseSigningCertificateAttributeDoesNotNameItsSigner(bool version2, string what, string hashOid, string expected)
+        {
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), new PdfSigningOptions { Certificate = signer, SignatureSize = 65536 });
+            var right = version2 ? SHA256.HashData(signer.RawData) : SHA1.HashData(signer.RawData);
+
+            var named = what switch
+            {
+                "another certificate" => right.Select((b, i) => i == 0 ? (byte)(b ^ 1) : b).ToArray(),
+                "version 2 under SHA-1" => SHA1.HashData(signer.RawData),
+                _ => null
+            };
+
+            var control = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithSigningCertificate(content, signer, version2, right));
+            var forged = ReplaceSignature(signed, "/adbe.pkcs7.detached", content => CmsForge.SignWithSigningCertificate(content, signer, version2, named, hashOid));
+
+            foreach (var validator in BothValidators())
+            {
+                Assert.True(Assert.Single(validator.Validate(control, TestPdf.IntegrityOnly)).IsValid, validator.GetType().Name);
+
+                var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.False(result.IsValid, validator.GetType().Name);
+                Assert.False(result.IntegrityValid);
+                Assert.Contains(result.Errors, e => e.StartsWith(expected, StringComparison.Ordinal));
+            }
+        }
+
+        // The outer ContentInfo of a signature says what the structure is. It is outside the signature, so everybody can
+        // write another type there. Bouncy Castle reads the structure as signed data whatever the field says, and the
+        // platform refuses it: one file, two answers. The shared validator requires id-signedData.
+        [Theory]
+        [InlineData("1.2.840.113549.1.7.1")]        // id-data
+        [InlineData("1.2.840.113549.1.7.3")]        // id-envelopedData
+        [InlineData("1.2.840.113549.1.9.16.1.4")]   // id-ct-TSTInfo
+        public void Validate_Should_RefuseASignatureWhoseStructureDoesNotSayThatItIsSignedData(string outerContentType)
+        {
+            const string signedData = "1.2.840.113549.1.7.2";
+
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), new PdfSigningOptions { Certificate = signer, SignatureSize = 65536 });
+
+            byte[] Forge(string type) => ReplaceSignature(signed, "/adbe.pkcs7.detached", content =>
+            {
+                var cms = new SignedCms(new ContentInfo(content), detached: true);
+
+                cms.ComputeSignature(new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, signer));
+
+                return CmsForge.WithOuterContentType(cms.Encode(), type);
+            });
+
+            var control = Forge(signedData);
+            var forged = Forge(outerContentType);
+
+            foreach (var validator in BothValidators())
+            {
+                Assert.True(Assert.Single(validator.Validate(control, TestPdf.IntegrityOnly)).IsValid, validator.GetType().Name);
+
+                var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.False(result.IsValid, validator.GetType().Name);
+                Assert.False(result.IntegrityValid, validator.GetType().Name);
+
+                // the platform refuses the structure when it decodes it; for Bouncy Castle the rule of the shared validator does
+                if (validator is BouncyCastlePdfSignatureValidator)
+                {
+                    Assert.Contains($"The signature is not CMS signed data ({signedData}): its structure states the type {outerContentType}.", result.Errors);
+                }
+            }
+        }
+
+        // The name of the sub-filter comes from the document, and a name token of PDF ends only at white space or at
+        // a delimiter: its sender can put control characters into it. The error that repeats the name is one line.
+        [Fact]
+        public void Validate_Should_NotRepeatControlCharactersOfASubFilterName_InItsError()
+        {
+            const string name = "/x\u0085forged\u001Bc\u000B\u007Fyyyyyyy";
+
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+            var forged = Latin1(Encoding.Latin1.GetString(signed).Replace("/adbe.pkcs7.detached", name, StringComparison.Ordinal));
+
+            Assert.Equal("/adbe.pkcs7.detached".Length, name.Length);
+            Assert.NotEqual(signed, forged);
+
+            foreach (var validator in BothValidators())
+            {
+                var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.False(result.IsValid);
+                Assert.Contains("The signature format '/x' is not supported (only adbe.pkcs7.detached and ETSI.CAdES.detached).", result.Errors);
+                Assert.All(result.Errors, error => Assert.DoesNotContain(error, char.IsControl));
+            }
+        }
+
+        // The scanner gives "not there" as null, and then it has not moved: the caller reads the same bytes as
+        // something else. A reference is no direct integer, and an integer before "obj" is no reference.
+        [Fact]
+        public void Scanner_Should_NotMove_WhenTheValueIsNotThere()
+        {
+            var reference = new PdfScanner(Latin1("12 0 R 7"), 0);
+
+            Assert.Null(reference.ReadDirectInt());
+            Assert.Equal(0, reference.Position);
+            Assert.True(reference.ReadRef() is { Number: 12, Generation: 0 });
+            Assert.Equal(7, reference.ReadDirectInt());
+
+            var header = new PdfScanner(Latin1("12 0 obj"), 0);
+
+            Assert.Null(header.ReadRef());
+            Assert.Equal(0, header.Position);
+            Assert.Equal(12, header.ReadDirectInt());
+            Assert.Equal(0, header.ReadDirectInt());
+            Assert.Null(header.ReadInt());
+
+            var name = new PdfScanner(Latin1("/Name 3"), 0);
+
+            Assert.Null(name.ReadInt());
+            Assert.Null(name.ReadDirectInt());
+            Assert.Null(name.ReadRef());
+            Assert.Equal(0, name.Position);
+        }
+
+        // An entry that is there and is no offset is an error of the document, not an entry that is absent.
+        [Theory]
+        [InlineData("/Prev null")]
+        [InlineData("/Prev 1 0 R")]
+        [InlineData("/Prev 0")]
+        [InlineData("/Prev (12)")]
+        public void Parser_Should_RefuseAPrevEntryThatIsNoOffset(string entry)
+        {
+            var updated = Encoding.Latin1.GetString(TestPdf.WithUpdatedPage(TestPdf.Create(), "/Rotate 90"));
+            var genuine = Assert.Single(Regex.Matches(updated, @"/Prev \d+"));
+
+            // control: the chain of the document is read
+            Assert.Contains("/Rotate 90", PdfStructure.Parse(Latin1(updated)).FindFirstPage(new PdfRef(2, 0)).Dictionary.Text());
+
+            var forged = Latin1(updated.Remove(genuine.Index, genuine.Length).Insert(genuine.Index, entry));
+
+            Assert.Equal("Malformed PDF: invalid /Prev offset.", Assert.Throws<MalformedPdfException>(() => PdfStructure.Parse(forged)).Message);
+        }
+
+        [Fact]
+        public void Parser_Should_RefuseAnXRefStmEntryOfZero()
+        {
+            var hybrid = Encoding.Latin1.GetString(TestPdf.CreateHybrid());
+            var genuine = Assert.Single(Regex.Matches(hybrid, @"/XRefStm \d+"));
+            var forged = Latin1(hybrid.Remove(genuine.Index, genuine.Length).Insert(genuine.Index, "/XRefStm 0"));
+
+            Assert.Equal("Malformed PDF: invalid /XRefStm offset.", Assert.Throws<MalformedPdfException>(() => PdfStructure.Parse(forged)).Message);
+        }
+
+        // /Colors, /BitsPerComponent and /Columns with the value 0 are read as their defaults (1, 8 and 1), as an
+        // entry that is absent: the table of such a document is the table of the genuine one.
+        [Fact]
+        public void Parser_Should_ReadAZeroInTheDecodeParameters_AsTheDefault()
+        {
+            const string parameters = "/Predictor 12 /Columns 7 >>";
+
+            var genuine = Encoding.Latin1.GetString(TestPdf.CreateWithXrefStream());
+
+            Assert.Single(Regex.Matches(genuine, Regex.Escape(parameters)));
+
+            var expected = PdfStructure.Parse(Latin1(genuine));
+            var actual = PdfStructure.Parse(Latin1(genuine.Replace(parameters, "/Predictor 12 /Columns 7 /Colors 0 /BitsPerComponent 0 >>", StringComparison.Ordinal)));
+
+            Assert.Equal(expected.Size, actual.Size);
+            Assert.Equal(expected.Root, actual.Root);
+
+            for (var number = 1; number < expected.Size - 1; number++)
+            {
+                Assert.Equal(expected.ReadObject(new PdfRef(number, 0)).Dictionary.Text(), actual.ReadObject(new PdfRef(number, 0)).Dictionary.Text());
+            }
+        }
+
+        /// <summary>
+        /// Replaces the signature of an already signed document with the CMS that <paramref name="createCms"/> makes over the
+        /// signed bytes, optionally switching the sub-filter (same length, so the byte ranges stay valid).
+        /// </summary>
+        private static byte[] ReplaceSignature(byte[] signed, string subFilter, Func<byte[], byte[]> createCms)
         {
             Assert.Equal("/adbe.pkcs7.detached".Length, subFilter.Length);
 
@@ -737,11 +1172,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Buffer.BlockCopy(forged, 0, content, 0, gapStart);
             Buffer.BlockCopy(forged, gapEnd, content, gapStart, tail);
 
-            var cms = new SignedCms(new ContentInfo(content), detached: true);
-
-            cms.ComputeSignature(new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, certificate) { DigestAlgorithm = new Oid(digestOid) });
-
-            var hex = Convert.ToHexString(cms.Encode()).PadRight(gapEnd - gapStart - 2, '0');
+            var hex = Convert.ToHexString(createCms(content)).PadRight(gapEnd - gapStart - 2, '0');
 
             Assert.Equal(gapEnd - gapStart - 2, hex.Length);
             Latin1(hex).CopyTo(forged, gapStart + 1);
@@ -798,17 +1229,14 @@ namespace DevOnBike.Security.Tests.PdfSigning
         [Fact]
         public void Validate_Should_NotLetOneFieldTreeBeWalkedOverAndOverAgain()
         {
-            // a field whose /Kids is a 100 000 entry array of references to itself: parsed once, not once per entry
+            // a field whose /Kids is a 100 000 entry array of references to itself: parsed once, not once per entry. No clock:
+            // a second walk over the array lists too many fields or spends the budget, and both refuse the document
             var kids = "[" + string.Join(' ', Enumerable.Repeat("5 0 R", 100_000)) + "]";
             var pdf = TestPdf.Create(catalogExtras: "/AcroForm << /Fields [5 0 R] >>", extraObjects: ["<< /FT /Sig /T (a) /Kids 6 0 R >>", kids]);
 
             foreach (var validator in BothValidators())
             {
-                var stopwatch = Stopwatch.StartNew();
-
-                validator.Validate(pdf);
-
-                Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(3), $"took {stopwatch.Elapsed}");
+                Assert.Empty(validator.Validate(pdf));
             }
         }
 
@@ -885,7 +1313,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             if (refused)
             {
-                Assert.Throws<NotSupportedException>(() => new MicrosoftPdfSigner().Sign(pdf, Options()));
+                Assert.Throws<UnsupportedPdfException>(() => new MicrosoftPdfSigner().Sign(pdf, Options()));
             }
             else
             {
@@ -1001,7 +1429,7 @@ namespace DevOnBike.Security.Tests.PdfSigning
             {
                 action();
             }
-            catch (Exception exception) when (exception is FormatException or NotSupportedException)
+            catch (Exception exception) when (exception is MalformedPdfException or UnsupportedPdfException)
             {
                 // the documented ways to say "this is not a document I can work with"
             }

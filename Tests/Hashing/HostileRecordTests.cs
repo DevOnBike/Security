@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using DevOnBike.Heimdall.Exceptions;
 using DevOnBike.Heimdall.Hashing;
 using DevOnBike.Heimdall.Randomization;
 using Microsoft.Extensions.Options;
@@ -146,6 +147,31 @@ namespace DevOnBike.Security.Tests.Hashing
             Assert.True(Pbkdf2().Verify(Password, record.Replace(iterations, "1000")));
         }
 
+        // A record states its three costs, and a record that lacks one of them is not a record with a default:
+        // the field that is missing here has the value that the hasher would use, so only the parser can refuse it.
+        [Theory]
+        [InlineData("m")]
+        [InlineData("t")]
+        [InlineData("p")]
+        public void Argon2_Should_RefuseARecordThatLacksOneOfItsCosts(string field)
+        {
+            var hasher = Argon2();
+            var record = hasher.Hash(Password);
+            var costs = System.Text.RegularExpressions.Regex.Match(record, @"m=\d+,t=\d+,p=\d+").Value;
+            var parts = costs.Split(',');
+
+            Assert.Equal(3, parts.Length);
+            Assert.True(hasher.Verify(Password, record));
+
+            var without = string.Join(",", parts.Where(x => !x.StartsWith(field + "=", StringComparison.Ordinal)));
+            var renamed = costs.Replace(field + "=", "x=", StringComparison.Ordinal);
+            var empty = string.Join(",", parts.Select(x => x.StartsWith(field + "=", StringComparison.Ordinal) ? field + "=" : x));
+
+            Assert.False(hasher.Verify(Password, record.Replace(costs, without, StringComparison.Ordinal)));
+            Assert.False(hasher.Verify(Password, record.Replace(costs, renamed, StringComparison.Ordinal)));
+            Assert.False(hasher.Verify(Password, record.Replace(costs, empty, StringComparison.Ordinal)));
+        }
+
         [Fact]
         public void Options_Should_BeCheckedAgainWhenHashing()
         {
@@ -208,7 +234,7 @@ namespace DevOnBike.Security.Tests.Hashing
             Assert.NotNull(Pbkdf2(o => o.Delimiter = ':'));
             Assert.Throws<ArgumentException>(() => Pbkdf2(o => o.MaxHashSizeOnVerify = 100_000));
 
-            Assert.Throws<NotSupportedException>(() => new Pbkdf2PasswordHasher(Options.Create(new PasswordHasherOptions()), HashAlgorithmName.MD5, new DefaultRandom()));
+            Assert.Throws<UnsupportedAlgorithmException>(() => new Pbkdf2PasswordHasher(Options.Create(new PasswordHasherOptions()), HashAlgorithmName.MD5, new DefaultRandom()));
             Assert.Throws<ArgumentNullException>(() => new Pbkdf2PasswordHasher(null, HashAlgorithmName.SHA256, new DefaultRandom()));
             Assert.Throws<ArgumentNullException>(() => new Pbkdf2PasswordHasher(Options.Create(new PasswordHasherOptions()), HashAlgorithmName.SHA256, null));
         }
@@ -336,14 +362,6 @@ namespace DevOnBike.Security.Tests.Hashing
         {
             Assert.NotNull(new Argon2idPasswordHasher(new DefaultRandom()));
             Assert.NotNull(Argon2(o => { o.MemoryKb = 65_536; o.Iterations = 3; o.Parallelism = 4; }));
-        }
-
-        /// <summary>Behaves normally until <see cref="Armed"/>, then every read throws a non-parse exception.</summary>
-        private sealed class ArmedOptions<T>(T value) : IOptions<T> where T : class
-        {
-            public bool Armed { get; set; }
-
-            public T Value => Armed ? throw new InvalidOperationException("simulated failure") : value;
         }
     }
 }

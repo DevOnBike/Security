@@ -12,9 +12,113 @@ Status of this file:
   ([01-scope-and-role.md](01-scope-and-role.md), sections 4.9 and 7). Where
   this file says "manufacturer", it names the role of Annex II, not a fact.
 - It makes no statement that the product meets the regulation.
-- It describes version 11.2.0, which is not released. Statements about
-  behaviour are true for that version; older versions differ (item 5,
-  point 15).
+- It describes version 11.2.0, which was released on 2026-12-22 (corrected
+  on 2027-01-01; the file said "not released"). Statements about behaviour
+  are true for that version; older versions differ (item 5, point 15).
+- It does not describe 11.3.0. The fixes of the register entries
+  HEIM-2027-001 to HEIM-2027-003 are in the working tree of branch
+  `cra-file` and are not released. They change limits and defaults that
+  items 5 and 8 describe (`CHANGELOG.md`, section 11.3.0, "Read before you
+  update"). This file is to be updated after the merge.
+  Corrected on 2027-01-02: the fixes are committed on that branch since
+  2027-01-01 (commit `dc8c2ef`, pull request #14); they are not merged and
+  not released.
+- State on 2027-01-02 for 11.3.0, in the working tree of branch `cra-file`
+  (uncommitted on 2027-01-02, not released). Two things in it concern a
+  user, and this file does not describe them in its items:
+  - A breaking source change in a minor version. `SafeByteArray` and
+    `SafeByteSpan` move from the namespace `DevOnBike.Heimdall` to
+    `DevOnBike.Heimdall.Primitives` (owner's decision of 2027-01-02). Code
+    that names one of them does not compile until it has `using
+    DevOnBike.Heimdall.Primitives;`, and an assembly that was compiled
+    against 11.2.0 and uses one of them must be compiled again. Code that
+    gives its keys as `ISecret` and does not name the two types needs no
+    change. The user reads it in `CHANGELOG.md`, section 11.3.0, first point
+    of "Read before you update", and in the release notes of the package
+    (item 8(c) below).
+  - New public classes that hold a key between two uses: `SecretVault` with
+    `SealedSecret` (`ProtectedSecret` was the third until the owner made it
+    internal later on 2027-01-02). They have
+    limits that the user must read before relying on them. They are in the
+    comments of the classes, in `CHANGELOG.md`, section 11.3.0, "Added", and
+    in `Sources/Main/Primitives/README.md`. Item 5 has no point for them.
+- State later on 2027-01-02 for 11.3.0, also in the working tree and
+  uncommitted: the fixes of four findings of the security review before
+  that version
+  ([registers/security-reviews.md](registers/security-reviews.md),
+  section 1.11). They add conditions that a user of PDF validation, of the
+  time-stamp clients and of the hybrid schemes must know, and the items of
+  this file do not have them. Source of each: `CHANGELOG.md`, section
+  11.3.0, "Read before you update", and the code named here.
+  - Bounds on a key from outside (`Sources/Main/PdfSigning/PublicKeyBounds.cs`,
+    limits in `Sources/Main/PdfSigning/PdfLimits.cs`). Both PDF validators
+    and both time-stamp clients refuse the key of a signer or of a
+    time-stamp authority before they verify with it, when it is an RSA key
+    with a modulus above 8192 bits or a public exponent above 256 bits, a
+    DSA key with primes above 3072 and 256 bits, or a key of a type that
+    is not on the list of that class (RSA, also under the RSASSA-PSS
+    identifier, EC, Ed25519, Ed448, ML-DSA, SLH-DSA, DSA). A validator
+    reports such a signature as not valid, with the reason; a client
+    raises `CryptographicException`. The bounds are not an option:
+    `PdfValidationOptions.AllowWeakAlgorithms` does not turn them off. A
+    document or an authority with a larger key, which 11.2.0 accepted, is
+    refused.
+    Added later still on 2027-01-02, after the review of the fixes: an EC
+    key passes only when it names its curve; a key that states the numbers
+    of a curve of its own is refused. The chain of a certificate with a
+    refused key is not built (`CertificateChainValid` is false), and a
+    certificate with such a key that the document carries is not given to
+    the chain engine. More exact for the result: for the key of a signer
+    the validators report `IntegrityValid` as false; for the key of a
+    time-stamp authority they report the time stamp as not valid, so
+    `IsValid` is false while `IntegrityValid` stays true (`CHANGELOG.md`,
+    the same section).
+  - What stays after it, as `CHANGELOG.md` states (corrected later on
+    2027-01-02; until then this point gave half a second for each
+    signature, and no sum): the RSA keys of one document have a limit
+    together, 108 keys of 4096 bits or 13 of 8192 bits. They cost the
+    Bouncy Castle classes about 8 seconds of processor time (108 keys of
+    4096 bits). A document above the limit is refused with
+    `MalformedPdfException`.
+  - The content type of a PDF signature. Validation refuses a signature
+    whose CMS content type is not `id-data`, in the structure and in the
+    signed attribute (`ContentTypeError` in
+    `Sources/Main/PdfSigning/AbstractPdfSignatureValidator.cs`). No option
+    turns it off.
+    Added later still on 2027-01-02: the same rule refuses a signature
+    that has signed attributes and no content-type attribute among them,
+    and a signature whose CMS structure carries content of its own (both
+    sub-filters that the validators read are detached signatures). The
+    second case is a security fix for the released 11.2.0, register entry
+    HEIM-2027-006: until 11.3.0 is released, the validators of 11.2.0
+    accept such signatures, each one kind of them (`CHANGELOG.md`, section
+    11.3.0, "Security").
+  - Hybrid decryption (`HybridDecryptor`, `PqcEnvelopedCryptoService`)
+    refuses a ciphertext whose ephemeral key is written under another
+    algorithm identifier than that of the recipient's key type
+    (`Sources/Main/PostQuantumCryptography/HybridKeyAgreement.cs`). The
+    exception type is `CryptographicException`, as before.
+    More exact since later that day: an X25519 recipient reads `id-X25519`;
+    an EC recipient reads `id-ecPublicKey` and three GOST R 34.10
+    identifiers. The parameters of an EC key in that place are not
+    checked.
+  - No independent review of these fixes is complete on 2027-01-02
+    ([GAPS.md](GAPS.md), item G-II-3, sub-point j), so these points
+    describe code that can still change before the release.
+    Corrected later still that day: a review by reading is complete, and
+    the code changed after it, as the additions above say. The attacker's
+    pass is not made, and the later form was read by no independent
+    party; the last sentence stands.
+- Native AOT, state on 2027-01-02. The library was published with Native
+  AOT once, by hand, on two systems; root `README.md`, section "Native
+  AOT", says what was measured and what was not run (macOS, Linux with the
+  GNU C library, Arm64, the test suite as an AOT program). No CI job
+  repeats it, and the project file does not set `IsAotCompatible`, so this
+  is a measurement and not a statement of support. One limit from that
+  section concerns a user with and without AOT: in a program that sets
+  `InvariantGlobalization`, the text of a visible PDF signature loses each
+  letter that has a mark; the signature stays valid. Item 5 has no point
+  for it.
 - Each item names its source. Where a value is not known, the item says so.
 
 Items are named by their number and a short neutral label; the wording of the
@@ -32,8 +136,10 @@ legal text is not reproduced.
 | This file | All items of Annex II in one place |
 
 The links from the package to `SECURITY.md`, to this file and to
-`CHANGELOG.md` point to the default branch. They work only after this
-branch is merged; `CHANGELOG.md` is not on `master` today.
+`CHANGELOG.md` point to the default branch. Corrected on 2027-01-01: the
+branch was merged on 2026-12-22, and the three files are on `master` since
+commit `7a10fc7` (`git ls-tree origin/master`). The links themselves were
+not opened for this file.
 
 ## Item 1: manufacturer and contact
 
@@ -57,8 +163,10 @@ name, the city and the e-mail address.
 
 Two means of contact exist now: a web form and an e-mail address (Art. 13(17)
 asks for a choice of means that is not limited to automated tools). Limits:
-one person reads both; the mailbox was not tested for this file; `SECURITY.md`
-is on this branch only until the merge. No report has arrived through either.
+one person reads both; the mailbox was not tested for this file. `SECURITY.md`
+is on the default branch since 2026-12-22 (corrected on 2027-01-01). No
+report has arrived through the form (read on 2027-01-01); the mailbox was
+not read.
 
 ## Item 3: identification of the product
 
@@ -104,7 +212,9 @@ on Bouncy Castle (`BouncyCastle*`).
 - No storage, no telemetry, no log
   ([03-annex-I-mapping.md](03-annex-I-mapping.md), Part I, point (2)(g)).
 - Key material is held in buffers that are zeroed after use
-  (`Sources/Main/SafeByteArray.cs`).
+  (`Sources/Main/Primitives/SafeByteArray.cs`; the path is that of branch
+  `cra-file`, and in 11.2.0 the file is `Sources/Main/SafeByteArray.cs` and
+  the type is in the namespace `DevOnBike.Heimdall`).
 - Parsers of data from outside have fixed resource limits and report malformed
   input with documented exception types (`Sources/Main/PdfSigning/PdfLimits.cs`;
   [02-risk-assessment.md](02-risk-assessment.md), sections 6.2 and 6.3).
@@ -152,6 +262,10 @@ and the evidence are.
    `FormatException`. The default is 256 MiB, which is large for a server
    that takes uploads: set it to the largest document the application
    expects, and limit how many documents are validated at once. (P2-1)
+   In 11.1.0 and 11.2.0 a small document can cost much processor time and
+   memory too (HEIM-2027-007), and this setting does not stop it: validate
+   documents from others in a process that has limits of its own until
+   11.3.0 is released.
 7. **One key, one context.** The AEAD interfaces take no associated data. A
    ciphertext made for one purpose can be presented for another purpose under
    the same key. Use a separate key for each purpose. (P8-3)
@@ -241,8 +355,9 @@ Point 18 is stated in the class summaries of
 package (`Sources/Main/README.md`), since commit `d00ce82`. The condition
 on a key derivation function of the caller is in this file only.
 
-These changes, and the changes behind points 2 and 6, are in commit `49fa812`
-on this branch. They are not released. The readme inside the package
+These changes, and the changes behind points 2 and 6, are in commit `49fa812`.
+They are released in 11.2.0 since 2026-12-22 (corrected on 2027-01-01). The
+readme inside the package
 (`Sources/Main/README.md`) does not repeat the list; it links to this file.
 
 ## Item 6: internet address of the EU declaration of conformity
@@ -262,8 +377,9 @@ is an unsigned template.
 | Which version gets the fix | The latest version of the 11.x line | The same |
 
 The 10.x line is not supported: no 10.x version has the fixes of
-HEIM-2026-002 and none will be released. Version 11.2.0 is not released on
-2026-12-22. How much the public API changed between 10.x and 11.x was not
+HEIM-2026-002 and none will be released. Version 11.2.0 is on nuget.org
+since 2026-12-22 (corrected on 2027-01-01). The 10.x versions are not marked
+as deprecated on nuget.org on 2027-01-01. How much the public API changed between 10.x and 11.x was not
 checked, so a move can need changes in the application. The owner set these
 values as a public statement of intent while the manufacturer role is not
 active ([09-support-period.md](09-support-period.md)).
@@ -341,9 +457,35 @@ in the application and releases the application again.
 3. To update: `dotnet add package DevOnBike.Heimdall` installs the latest
    version; or set the version in the project file.
 
-No advisory is published yet, and step 1 has not been used. The changelog
-and the release notes of 11.2.0 are written and not published: the version
-is not released.
+No advisory is published (read on 2027-01-01), and no version is marked as
+deprecated on nuget.org, so a user learns about the fixes of 11.2.0 only
+from the changelog, the release notes and the release page. Corrected on
+2027-01-01: the changelog and the release notes of 11.2.0 are published with
+the version, which is released since 2026-12-22.
+
+State on 2027-01-02 for the next version, 11.3.0 (not released; this part of
+it is uncommitted on 2027-01-02). The fixes of the register entries
+HEIM-2027-001 to HEIM-2027-003 are in that version and in no other. For an
+application whose code names `SafeByteArray` or `SafeByteSpan`, step 3 is
+then not enough: the code needs `using DevOnBike.Heimdall.Primitives;` and a
+new compile before the update builds ("Status of this file"). An application
+that does not name the two types updates as the steps say. Calls that 11.3.0
+refuses and 11.2.0 accepted are listed in `CHANGELOG.md`, section 11.3.0,
+"Read before you update".
+
+Added later on 2027-01-02: that list grew by three points (a large key or a
+key of another type in PDF validation and in the time-stamp clients, the
+content type of a PDF signature, the type of the ephemeral key in hybrid
+decryption; "Status of this file"). The fixes of the register entries
+HEIM-2027-004 and HEIM-2027-005 are in 11.3.0 and in no other version. A
+user who validates documents that are signed with an RSA key above 8192
+bits gets "not valid" after the update, and no option brings the earlier
+answer back.
+
+Added later still on 2027-01-02: the list has one more point, a signature
+that carries content of its own, and the point on keys also names an EC
+key that does not name its curve. The fix of register entry HEIM-2027-006
+is in 11.3.0 and in no other version.
 
 ### 8(d) Secure decommissioning; removal of user data
 
@@ -377,35 +519,52 @@ the documents above and on its own checks.
 
 ## Item 9: where the SBOM can be accessed
 
-From the first release made with the new pipeline: the files
+From the first release made with the new pipeline, 11.2.0: the files
 `sbom-net10.0.cdx.json` and `sbom-net11.0.cdx.json` among the assets of the
 GitHub release `v<version>` ([evidence/README.md](evidence/README.md),
-section 2). No SBOM exists for the versions released so far.
+section 2). For 11.2.0 they are at
+`https://github.com/DevOnBike/Security/releases/tag/v11.2.0` (read on
+2027-01-01). No SBOM exists for the versions before 11.2.0.
 
 ## Gaps of this file
 
 - Item 1: the address is a city only; a full postal address is missing. The
   name and the legal form are the owner's statements and were not verified.
-- Item 5: the changes behind points 2 and 6, and the documentation comments
-  for points 1, 6, 7, 9 and 14, are not released (commit `49fa812`). Point 18
-  is not released either (commits `886797c` and `d00ce82`); its condition on
-  a key derivation function of the caller is not in the documentation
-  comments, in `README.md` or in `CHANGELOG.md`. Release notes for 11.2.0
-  are written (`CHANGELOG.md`, `PackageReleaseNotes`; commit `7b4204e`) and
-  reach a user only with the release and the merge. The
+- Item 5, corrected on 2027-01-01: the changes behind points 2 and 6, the
+  documentation comments for points 1, 6, 7, 9 and 14 (commit `49fa812`) and
+  point 18 (commits `886797c` and `d00ce82`) are released in 11.2.0. The
+  condition of point 18 on a key derivation function of the caller is not in
+  the documentation comments, in `README.md` or in `CHANGELOG.md`. The
+  release notes for 11.2.0 (`CHANGELOG.md`, `PackageReleaseNotes`; commit
+  `7b4204e`) are published with the release. Not in this file: the limits
+  and defaults that the fixes of HEIM-2027-001 to HEIM-2027-003 change in
+  11.3.0, which is not released (see "Status of this file"). Also not in
+  the items, since 2027-01-02: the change of namespace of `SafeByteArray`
+  and `SafeByteSpan` in 11.3.0 (item 8 has it only as a dated note under
+  8(c)), and the limits of the new classes `SecretVault`
+  and `SealedSecret` (item 5 has no point for them; point 17 describes
+  11.2.0). Also not in the items, since later that day: the key bounds,
+  the content type rule and the rule on the ephemeral key that the fixes of
+  2027-01-02 add, and the limit of a visible signature with
+  `InvariantGlobalization` ("Status of this file" has all four as dated
+  notes). Item 5 also has no point that tells a user of the released
+  11.2.0 about register entry HEIM-2027-006. The
   conditions do not cover the seven
   deferred findings of the key and signature tests
   ([02-risk-assessment.md](02-risk-assessment.md), section 6.24;
   `docs/hardening-plan.md`): the owner has not decided which of them becomes
   a condition of use.
 - Item 6: no declaration exists.
-- Item 7: the release of 11.2.0, which users of 10.x are sent to, has no
-  date. Since commit `433026d` `SECURITY.md` and `CHANGELOG.md` name 11.2.0
-  without the note that it is not released, because users read them after
-  the release. Between the merge and the release they name a version that
-  is not on nuget.org.
+- Item 7, corrected on 2027-01-01: 11.2.0, which users of 10.x are sent to,
+  is on nuget.org since 2026-12-22; it was published about five minutes
+  after the merge. The 10.x versions are not marked as deprecated on
+  nuget.org, although `SECURITY.md` named the release of 11.2.0 as the
+  moment for it. On 2027-01-01 the version that users are sent to has known
+  findings of its own (register entries HEIM-2027-001 to HEIM-2027-003),
+  and their fixes are not released.
 - The file is in the repository, not inside the package. The package readme
-  links to it; the link works after the merge to the default branch.
+  links to it; the file is on the default branch since 2026-12-22 (the link
+  was not opened for this file).
 - Language: English only (owner's decision of 2026-12-22; the users are
   software developers). Art. 13(18) asks for a language that users and market
   surveillance authorities understand easily, so an authority of a Member

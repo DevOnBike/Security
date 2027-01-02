@@ -131,7 +131,7 @@ Commit `b0ad808` added documentation comments. The comment audit reported the po
 - [x] **`BouncyCastleHkdfKeyDerivationFunction` copied the key material and did not zero the copy.**
   - What and where: `Sources/Main/Cryptography/BouncyCastleHkdfKeyDerivationFunction.cs` passed `ikm.ToArray()` to `HkdfParameters` and never zeroed that array. Confirmed before the fix.
   - Done in commit `b6443eb` (11.2.0, not released): `DeriveKey` keeps the copy in a variable and zeroes it in a `finally` block (`CryptographicOperations.ZeroMemory`).
-  - Limit that stays: the copies that Bouncy Castle makes of the key material inside its own objects cannot be reached; they stay in memory until they are collected. No test observes the wipe.
+  - Limit that stays: the copies that Bouncy Castle makes of the key material inside its own objects cannot be reached; they stay in memory until they are collected. Since 11.3.0 `Tests/SecretWipeTests.cs` observes the wipe of the copy that the library makes.
 - [ ] **`PasswordHasherOptions.Default` and `Argon2PasswordHasherOptions.Default` are shared mutable instances.**
   - What and where: both are `public static readonly` fields named `Default`, made with `new()`, on classes whose properties have public setters (`Sources/Main/Hashing/PasswordHasherOptions.cs`, `Argon2PasswordHasherOptions.cs`), so a change through `Default` reaches every user of it. Confirmed.
   - Proposed fix: return a new instance from `Default`, or make the properties init-only (a change of the public API, so a major version). Effort: S to M.
@@ -154,6 +154,94 @@ Commit `b0ad808` added documentation comments. The comment audit reported the po
   - Proposed fix: say "the encodings of Bouncy Castle (`GetEncoded`); the public key and the signature follow RFC 8554, the private key is Bouncy Castle's own state encoding" in `AGENTS.md` and in the class comment, after a check of the public key and signature layout.
   - Effort: S.
   - State: not started; needs the owner's go-ahead.
+
+## Findings of the review of the released 11.2.0 (2027-01-01)
+
+Source: three read-only reviews of `master` at 11.2.0 (symmetric code, post-quantum code, PDF code), run on Windows. One finding was graded high, seven medium, the rest low. Register entries: HEIM-2027-001 to HEIM-2027-003.
+
+Done in 11.3.0 (owner's instruction of 2027-01-01: fix the high and the medium findings in the open pull request). Each has a test that fails on the code of 11.2.0, shown by a mutation run.
+
+- [x] H1, `MlKemEnvelopedCms.Decrypt` let the platform search the certificate stores for a key. It now decrypts the ML-KEM recipient of the given certificate with that key only. Checked in a Linux container with OpenSSL 3.5.10; the CI runners cannot run the ML-KEM path.
+- [x] M1, the streaming AEAD accepted an empty or short key. Floor of 32 bytes.
+- [x] M2, FF1 had no useful upper length. Bound of 256 characters; a subclass can raise `MaxLength`.
+- [x] M3, the weak-digest policy of the PDF validator was a list of refused names on a field the signature does not cover. It is a list of accepted digests now.
+- [x] M4, a time stamp with an earlier time, under the key of an expired issuer, made an expired signer valid. The authority is checked at the time of verification, and `TrustedTimestampCertificates` gives it anchors of its own.
+- [x] M5, an authority that did not finish its answer blocked `Sign`. `RequestTimeout`, 30 seconds.
+- [x] M6, `BouncyCastleTimestampClient` did not check the signature of the token. It does, and it raises `CryptographicException` only.
+- [x] M7, the random source of the Bouncy Castle based classes read the operating system once. It reads it before each output.
+- [x] Found by the independent review of these fixes, and corrected with them: the weak-algorithm policy did not look at the time-stamp token (digest, imprint, authority key, a second extended key usage), and the two validators disagreed there; a token of the future made a certificate valid before its time; the size rule was asked of RSA and EC keys only (DSA with 1024 bits passed the Bouncy Castle validator); on a real connection the synchronous time-stamp call returned an answer that was complete after the limit.
+
+Done in 11.3.0 after a study of how to hold secrets in process memory (2027-01-01; `SecureString` is not recommended for new code, and on Linux and macOS it does not encrypt):
+
+- [x] Key material, level 1: a `Span` overload of `IKeyDerivationFunction`, and buffers that never move for the sub-key of the streaming AEAD, the keys and the combined secret of `PqcEnvelopedCryptoService`, generated private keys and `ISecret.GetBytes()`. An independent review of the change added two rules: the fallback overload refuses a key of another length than the request, and `PqcEnvelopedCryptoService.Decrypt` refuses a wrapped key that is not a key length of AES before it allocates. The limits are stated on `SafeByteArray`. Tests: `Tests/SecretMemoryTests.cs`.
+- [x] Key material: the secrets that one class gives to the next as `byte[]` (shared secrets of the KEM classes and of the key agreement, the unwrapped key of the key wrap, the updated private key of HSS/LMS, the password bytes of Argon2id) are in buffers that never move, through the internal `SecretBytes`; the two classes that left a copy without a wipe are corrected. `SafeByteArray` stays out of public signatures and out of fields: a disposed-checking type for that is a subject of level 2.
+- [x] Key material: every secret buffer on the heap is allocated in one place (`SecretBytes`, also for `SafeByteArray.Create`), which reports it to the tests. `Tests/SecretWipeTests.cs` reads all buffers of an operation after it, also after a failure, and requires zeros. The compiler rule `HMD006` reports a new ordinary `byte[]` for a value that is a secret by its name. Limits: the rule reads names and does not follow a value; the tests do not see a secret in an ordinary array, a buffer on the stack, the copies inside Bouncy Castle and the platform, nor a wipe on a failure that comes before the first byte is written.
+
+To do. Every item below is not started and needs the owner's go-ahead. They were graded low. An item is named here by its subject only; the description and the measurements are not in this repository until the item is fixed.
+
+- [x] PDF validation: the cost of the work for a document with many signature fields (done on 2027-01-02 for 11.3.0, on the owner's order). The validators digested the whole document for each signature, so 100 signatures of 48 MB cost 14 seconds with Bouncy Castle, genuine or not. Now `SignedDocument` keeps the digest of the bytes before each `/Contents` gap, `PdfSignatureBudget` bounds the digested bytes and the RSA keys of a document, fields that name one signature share its check, and `CmsBounds` bounds one CMS structure. With the same order: the walk through the form fields ended after 10,000 fields and said nothing; it reads 500,000 now and refuses more. Tests: `SignatureWorkTests`, `SignedAttributesTests`, `CmsBoundsTests`, `FormFieldWalkTests`. Old and new code gave the same verdict for 75,496 documents (39 kinds of signature, whole and damaged), except for the signatures with two digest attributes, which the platform class refuses now, and for 28 damaged files in which the two digest algorithms of a signer are not the same, which the Bouncy Castle class refuses now.
+  An independent read-only review of this change (2027-01-02, agent `hostile-input-reviewer`) gave three points that are corrected in the same commit. The Bouncy Castle class believed the digest that the signature algorithm names while the policy read another field, in 11.2.0 already and after the change in more cases (`SignerAlgorithms`, tests: `SignerAlgorithmsTests`; register entry HEIM-2027-002). Elements without content in a CMS structure, slow digest algorithms, large RSA exponents and skipped form fields cost more time than the budgets counted (tests in `SignatureWorkTests` and `FormFieldWalkTests`). One low point of that review is open; it is the next item. The corrections were not read by an independent party.
+- [ ] PDF validation: the bound for certificate revocation lists in a CMS structure (low). Effort: S.
+- [ ] PDF validation: which entries of a signature dictionary are authenticated, in the result type and in its documentation. Effort: S.
+- [ ] PDF validation: SHAKE256 and a SHA-3 message imprint are not on the lists of accepted algorithms (Ed448, SLH-DSA-SHAKE). Test, then decide. Effort: S.
+- [ ] PDF validation: say in the documentation of `PdfValidationOptions` what trust in a time-stamp authority covers, and that revocation is not checked by default. Effort: S.
+- [ ] PDF validation: check both validators against `draft-ietf-lamps-cms-euf-cma-signeddata`. Effort: S.
+- [ ] Time-stamp clients: the same key-usage check and the same reading of a damaged token in both clients. Effort: S.
+- [ ] Time-stamp clients: the synchronous transport (it can end up to two seconds after its limit) and redirects. Effort: M.
+- [ ] PDF signing: a bound for non-seekable input that is spooled to a temporary file. Effort: S.
+- [ ] `MlKemEnvelopedCms.Decrypt`: several recipient entries for one certificate. Effort: S.
+- [ ] HSS/LMS: validation of the private state that the caller gives. Effort: M.
+- [ ] `CompositeMlKemEncapsulation`: check of the algorithm parameter. Effort: S.
+- [ ] Password hashers: the ranges that `Verify` accepts, and `NeedsRehash`. Effort: M.
+- [ ] Key derivation functions: one exception type for an output length above the maximum. Effort: S.
+- [ ] Key material, level 2: a holder that is locked in memory and kept out of dumps, behind `ISecret`, with the pinned buffer as the fallback. Stage 1 (`ProtectedSecret`) is in work on branch `cra-file` since 2027-01-01; its system calls brought the first `unsafe` code into the library, in two files (`AGENTS.md`). Since 2027-01-02 a user takes `SecretVault`, and `ProtectedSecret` is internal. Plan, measurements and the stages that are not started: `docs/protected-secret-plan.md`. Effort: M.
+- [ ] Key material, level 3: signers and decryptors that hold a key handle (key store of the operating system, hardware module) and no key bytes. Effort: L.
+- [ ] `MicrosoftHpke.Open` and `BouncyCastleRandom.Fill`: exception type and size limit. Effort: S.
+- [ ] Build: nullable reference types, SourceLink, deterministic build, lock file. Effort: M.
+
+Guidance that changed after 11.2.0 was released (read on 2027-01-01; not acted on):
+
+- NIST, page "Transition to post-quantum cryptography standards" of 2026-12-30: elliptic curves below 384 bits (P-256, Ed25519) are deprecated now and disallowed after 2027-12-31, except to verify and to read what is already protected; RSA and the larger curves are deprecated after 2028 and disallowed after 2032. The library offers Ed25519, X25519 and P-256 (alone and as the classical half of the hybrid schemes), and the PDF signer accepts such certificates. To decide: a P-384 option for the hybrid schemes, ML-DSA for PDF signatures (RFC 9882), and a statement on the classes concerned.
+- Bouncy Castle C# has CVE records published on 2026-10-02 for versions before 2.7.0, which is the pinned version (the research of 2027-01-01 counted 21; CVE-2026-103600, recursion in the ASN.1 parser, and CVE-2026-103603, memory in the HSS/LMS code, were read again in the CVE database). The research did not find them in the GitHub advisory database; if that is so, NuGet audit does not warn a consumer who resolves an earlier version. The package of this library requires 2.7.0 or later.
+
+## Findings of the security review before 11.3.0 (2027-01-02)
+
+Source: the hostile-input pass of the review before the release (`compliance/cra/registers/security-reviews.md`, review 1), on commit `17ebb19`, run on Windows. Three findings were graded medium and three low. No finding gave a forged "valid", a crash, an exception type that is not documented, or a request to the network. Register entries: HEIM-2027-004 and HEIM-2027-005.
+
+Done in 11.3.0 (owner's instruction of 2027-01-02). The common cause of the first three: the library gave a public key from outside to Bouncy Castle before it looked at the type and the size of the key, and Bouncy Castle checks a key with arithmetic whose time grows with the cube of the size.
+
+- [x] Finding 1 (medium; in code of this branch only, so in no released version): `BouncyCastleTimestampClient` verifies the token since 11.3.0, and a token whose certificate had a DSA key with primes of 16 384 bits cost 4.5 seconds for one answer of 5 KB, after the deadline of the request. Both clients apply `PublicKeyBounds` before they verify.
+- [x] Finding 2 (medium, HEIM-2027-004): a ciphertext for `HybridDecryptor` or `PqcEnvelopedCryptoService` whose classical encapsulation was a DSA or Diffie-Hellman key of that size cost 4.4 seconds (a genuine ciphertext: 3 milliseconds). `HybridKeyAgreement.Agree` reads the algorithm identifier first and decodes only a key of the recipient's type.
+- [x] Finding 3 (medium, HEIM-2027-005): a PDF signature whose certificate had an RSA or DSA key of 16 384 bits cost `BouncyCastlePdfSignatureValidator` 4 to 9 seconds, and the rule for accepted keys came after the signature check. Both validators apply `PublicKeyBounds` to the signer and to the authority of a time stamp before they verify.
+- [x] Finding 4 (low): neither validator required the CMS content type `id-data`. The shared validator requires it of the field and of the signed attribute.
+
+The review of these fixes (2027-01-02, by reading; it ran the build and the tests of the PDF and hybrid areas) gave nine points. Done in the same change:
+
+- [x] A signature that carries content of its own is refused. The review suspected, and a test then showed, that `MicrosoftPdfSignatureValidator` of 11.2.0 accepted a signature of the signer over a longer message that ends with the bytes of a document (the platform digests the carried content and then the document). Register entry HEIM-2027-006; the review called it critical if confirmed, and the owner has not rated it.
+- [x] An EC key passes `PublicKeyBounds` only when it names its curve. The time that a key with a curve of its own costs was not measured.
+- [x] `BuildChain` applies `PublicKeyBounds` to the certificate and to each certificate of the document before the chain engine gets it.
+- [x] The check in `HybridKeyAgreement.Agree` refused a ciphertext for a recipient key under a GOST R 34.10 identifier, which 11.2.0 read (a test showed it). An EC recipient now reads the three GOST identifiers too; `Tests/Pqc/HybridGostKeyTests.cs` keeps it.
+- [x] A signature with signed attributes and without a `content-type` attribute is refused (the platform verified it).
+- [x] Texts: the reason in the message for a DSA generator or public value that is longer than the prime, what `CHANGELOG.md` says of the result for the key of an authority, the remarks of `PdfLimits` and of `AllowWeakAlgorithms`.
+
+Mutations on Windows, `net11.0`: 39 were tried, each one check of these fixes taken out or weakened. 38 made a test fail. One did not: a certificate of the document that the bound refuses goes to the chain engine. A test of that needs a clock, or a genuine signature of a key above the bound, and has neither.
+
+Not done for these fixes: the attacker's pass that the rule for code that reads data from outside asks for. The agent for it did not return a result, and the review by reading above took its place.
+
+What stays after these fixes: the largest RSA key that passes (8192 bits) costs Bouncy Castle about half a second. The keys of one document have a limit together since the first item of the list above was done: 108 keys of 4096 bits or 13 of 8192 bits, about 8 seconds with Bouncy Castle and less than 0.1 seconds with the platform class.
+
+A later review of the PDF parser (2027-01-02), register entry HEIM-2027-007, done in 11.3.0 on the owner's order of that day:
+
+- [x] The parser had a limit for one object and none for a document, so small files cost much processor time and memory. `PdfReadBudget` counts the bytes that are read, the bytes that are decoded and the dictionary entries of a whole document (commit `df0be49`; tests: `PdfReadBudgetTests`). The review of that correction found four more ways, which are corrected in the same commit. The work for the signatures is the first item of the list above.
+- [x] A signed document longer than 2 GB got wrong offsets and no error. It is refused before the first byte is written.
+
+To do. Not started; each needs the owner's go-ahead. Named by subject only.
+
+- [ ] PDF validation: the two validators give different answers for some damaged files (finding 5, low). Effort: M.
+- [ ] Time-stamp clients: the same reading of a damaged token in both clients (finding 6, low; it is the seventh item of the list above).
+- [ ] Signers and key encapsulation: the public key that the caller gives goes to the decoder of Bouncy Castle without a check of its type (the review named these places and did not run them). Their exception types are pinned by tests, so a check changes what a caller sees. Effort: S.
+- [ ] Hybrid decryption: the parameters of an EC key in the classical encapsulation (the review of the fixes named it and did not run it). A test pins that such a key is read today, and a recipient key of that form makes ciphertexts of that form, so a check needs a decision on earlier ciphertexts. Effort: S.
+- [ ] PDF validation and time-stamp clients: the two stacks apply the key bound at different points of their checks, so an input with two defects gets the same verdict with another message (part of finding 5).
 
 ## Queued after stages 1 and 2 (each needs its own go-ahead)
 

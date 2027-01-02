@@ -17,8 +17,12 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
         /// <inheritdoc />
         public byte[] Content { get; }
 
+        // No code of the library calls this. It stays for code that makes the object through a constructor that is not
+        // public, as it could before the library was compiled with nullable reference types.
         private AsymmetricPublicKey()
         {
+            AlgorithmName = null!;
+            Content = null!;
         }
 
         private AsymmetricPublicKey(string algorithmName, byte[] content)
@@ -39,11 +43,6 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
 
         public static AsymmetricPublicKey Create(MLKemPublicKeyParameters publicKey)
         {
-            if (publicKey.IsPrivate)
-            {
-                throw new InvalidOperationException("provided key is private but should be public");
-            }
-
             var keyInfo = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(publicKey);
 
             return Create(publicKey.Parameters.Name, keyInfo.GetDerEncoded());
@@ -51,11 +50,6 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
 
         public static AsymmetricPublicKey Create(MLDsaPublicKeyParameters publicKey)
         {
-            if (publicKey.IsPrivate)
-            {
-                throw new InvalidOperationException("provided key is private but should be public");
-            }
-
             var keyInfo = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(publicKey);
 
             return Create(publicKey.Parameters.Name, keyInfo.GetDerEncoded());
@@ -63,11 +57,6 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
 
         public static AsymmetricPublicKey Create(SlhDsaPublicKeyParameters publicKey)
         {
-            if (publicKey.IsPrivate)
-            {
-                throw new InvalidOperationException("provided key is private but should be public");
-            }
-
             var keyInfo = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(publicKey);
 
             return Create(publicKey.Parameters.Name, keyInfo.GetDerEncoded());
@@ -89,11 +78,6 @@ namespace DevOnBike.Heimdall.Cryptography.Contracts
 
         public static AsymmetricPublicKey Create(ECPublicKeyParameters publicKey)
         {
-            if (publicKey.IsPrivate)
-            {
-                throw new InvalidOperationException("provided key is private but should be public");
-            }
-
             var keyInfo = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(publicKey);
 
             return Create(publicKey.AlgorithmName, keyInfo.GetDerEncoded());

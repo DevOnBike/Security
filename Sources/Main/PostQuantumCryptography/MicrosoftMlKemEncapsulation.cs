@@ -3,6 +3,8 @@ using System.Security.Cryptography;
 using DevOnBike.Heimdall.Cryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Abstractions;
 using DevOnBike.Heimdall.PostQuantumCryptography.Contracts;
+using DevOnBike.Heimdall.Primitives;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace DevOnBike.Heimdall.PostQuantumCryptography
 {
@@ -21,7 +23,19 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         {
             using var kem = MLKem.ImportSubjectPublicKeyInfo(publicKey.Content);
 
-            kem.Encapsulate(out var ciphertext, out var sharedSecret);
+            var ciphertext = new byte[kem.Algorithm.CiphertextSizeInBytes];
+            var sharedSecret = SecretBytes.Allocate(kem.Algorithm.SharedSecretSizeInBytes); // never moves; whoever takes the result wipes it
+
+            try
+            {
+                kem.Encapsulate(ciphertext, sharedSecret);
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(sharedSecret);
+
+                throw;
+            }
 
             return KeyEncapsulationResult.Create(sharedSecret, ciphertext);
         }
@@ -31,7 +45,28 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
         {
             using var kem = MLKem.ImportPkcs8PrivateKey(privateKey.Content);
 
-            return kem.Decapsulate(encapsulation);
+            ArgumentNullException.ThrowIfNull(encapsulation);
+
+            var sharedSecret = SecretBytes.Allocate(kem.Algorithm.SharedSecretSizeInBytes); // never moves; the caller wipes it
+
+            try
+            {
+                kem.Decapsulate(encapsulation, sharedSecret);
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(sharedSecret);
+
+                throw;
+            }
+
+            return sharedSecret;
+        }
+
+        /// <inheritdoc />
+        public byte[] Decapsulate(ISecret privateKey, byte[] encapsulation)
+        {
+            return DecapsulationWithSecret.Decapsulate(this, privateKey, encapsulation);
         }
     }
 }
