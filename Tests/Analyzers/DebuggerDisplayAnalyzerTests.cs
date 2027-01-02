@@ -4,7 +4,7 @@ namespace DevOnBike.Security.Tests.Analyzers
 {
     /// <summary>
     /// HMD015: the text of a <c>DebuggerDisplay</c> attribute is one private property or field of the type that has the
-    /// attribute. The rule is an error in the library, in the tests and in the benchmark.
+    /// attribute. The rule is an error in the library and in the benchmark.
     /// </summary>
     public sealed class DebuggerDisplayAnalyzerTests
     {

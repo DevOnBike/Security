@@ -8,11 +8,6 @@
 		<AssemblyName>DevOnBike.Security.Tests</AssemblyName>
 		<SonarQubeExclude>true</SonarQubeExclude>
 		<NoWarn>$(NoWarn);1591</NoWarn>
-		<!-- Of the rules of Sources/Analyzers, the two about the form of a method (no out parameter, a Try method
-		     returns bool) hold for the tests too. The other rules are about the code of the library: a test makes
-		     keys in ordinary arrays and blocks on tasks with intent. -->
-		<WarningsAsErrors>$(WarningsAsErrors);HMD012;HMD013;HMD015</WarningsAsErrors>
-		<NoWarn>$(NoWarn);HMD001;HMD002;HMD003;HMD004;HMD005;HMD006;HMD007;HMD008;HMD009;HMD010;HMD011;HMD014;HMD016;HMD017;HMD018</NoWarn>
 	</PropertyGroup>
 	<ItemGroup>
 		<PackageReference Include="BouncyCastle.Cryptography" />
@@ -32,7 +27,7 @@
 	</ItemGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\Sources\Main\Main.csproj" />
-		<!-- Referenced as a library (the tests run the rules over snippets) and as an analyzer of this project. -->
-		<ProjectReference Include="..\Sources\Analyzers\Analyzers.csproj" OutputItemType="Analyzer" />
+		<!-- A library only: the tests run the rules over snippets, and the compiler does not run them over the tests. -->
+		<ProjectReference Include="..\Sources\Analyzers\Analyzers.csproj" />
 	</ItemGroup>
 </Project>

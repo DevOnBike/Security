@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using DevOnBike.Heimdall.Analyzers;
 using Microsoft.CodeAnalysis.Diagnostics;
 
@@ -476,6 +477,27 @@ public class Outcome { public int Result { get; set; } }
             var project = File.ReadAllText(LibraryProjectPath());
 
             Assert.All(ids, id => Assert.Contains(id + ";", WarningsAsErrors(project) + ";"));
+        }
+
+        // The owner's order of 2027-01-02: the compiler runs the rules over the code that matters, and not over the tests.
+        // The test project references the rules as an ordinary assembly.
+        [Fact]
+        public void TheRules_Should_RunForTheLibraryAndTheBenchmarkOnly()
+        {
+            var root = Path.GetFullPath(Path.Combine(InteropBoundaryTests.LibraryDirectory(), "..", ".."));
+            var projects = new[] { "Sources", "Tests" }
+                .SelectMany(x => Directory.EnumerateFiles(Path.Combine(root, x), "*.csproj", SearchOption.AllDirectories))
+                .ToList();
+
+            var withRules = projects
+                .Where(x => XDocument.Load(x).Descendants("ProjectReference").Any(reference =>
+                    ((string)reference.Attribute("Include")).EndsWith("Analyzers.csproj", StringComparison.Ordinal)
+                    && (string)reference.Attribute("OutputItemType") == "Analyzer"))
+                .Select(Path.GetFileName)
+                .Order(StringComparer.Ordinal);
+
+            Assert.Contains(projects, x => Path.GetFileName(x) == "Tests.csproj");
+            Assert.Equal(["Benchmarks.csproj", "Main.csproj"], withRules);
         }
 
         private static string WarningsAsErrors(string project)

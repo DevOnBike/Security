@@ -30,9 +30,9 @@ and it does not appear in the SBOM of the package.
 | `HMD018` | a second type in a file (a class, a struct, a record, an enum, an interface, a delegate), a type inside another type, and a file whose name is not the name of its type | a reader finds a type by the name of its file, and a change of one type is a change of one file |
 
 All eighteen are errors in `Sources/Main` (`WarningsAsErrors` in `Sources/Main/Main.csproj`). `HMD012` and `HMD013` (the
-form of a method) and `HMD015` are errors in the tests and in the benchmark project too. The other
-fifteen are switched off there (`NoWarn`): test code blocks on tasks, holds keys in ordinary arrays, raises exceptions
-of the platform and does not turn nullable reference types on.
+form of a method) and `HMD015` are errors in the benchmark project too, which switches the other fifteen off (`NoWarn`):
+it holds keys in ordinary arrays and does not turn nullable reference types on. The rules do not run over the tests or
+over this project (owner's order of 2027-01-02); `TheRules_Should_RunForTheLibraryAndTheBenchmarkOnly` holds that.
 
 `HMD014` is one half of a pair. The other half is the compiler: `Sources/Main` has `<Nullable>enable</Nullable>`, and
 a warning of that analysis is an error there. The compiler finds a `null` that goes through a variable; the rule also
@@ -75,9 +75,9 @@ only: a user of the package does not get them.
 - `Sources/Main/Main.csproj` references this project with `OutputItemType="Analyzer"`,
   `ReferenceOutputAssembly="false"` and `PrivateAssets="all"`: the compiler loads the rules, and nothing of this
   project reaches the package.
-- `Tests/Tests.csproj` references it twice in one item: as a normal assembly, to run each rule over snippets that it
-  compiles in memory (`Tests/Analyzers/AnalyzerHarness.cs`), and as an analyzer of the test code. The benchmark
-  project references it as an analyzer only.
+- `Tests/Tests.csproj` references it as a normal assembly, to run each rule over snippets that it compiles in memory
+  (`Tests/Analyzers/AnalyzerHarness.cs`), and not as an analyzer. The benchmark project references it as an analyzer
+  only.
 - `Operations.cs`, `OrdinaryByteArray.cs`, `SecretTypes.cs`, `ExceptionTypes.cs`, `CaughtException.cs`, `BlockingTypes.cs` and
   `CultureSensitiveTypes.cs` are shared parts and no rules: the steps through the operation tree, the search for a new
   ordinary `byte[]` (`HMD006` and `HMD009`), the types of the library, what an exception type is, what a `catch` block does

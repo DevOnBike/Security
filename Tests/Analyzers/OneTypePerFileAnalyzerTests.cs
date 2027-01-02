@@ -4,7 +4,7 @@ namespace DevOnBike.Security.Tests.Analyzers
 {
     /// <summary>
     /// HMD018: one file holds one type and has its name. The rule is an error in the library only (owner's order of
-    /// 2027-01-02); this project and the benchmark switch it off.
+    /// 2027-01-02).
     /// </summary>
     public sealed class OneTypePerFileAnalyzerTests
     {
