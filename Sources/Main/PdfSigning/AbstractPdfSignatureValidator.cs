@@ -23,6 +23,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         /// <summary>The CMS content type <c>id-data</c>, the only one that the signature of a document has.</summary>
         internal const string DataContentTypeOid = "1.2.840.113549.1.7.1";
+        internal const string SignedDataContentTypeOid = "1.2.840.113549.1.7.2";
 
         /// <summary>The CMS attribute <c>content-type</c>.</summary>
         private protected const string ContentTypeAttributeOid = "1.2.840.113549.1.9.3";
@@ -255,7 +256,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             if (!SupportedSubFilters.Contains(subFilter))
             {
-                return Finish(info, errors, $"The signature format '{subFilter}' is not supported (only adbe.pkcs7.detached and ETSI.CAdES.detached).", integrity: false);
+                return Finish(info, errors, $"The signature format '{LibraryText.OneLine(subFilter)}' is not supported (only adbe.pkcs7.detached and ETSI.CAdES.detached).", integrity: false);
             }
 
             byte[] cms;
@@ -294,7 +295,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 // a parser of untrusted input: whatever the underlying library throws means "not a valid signature"
-                return Finish(info, errors, $"The CMS signature could not be processed: {exception.Message}", integrity: false);
+                return Finish(info, errors, $"The CMS signature could not be processed: {LibraryText.Of(exception)}", integrity: false);
             }
 
             info = Copy(info, certificate: check.Signer);
@@ -334,7 +335,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 catch (CryptographicException exception)
                 {
                     // a malformed certificate extension or key: fail closed, and the same way for both validators
-                    errors.Add($"The signer certificate could not be evaluated: {exception.Message}");
+                    errors.Add($"The signer certificate could not be evaluated: {LibraryText.Of(exception)}");
                 }
             }
 
@@ -451,7 +452,14 @@ namespace DevOnBike.Heimdall.PdfSigning
         /// </summary>
         private static string? ContentTypeError(CmsCheck check, byte[] cms)
         {
-            var (field, carriesContent) = EncapsulatedContentType(cms);
+            var (outer, field, carriesContent) = EncapsulatedContentType(cms);
+
+            // The content type of the outer ContentInfo is outside the signature. Bouncy Castle reads the structure as
+            // signed data whatever that field says, and the platform refuses another type: one file, two answers.
+            if (outer != SignedDataContentTypeOid)
+            {
+                return $"The signature is not CMS signed data ({SignedDataContentTypeOid}): its structure states the type {outer ?? "(unreadable)"}.";
+            }
 
             if (field != DataContentTypeOid)
             {
@@ -485,17 +493,19 @@ namespace DevOnBike.Heimdall.PdfSigning
         }
 
         /// <summary>
-        /// The <c>eContentType</c> of the CMS SignedData <paramref name="cms"/>, null when it cannot be read, and
-        /// whether anything follows it in <c>encapContentInfo</c>.
+        /// The content type of the outer <c>ContentInfo</c> of <paramref name="cms"/>, the <c>eContentType</c> of its
+        /// SignedData (each null when it cannot be read), and whether anything follows that in <c>encapContentInfo</c>.
         /// </summary>
-        private static (string? Type, bool CarriesContent) EncapsulatedContentType(byte[] cms)
+        private static (string? Outer, string? Type, bool CarriesContent) EncapsulatedContentType(byte[] cms)
         {
+            string? outer = null;
+
             try
             {
                 // ContentInfo { contentType, [0] SignedData { version, digestAlgorithms, encapContentInfo { eContentType, ... } ... } }
                 var contentInfo = new AsnReader(cms, AsnEncodingRules.BER).ReadSequence();
 
-                contentInfo.ReadObjectIdentifier();
+                outer = contentInfo.ReadObjectIdentifier();
 
                 var signedData = contentInfo.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)).ReadSequence();
 
@@ -505,11 +515,11 @@ namespace DevOnBike.Heimdall.PdfSigning
                 var encapsulated = signedData.ReadSequence();
                 var type = encapsulated.ReadObjectIdentifier();
 
-                return (type, encapsulated.HasData);
+                return (outer, type, encapsulated.HasData);
             }
             catch (AsnContentException)
             {
-                return (null, false);
+                return (outer, null, false);
             }
         }
 
@@ -563,7 +573,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             catch (CryptographicException exception)
             {
                 // a malformed certificate extension or key: fail closed, and the same way for both validators
-                return $"The timestamp authority certificate could not be evaluated: {exception.Message}";
+                return $"The timestamp authority certificate could not be evaluated: {LibraryText.Of(exception)}";
             }
         }
 
@@ -770,7 +780,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
             catch (Exception exception) when (exception is AsnContentException or NotSupportedException or InvalidOperationException)
             {
-                return $"The signingCertificate attribute could not be checked: {exception.Message}";
+                return $"The signingCertificate attribute could not be checked: {LibraryText.Of(exception)}";
             }
         }
 
@@ -822,7 +832,7 @@ namespace DevOnBike.Heimdall.PdfSigning
 
                 var valid = chain.Build(certificate);
                 var errors = chain.ChainStatus
-                    .Select(status => $"{status.Status}: {status.StatusInformation.Trim()}")
+                    .Select(status => $"{status.Status}: {LibraryText.OneLine(status.StatusInformation)}")
                     .ToList();
 
                 if (!valid && errors.Count == 0)
@@ -836,7 +846,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 // the chain engine gave up on these certificates (or on the time to check at): not trusted, and no exception
                 // of an undocumented type for the caller
-                return (false, [$"The chain could not be built: {exception.Message}"]);
+                return (false, [$"The chain could not be built: {LibraryText.Of(exception)}"]);
             }
         }
 

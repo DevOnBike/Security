@@ -120,6 +120,16 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
 
         public byte[] Decrypt(PqcEnvelopedEncryptedData encrypted)
         {
+            ArgumentNullException.ThrowIfNull(encrypted);
+
+            // The object comes out of a deserializer, and a field that the sender left out is null there. Before a
+            // secret exists. (A missing wrapped key is refused below with the wrong lengths; a missing encapsulation,
+            // nonce or tag is refused by the step that reads it.)
+            if (encrypted.Encrypted is null)
+            {
+                throw new CryptographicException("The encrypted data of the envelope is missing.");
+            }
+
             // 1. Regenerate the KEK from the private master keys and the stored encapsulations.
             var kek = CreateKeyWrappingKeyForDecryption(encrypted.Encapsulation, encrypted.ClassicalEncapsulation);
             byte[]? dek = null;
@@ -130,7 +140,7 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography
                 // other length is refused here, before a buffer of that length is allocated for the key and before a
                 // second key agreement for the earlier derivation. The exception type is the one such an envelope
                 // always had.
-                if (encrypted.WrappedDek.Length is not (16 or 24 or 32))
+                if (encrypted.WrappedDek?.Length is not (16 or 24 or 32))
                 {
                     throw new AuthenticationTagMismatchException("The wrapped key of the envelope does not have a key length of AES.");
                 }

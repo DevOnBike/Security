@@ -52,7 +52,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                     Signer = common.Signer,
                     Certificates = certificates,
                     DigestAlgorithmOid = common.DigestAlgorithmOid,
-                    Error = $"Signature check failed: {exception.Message}"
+                    Error = $"Signature check failed: {LibraryText.Of(exception)}"
                 };
             }
 
@@ -139,7 +139,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return new TimestampCheck
                 {
                     Time = token.TokenInfo.Timestamp,
-                    Error = exception.Message,
+                    Error = LibraryText.Of(exception),
                     Certificates = certificates
                 };
             }

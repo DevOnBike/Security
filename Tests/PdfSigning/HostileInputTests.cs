@@ -1102,6 +1102,72 @@ namespace DevOnBike.Security.Tests.PdfSigning
             }
         }
 
+        // The outer ContentInfo of a signature says what the structure is. It is outside the signature, so everybody can
+        // write another type there. Bouncy Castle reads the structure as signed data whatever the field says, and the
+        // platform refuses it: one file, two answers. The shared validator requires id-signedData.
+        [Theory]
+        [InlineData("1.2.840.113549.1.7.1")]        // id-data
+        [InlineData("1.2.840.113549.1.7.3")]        // id-envelopedData
+        [InlineData("1.2.840.113549.1.9.16.1.4")]   // id-ct-TSTInfo
+        public void Validate_Should_RefuseASignatureWhoseStructureDoesNotSayThatItIsSignedData(string outerContentType)
+        {
+            const string signedData = "1.2.840.113549.1.7.2";
+
+            var signer = TestCertificates.Rsa;
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), new PdfSigningOptions { Certificate = signer, SignatureSize = 65536 });
+
+            byte[] Forge(string type) => ReplaceSignature(signed, "/adbe.pkcs7.detached", content =>
+            {
+                var cms = new SignedCms(new ContentInfo(content), detached: true);
+
+                cms.ComputeSignature(new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, signer));
+
+                return CmsForge.WithOuterContentType(cms.Encode(), type);
+            });
+
+            var control = Forge(signedData);
+            var forged = Forge(outerContentType);
+
+            foreach (var validator in BothValidators())
+            {
+                Assert.True(Assert.Single(validator.Validate(control, TestPdf.IntegrityOnly)).IsValid, validator.GetType().Name);
+
+                var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.False(result.IsValid, validator.GetType().Name);
+                Assert.False(result.IntegrityValid, validator.GetType().Name);
+
+                // the platform refuses the structure when it decodes it; for Bouncy Castle the rule of the shared validator does
+                if (validator is BouncyCastlePdfSignatureValidator)
+                {
+                    Assert.Contains($"The signature is not CMS signed data ({signedData}): its structure states the type {outerContentType}.", result.Errors);
+                }
+            }
+        }
+
+        // The name of the sub-filter comes from the document, and a name token of PDF ends only at white space or at
+        // a delimiter: its sender can put control characters into it. The error that repeats the name is one line.
+        [Fact]
+        public void Validate_Should_NotRepeatControlCharactersOfASubFilterName_InItsError()
+        {
+            const string name = "/x\u0085forged\u001Bc\u000B\u007Fyyyyyyy";
+
+            var signed = new MicrosoftPdfSigner().Sign(TestPdf.Create(), Options());
+            var forged = Latin1(Encoding.Latin1.GetString(signed).Replace("/adbe.pkcs7.detached", name, StringComparison.Ordinal));
+
+            Assert.Equal("/adbe.pkcs7.detached".Length, name.Length);
+            Assert.NotEqual(signed, forged);
+
+            foreach (var validator in BothValidators())
+            {
+                var result = Assert.Single(validator.Validate(forged, TestPdf.IntegrityOnly));
+
+                Assert.False(result.IsValid);
+                Assert.Contains("The signature format '/x' is not supported (only adbe.pkcs7.detached and ETSI.CAdES.detached).", result.Errors);
+                Assert.All(result.Errors, error => Assert.DoesNotContain(error, char.IsControl));
+            }
+        }
+
         // The scanner gives "not there" as null, and then it has not moved: the caller reads the same bytes as
         // something else. A reference is no direct integer, and an integer before "obj" is no reference.
         [Fact]

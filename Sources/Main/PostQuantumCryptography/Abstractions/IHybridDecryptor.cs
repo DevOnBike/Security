@@ -19,10 +19,12 @@ namespace DevOnBike.Heimdall.PostQuantumCryptography.Abstractions
         /// <see cref="HybridDecryptor"/> raises a <see cref="System.Security.Cryptography.CryptographicException"/> when
         /// the payload does not authenticate (an altered ciphertext, nonce or encapsulation, or other keys than the
         /// ciphertext was made for) and when the classical encapsulation is not a usable public key of the type and
-        /// curve of <paramref name="classicalPrivateKey"/>. Other faults are reported with other types, for example
-        /// <see cref="ArgumentException"/> for a post-quantum encapsulation or a nonce of the wrong length and
-        /// <see cref="NotSupportedException"/> for a classical private key that is neither EC nor X25519. Treat every
-        /// exception as "not decrypted", and do not tell the sender which one it was.
+        /// curve of <paramref name="classicalPrivateKey"/>, or when the payload or the classical encapsulation is
+        /// missing (<c>null</c>, as a deserializer leaves a field that the sender left out). Other faults are reported
+        /// with other types, for example <see cref="ArgumentException"/> for a post-quantum encapsulation or a nonce
+        /// that is missing or has the wrong length, <see cref="ArgumentNullException"/> for an argument that is
+        /// <c>null</c>, and <see cref="NotSupportedException"/> for a classical private key that is neither EC nor
+        /// X25519. Treat every exception as "not decrypted", and do not tell the sender which one it was.
         /// </para>
         /// </summary>
         /// <param name="hybridCiphertext">The hybrid ciphertext object.</param>

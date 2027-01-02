@@ -890,6 +890,118 @@ namespace DevOnBike.Security.Tests.PdfSigning
             Assert.False(result.Timestamp.IsValid);
         }
 
+        // The text of an error goes to a log, a page or an answer of the caller. Bouncy Castle puts a whole exception,
+        // with its stack trace, into the message of another one (TimeStampToken.Validate does it for an exception of its
+        // CMS code), and that message was the error of the time stamp. An error text is one line of bounded length.
+        [Theory]
+        [MemberData(nameof(Validators))]
+        public void Validate_Should_ReportOneLine_ForATokenThatALibraryRefuses(IPdfSignatureValidator validator)
+        {
+            const string sha512 = "2.16.840.1.101.3.4.2.3";
+
+            var now = WholeSeconds(DateTimeOffset.UtcNow);
+            var signer = TestCertificates.Rsa;
+            var authority = TestCertificates.CreateTimestampAuthority("CN=One Line TSA");
+            var stamped = SignWith(signer, new FakeTimestampAuthority(authority));
+            var options = new PdfValidationOptions { TrustedCertificates = [PublicPart(signer), PublicPart(authority)] };
+
+            byte[] Genuine(byte[] value) => CmsForge.TimestampToken(authority, value, Sha256, Sha256, now);
+
+            // control: the token that is signed again by hand is valid
+            var control = Assert.Single(validator.Validate(WithToken(stamped, value => CmsForge.ReSignTimestampToken(Genuine(value), authority)), options));
+
+            Assert.True(control.IsValid, string.Join("; ", control.Errors));
+
+            // the signed attributes state SHA-512 for a signature that is made with SHA-256
+            var result = Assert.Single(validator.Validate(
+                WithToken(stamped, value => CmsForge.ReSignTimestampToken(Genuine(value), authority, protectedDigestOid: sha512)), options));
+
+            AssertOneLineEach(result);
+
+            if (validator is BouncyCastlePdfSignatureValidator)
+            {
+                // the case that put a stack trace into the text: Bouncy Castle refuses this token with an exception of its CMS code
+                Assert.False(result.Timestamp.IsValid);
+                Assert.StartsWith("CMS exception: ", result.Timestamp.Error, StringComparison.Ordinal);
+                Assert.Contains("CMS Algorithm Protection check failed", result.Timestamp.Error, StringComparison.Ordinal);
+            }
+
+            // the same for tokens with random damage: whatever a library says about them is one line
+            var random = new Random(20270102);
+            var refused = 0;
+
+            for (var round = 0; round < 150; round++)
+            {
+                var damaged = Assert.Single(validator.Validate(WithToken(stamped, value =>
+                {
+                    var token = Genuine(value);
+
+                    // not the first four bytes: the helper that puts the token into the signature needs one whole value
+                    for (var hit = random.Next(1, 4); hit > 0; hit--)
+                    {
+                        token[random.Next(4, token.Length)] = (byte)random.Next(256);
+                    }
+
+                    return token;
+                }), options));
+
+                AssertOneLineEach(damaged);
+
+                if (damaged.Timestamp is { IsValid: false })
+                {
+                    refused++;
+                }
+            }
+
+            // without tokens that the validator refused, the rounds above read no error text
+            Assert.True(refused > 50, $"only {refused} of 150 damaged tokens were refused");
+        }
+
+        // The client puts what the library says about an answer into the message of its own exception. For the token
+        // above that was five lines, four of them a stack trace; the library's exception is still the inner one.
+        [Fact]
+        public void BouncyCastleClient_Should_ReportOneLine_ForATokenThatTheLibraryRefuses()
+        {
+            const string sha512 = "2.16.840.1.101.3.4.2.3";
+
+            var certificate = TestCertificates.CreateTimestampAuthority("CN=One Line Answer TSA");
+            var imprint = SHA256.HashData("signature value"u8);
+
+            // control: the answer with the token signed again by hand, and no other change, is accepted
+            var control = new FakeTimestampAuthority(certificate) { Mutate = answer => CmsForge.WithToken(answer, token => CmsForge.ReSignTimestampToken(token, certificate)) };
+
+            Assert.NotEmpty(CreateClient(true, control).GetTimestampToken(imprint, HashAlgorithmName.SHA256));
+
+            var authority = new FakeTimestampAuthority(certificate)
+            {
+                Mutate = answer => CmsForge.WithToken(answer, token => CmsForge.ReSignTimestampToken(token, certificate, protectedDigestOid: sha512))
+            };
+
+            var error = Assert.ThrowsAny<CryptographicException>(() => CreateClient(true, authority).GetTimestampToken(imprint, HashAlgorithmName.SHA256));
+
+            Assert.StartsWith("Invalid answer from the time-stamping authority: CMS exception: ", error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(error.Message, char.IsControl);
+            Assert.DoesNotContain("   at ", error.Message, StringComparison.Ordinal);
+            Assert.NotNull(error.InnerException);
+        }
+
+        private static void AssertOneLineEach(PdfSignatureInfo result)
+        {
+            var texts = result.Errors.ToList();
+
+            if (result.Timestamp?.Error is { } error)
+            {
+                texts.Add(error);
+            }
+
+            Assert.All(texts, text =>
+            {
+                Assert.DoesNotContain(text, char.IsControl);
+                Assert.DoesNotContain("   at ", text, StringComparison.Ordinal);
+                Assert.True(text.Length <= 600, $"an error text of {text.Length} characters: {text[..Math.Min(100, text.Length)]}");
+            });
+        }
+
         // ---------------------------------------------------------------- the deadline on a real connection
 
         // The in-process authority cannot show this: the handler of a real connection reads the rest of a response that was

@@ -64,7 +64,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             {
                 // The answer comes from the network. Whatever the parser raises for it (Bouncy Castle has several types for
                 // that, InvalidOperationException among them) means one thing: this is not a valid answer.
-                throw new CryptographicException($"Invalid answer from the time-stamping authority: {exception.Message}", exception);
+                throw new CryptographicException($"Invalid answer from the time-stamping authority: {LibraryText.Of(exception)}", exception);
             }
         }
 
@@ -143,7 +143,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
             catch (AsnContentException exception)
             {
-                throw new CryptographicException($"Invalid answer from the time-stamping authority: {exception.Message}", exception);
+                throw new CryptographicException($"Invalid answer from the time-stamping authority: {LibraryText.Of(exception)}", exception);
             }
         }
 

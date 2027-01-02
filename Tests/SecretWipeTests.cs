@@ -741,6 +741,27 @@ namespace DevOnBike.Security.Tests
                 return Do(() => service.Decrypt(changed));
             });
 
+            // the key encryption key exists when the envelope is found to have no wrapped key
+            yield return new("envelope: decrypt of an envelope without its wrapped key", true, () =>
+            {
+                var service = Service(new EcdhKeysGenerator().GenerateKeyPair(), new MlKemKeysGenerator().GenerateKeyPair());
+                var envelope = service.Encrypt(Data, Label);
+
+                var without = new PqcEnvelopedEncryptedData
+                {
+                    Encapsulation = envelope.Encapsulation,
+                    ClassicalEncapsulation = envelope.ClassicalEncapsulation,
+                    KekNonce = envelope.KekNonce,
+                    KekTag = envelope.KekTag,
+                    DataNonce = envelope.DataNonce,
+                    DataTag = envelope.DataTag,
+                    Encrypted = envelope.Encrypted,
+                    Aad = envelope.Aad
+                };
+
+                return Do(() => service.Decrypt(without));
+            });
+
             // ---- the rest
             yield return new("hss: sign", false, () =>
             {

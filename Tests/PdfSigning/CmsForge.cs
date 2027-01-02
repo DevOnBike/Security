@@ -92,7 +92,12 @@ namespace DevOnBike.Security.Tests.PdfSigning
         /// <paramref name="certificate"/> with the attributes a token needs. The generator of Bouncy Castle refuses a
         /// certificate that is not a time-stamping certificate; somebody who writes the structure by hand does not.
         /// </summary>
-        public static byte[] ReSignTimestampToken(byte[] token, X509Certificate2 certificate)
+        /// <remarks>
+        /// With <paramref name="protectedDigestOid"/> the signed attributes state that digest in the algorithm protection
+        /// attribute (RFC 6211), and the signature is made with SHA-256: a token that Bouncy Castle refuses with an
+        /// exception of its CMS code.
+        /// </remarks>
+        public static byte[] ReSignTimestampToken(byte[] token, X509Certificate2 certificate, string protectedDigestOid = null)
         {
             var content = new TimeStampToken(new CmsSignedData(token)).TimeStampInfo.GetEncoded();
             var bouncyCastle = new X509CertificateParser().ReadCertificate(certificate.RawData);
@@ -104,6 +109,16 @@ namespace DevOnBike.Security.Tests.PdfSigning
             {
                 new Org.BouncyCastle.Asn1.Cms.Attribute(Org.BouncyCastle.Asn1.Pkcs.PkcsObjectIdentifiers.IdAASigningCertificateV2, new DerSet(binding))
             });
+
+            if (protectedDigestOid is not null)
+            {
+                var protection = new CmsAlgorithmProtection(
+                    new AlgorithmIdentifier(new DerObjectIdentifier(protectedDigestOid), DerNull.Instance),
+                    CmsAlgorithmProtection.Signature,
+                    new AlgorithmIdentifier(Org.BouncyCastle.Asn1.Pkcs.PkcsObjectIdentifiers.RsaEncryption, DerNull.Instance));
+
+                attributes = attributes.Add(CmsAttributes.CmsAlgorithmProtect, protection);
+            }
 
             var generator = new CmsSignedDataGenerator();
 
@@ -257,6 +272,25 @@ namespace DevOnBike.Security.Tests.PdfSigning
 
             return generator.Generate(new CmsProcessableByteArray(content), false).GetEncoded("DER");
         }
+
+        /// <summary>
+        /// The granted RFC 3161 answer <paramref name="response"/> with the token that <paramref name="change"/> makes
+        /// of its token, and with its status as it was.
+        /// </summary>
+        public static byte[] WithToken(byte[] response, Func<byte[], byte[]> change)
+        {
+            var parts = Asn1Sequence.GetInstance(Asn1Object.FromByteArray(response));
+            var token = change(parts[1].ToAsn1Object().GetEncoded("DER"));
+
+            return new DerSequence(parts[0], Asn1Object.FromByteArray(token)).GetEncoded("DER");
+        }
+
+        /// <summary>
+        /// The structure <paramref name="cms"/> with <paramref name="contentTypeOid"/> as the content type of its outer
+        /// <c>ContentInfo</c>, where CMS signed data has <c>id-signedData</c>. Nothing that the signature covers changes.
+        /// </summary>
+        public static byte[] WithOuterContentType(byte[] cms, string contentTypeOid) =>
+            new ContentInfo(new DerObjectIdentifier(contentTypeOid), ContentInfo.GetInstance(Asn1Object.FromByteArray(cms)).Content).GetEncoded("DER");
 
         /// <summary>
         /// The structure <paramref name="cms"/> with <paramref name="content"/> in the place of the content that it

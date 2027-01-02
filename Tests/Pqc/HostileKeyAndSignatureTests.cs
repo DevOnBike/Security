@@ -1476,16 +1476,16 @@ namespace DevOnBike.Security.Tests.Pqc
             Assert.Equal(Plaintext, DecryptHybrid());
         }
 
-        // records current behaviour: NullReferenceException, not an argument error
+        // until 11.2.0: NullReferenceException
         [Fact]
-        public void HybridDecryptor_Should_ThrowNullReferenceException_ForNullArgument()
+        public void HybridDecryptor_Should_ThrowArgumentNullException_ForNullArgument()
         {
             var decryptor = new HybridDecryptor();
             var good = EcHybrid.Value;
 
-            Assert.Throws<NullReferenceException>(() => decryptor.Decrypt(null, Ec.Value.Private, MlKem.Value.Private));
-            Assert.Throws<NullReferenceException>(() => decryptor.Decrypt(good, null, MlKem.Value.Private));
-            Assert.Throws<NullReferenceException>(() => decryptor.Decrypt(good, Ec.Value.Private, null));
+            Assert.Throws<ArgumentNullException>(() => decryptor.Decrypt(null, Ec.Value.Private, MlKem.Value.Private));
+            Assert.Throws<ArgumentNullException>(() => decryptor.Decrypt(good, null, MlKem.Value.Private));
+            Assert.Throws<ArgumentNullException>(() => decryptor.Decrypt(good, Ec.Value.Private, null));
         }
 
         [Fact]
@@ -1499,12 +1499,13 @@ namespace DevOnBike.Security.Tests.Pqc
             ThrowsCryptographic(() => DecryptHybrid(classicalEncapsulation: Append(classical, 0x00)));
         }
 
-        // records current behaviour: for the other fields null is an ArgumentException or a NullReferenceException, depending on the field
+        // A missing payload is a CryptographicException, as a payload that is shorter than its tag (until 11.2.0:
+        // NullReferenceException). The two other fields keep the ArgumentException of a wrong length.
         [Fact]
         public void HybridDecryptor_Should_ThrowDifferentExceptions_ForNullFieldOtherThanClassicalEncapsulation()
         {
             Assert.Throws<ArgumentException>(() => DecryptHybrid(nullField: "PqcEncapsulation"));
-            Assert.Throws<NullReferenceException>(() => DecryptHybrid(nullField: "Ciphertext"));
+            ThrowsCryptographic(() => DecryptHybrid(nullField: "Ciphertext"));
             Assert.Throws<ArgumentException>(() => DecryptHybrid(nullField: "Nonce"));
         }
 
@@ -1586,14 +1587,14 @@ namespace DevOnBike.Security.Tests.Pqc
             Assert.Equal(Plaintext, Envelope.Value.Decrypt(Enveloped.Value));
         }
 
-        // records current behaviour: NullReferenceException, not an argument error
+        // until 11.2.0: NullReferenceException
         [Fact]
-        public void PqcEnvelopedCryptoService_Should_ThrowNullReferenceException_ForNullEnvelope()
+        public void PqcEnvelopedCryptoService_Should_ThrowArgumentNullException_ForNullEnvelope()
         {
-            Assert.Throws<NullReferenceException>(() => Envelope.Value.Decrypt(null));
+            Assert.Throws<ArgumentNullException>(() => Envelope.Value.Decrypt(null));
         }
 
-        // an envelope with no field set: the missing ephemeral key is the first thing that is noticed
+        // an envelope with no field set: the missing data is the first thing that is noticed
         [Fact]
         public void PqcEnvelopedCryptoService_Should_ThrowCryptographicException_ForBlankEnvelope()
         {
@@ -1604,8 +1605,9 @@ namespace DevOnBike.Security.Tests.Pqc
         /// One row per field and damage. Whatever is wrong with the ephemeral key
         /// (<c>ClassicalEncapsulation</c>) is a CryptographicException. For the other fields
         /// the exception type depends on which layer meets the field first: Bouncy Castle
-        /// (ArgumentException), the library (NullReferenceException on <c>.Length</c> of a
-        /// null array) or <c>AesGcm</c> (argument errors for sizes,
+        /// (ArgumentException), the library (a missing wrapped key is refused with the wrong
+        /// lengths, missing data with CryptographicException; until 11.2.0 both were a
+        /// NullReferenceException) or <c>AesGcm</c> (argument errors for sizes,
         /// AuthenticationTagMismatchException for content).
         /// </summary>
         public static TheoryData<string, string, Type> EnvelopeFieldCases()
@@ -1623,7 +1625,6 @@ namespace DevOnBike.Security.Tests.Pqc
 
             var argument = typeof(ArgumentException);
             var argumentNull = typeof(ArgumentNullException);
-            var nullReference = typeof(NullReferenceException);
             var tagMismatch = typeof(AuthenticationTagMismatchException);
 
             // the base type: matched with ThrowsCryptographic, which also refuses a tag mismatch
@@ -1631,12 +1632,12 @@ namespace DevOnBike.Security.Tests.Pqc
 
             Add("Encapsulation", argument, argument, argument, argument, tagMismatch);
             Add("ClassicalEncapsulation", cryptographic, cryptographic, cryptographic, cryptographic, cryptographic);
-            Add("WrappedDek", nullReference, tagMismatch, tagMismatch, tagMismatch, tagMismatch);
+            Add("WrappedDek", tagMismatch, tagMismatch, tagMismatch, tagMismatch, tagMismatch);
             Add("KekNonce", argumentNull, argument, argument, argument, tagMismatch);
             Add("KekTag", argumentNull, argument, argument, argument, tagMismatch);
             Add("DataNonce", argumentNull, argument, argument, argument, tagMismatch);
             Add("DataTag", argumentNull, argument, argument, argument, tagMismatch);
-            Add("Encrypted", nullReference, tagMismatch, tagMismatch, tagMismatch, tagMismatch);
+            Add("Encrypted", cryptographic, tagMismatch, tagMismatch, tagMismatch, tagMismatch);
             Add("Aad", tagMismatch, tagMismatch, tagMismatch, tagMismatch, tagMismatch);
 
             return data;

@@ -88,6 +88,25 @@ first one stops a build, and the second one can.
 - **PDF validation refuses a signature that carries content of its own.** Both sub-filters that the validators read
   are detached signatures, and the signers of this library write no content into the CMS structure. Before, each
   validator accepted one kind of such a signature that the other refused (see "Security").
+- **PDF validation refuses a signature whose structure does not say that it is signed data.** The content type of
+  the outer `ContentInfo` must be `id-signedData` (1.2.840.113549.1.7.2). Before, `BouncyCastlePdfSignatureValidator`
+  read the structure as signed data whatever that field said, and `MicrosoftPdfSignatureValidator` refused it. The
+  signers of this library write `id-signedData`.
+- **What a library says is one line in the text of a PDF error.** Where an entry of `PdfSignatureInfo.Errors` or
+  `Timestamp.Error` holds the message of a CMS library or of the platform, it holds the first line of that message,
+  at most 300 characters. Before, such a text could hold line breaks, and from Bouncy Castle a whole exception with
+  its stack trace. The name of a sub-filter that is not supported is cut in the same way (a document can put control
+  characters into that name), and so is the message of Bouncy Castle in the `CryptographicException` of
+  `BouncyCastleTimestampClient`; the exception of the library is still its `InnerException`. Do not compare these
+  texts; they are for a person.
+- **Hybrid decryption reports a missing payload or wrapped key with `CryptographicException`, and a missing
+  argument with `ArgumentNullException`.** `HybridDecryptor.Decrypt` for a ciphertext whose `Ciphertext` is `null`,
+  and `PqcEnvelopedCryptoService.Decrypt` for an envelope whose `Encrypted` or `WrappedDek` is `null`, raised
+  `NullReferenceException` (for the wrapped key the type is now `AuthenticationTagMismatchException`, as for a
+  wrapped key of a wrong length). A ciphertext object, an envelope or a key that is `null` raised
+  `NullReferenceException` too. The other missing fields keep their types: `CryptographicException` for the
+  classical encapsulation, `ArgumentException` for a post-quantum encapsulation, a nonce or a tag.
+  `HybridDecryptor` reads each property of the `IHybridCiphertext` one time.
 - **Hybrid decryption reads the type of the ephemeral key before it decodes the key.** `HybridDecryptor` and
   `PqcEnvelopedCryptoService` accept a classical encapsulation under `id-X25519` for an X25519 recipient key, and for
   an EC recipient key under `id-ecPublicKey` or under one of the three GOST R 34.10 identifiers (Bouncy Castle reads
@@ -134,6 +153,15 @@ first one stops a build, and the second one can.
   `BouncyCastlePdfSignatureValidator` refused it, and accepted a structure that carries the whole document, which
   the platform one refused. Both now refuse a signature that carries content. Who could use it: somebody who gets
   the signer to sign a message of which that person controls the end and not the start.
+- Three weaknesses that a review of 2027-01-02 found in code that 11.2.0 has too (graded low by the reviewer).
+  `BouncyCastlePdfSignatureValidator` did not
+  compare the content type of the outer `ContentInfo` with `id-signedData`; that field is outside the signature,
+  and the platform validator refused such a structure, so one file had two answers. `HybridDecryptor.Decrypt` and
+  `PqcEnvelopedCryptoService.Decrypt` raised `NullReferenceException`, a type that no document states, for a
+  ciphertext without its payload or its wrapped key; a caller that catches the documented types did not catch it.
+  For a time-stamp token that the CMS code of Bouncy Castle refused, `Timestamp.Error` and the message of the
+  exception of `BouncyCastleTimestampClient` held that library's exception with its stack trace. No forged "valid"
+  answer came from any of the three.
 - Symmetric encryption and random numbers (HEIM-2027-003): the streaming AEAD accepted an empty or short key;
   FF1 had no useful upper length (4000 digits took several seconds of one processor); the random source of the
   Bouncy Castle based classes read the operating system one time only, so two copies of one process state (a

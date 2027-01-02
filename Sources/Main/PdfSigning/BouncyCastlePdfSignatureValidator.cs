@@ -60,7 +60,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             catch (CmsException exception)
             {
                 valid = false;
-                error = $"Signature check failed: {exception.Message}";
+                error = $"Signature check failed: {LibraryText.Of(exception)}";
             }
 
             if (!valid)
@@ -165,7 +165,7 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
             catch (Exception exception) when (exception is TspException or CmsException)
             {
-                return new TimestampCheck { Time = time, Certificate = authority, Certificates = certificates, Error = exception.Message };
+                return new TimestampCheck { Time = time, Certificate = authority, Certificates = certificates, Error = LibraryText.Of(exception) };
             }
 
             // the imprint must be the digest of exactly this signature's value

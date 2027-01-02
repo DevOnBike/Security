@@ -95,7 +95,7 @@ namespace DevOnBike.Security.Tests
 
         // Takes the comments out and keeps everything else, also the text of strings: a comment mark inside a string
         // hides no code, and a name inside a string is reported (no string of the library has one).
-        private static string WithoutComments(string source)
+        internal static string WithoutComments(string source)
         {
             var text = new StringBuilder(source.Length);
             var i = 0;
@@ -183,7 +183,7 @@ namespace DevOnBike.Security.Tests
             return source.Length;
         }
 
-        private static string LibraryDirectory()
+        internal static string LibraryDirectory()
         {
             for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
             {

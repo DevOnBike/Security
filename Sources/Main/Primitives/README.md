@@ -13,6 +13,7 @@ Read the section "What none of these types do" before you rely on one of them.
 - [Which type for which case](#which-type-for-which-case)
 - [`SafeByteSpan`](#safebytespan): a secret on the stack, for one method
 - [`SafeByteArray`](#safebytearray): a secret in an array that never moves, for one method
+- [`SafeByteSpan` or `SafeByteArray`](#safebytespan-or-safebytearray): the differences, side by side
 - [`SecretBytes`](#secretbytes-internal) (internal): the one place that allocates such arrays
 - [`ProtectedSecret`](#protectedsecret): a key in pages of the operating system, between two uses
 - [`SecretVault` and `SealedSecret`](#secretvault-and-sealedsecret): any number of keys under one protected pre-key
@@ -113,6 +114,117 @@ using var aes = new AesGcm(key.ReadOnlySpan, 16);
 - A struct has no finalizer: a forgotten `Dispose` leaves the secret in memory.
 - `new SafeByteArray(array)` wraps an array of the caller. The wipe is then reliable only if that array cannot move.
 - The buffer is ordinary process memory: a dump that is made during the use holds it, and it can go to the swap space.
+
+## `SafeByteSpan` or `SafeByteArray`
+
+Both are a buffer for a key inside one method, and both wipe it in `Dispose`. They differ in where the bytes are,
+and the rest follows from that.
+
+| | `SafeByteSpan` | `SafeByteArray` |
+|---|---|---|
+| Kind of type | `readonly ref struct` over a `Span<byte>` | `readonly struct` over a `byte[]` |
+| Where the bytes are | where the span points, normally the stack of the method (`stackalloc`) | an array on the Pinned Object Heap (`SafeByteArray.Create`) |
+| Why the wipe clears the only copy | stack memory does not move | the garbage collector never moves an array of that heap |
+| Allocation | none | one array for each `Create` (its time was not measured) |
+| Size | a constant, some hundred bytes at most. The stack is small, and an overflow stops the process; no `catch` sees it | any array size, known at run time |
+| A size from input | never | after the check of that input, not before |
+| An `async` method | cannot live across an `await` (compiler error CS4007) | can |
+| A field of a class | the compiler refuses it (CS8345) | the compiler accepts it, and it is wrong: see the limits of `SafeByteArray` |
+| What an API gets | `Span<byte>` or `ReadOnlySpan<byte>` | the same, and `byte[]` (so also `ArraySegment<byte>`) |
+| The key of an `ISecret` | no: an `ISecret` writes into an array | yes: `secret.Fill(key)` |
+| Members | `Buffer`, `ReadOnlySpan`, `Length` | `Span`, `ReadOnlySpan`, `Length`, `Create(length)` |
+| A copy of the value | the same memory; the value cannot leave the stack | the same array; the value can go into a field or a task, and after `Dispose` it reads zeros |
+| A forgotten `Dispose` | the bytes stay in the stack until a later call writes over them | the bytes stay in the array until the collector frees it and the memory is used again |
+| The wipe in the tests of the library | not observed: a test cannot see a buffer on the stack | observed: `Tests/SecretWipeTests.cs` reads each buffer after its operation |
+| Compiler rules of the library | `HMD007`, `HMD009`, `HMD010` | `HMD007`, `HMD008`, `HMD009`, `HMD010` |
+
+**How to choose.**
+
+1. The key lives longer than one method: neither of the two. Use `ProtectedSecret` or a `SecretVault`.
+2. The method is `async` and the key is used after an `await`, or the key comes from an `ISecret`, or an API takes
+   `byte[]`: `SafeByteArray`.
+3. The size is not a constant, or it is more than some hundred bytes: `SafeByteArray`.
+4. In all other cases: `SafeByteSpan` over `stackalloc`. It allocates nothing, and the compiler does not let the
+   buffer leave the method.
+
+**The same work in both forms.** A method that makes its key takes the stack:
+
+```csharp
+static void EncryptWithSubKey(
+    IKeyDerivationFunction keyDerivationFunction, ReadOnlySpan<byte> inputKey, ReadOnlySpan<byte> label, ReadOnlySpan<byte> context,
+    ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> plaintext, Span<byte> ciphertext, Span<byte> tag)
+{
+    using var subKey = new SafeByteSpan(stackalloc byte[32]);
+
+    keyDerivationFunction.DeriveKey(inputKey, subKey, label, context); // the Span overload writes into the stack
+
+    using var aes = new AesGcm(subKey.ReadOnlySpan, 16);
+
+    aes.Encrypt(nonce, plaintext, ciphertext, tag);
+} // subKey is wiped here
+```
+
+A method that gets its key from an `ISecret` takes the array, because the length comes at run time and the
+interface writes into an array:
+
+```csharp
+static void Encrypt(ISecret secret, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> plaintext, Span<byte> ciphertext, Span<byte> tag)
+{
+    using var key = SafeByteArray.Create(secret.Length);
+
+    secret.Fill(key); // SafeByteArray converts to byte[]
+
+    using var aes = new AesGcm(key.ReadOnlySpan, 16);
+
+    aes.Encrypt(nonce, plaintext, ciphertext, tag);
+} // key is wiped here
+```
+
+An `async` method whose key lives across an `await` takes the array too:
+
+```csharp
+static async Task<byte[]> EncryptAsync(ISecret secret, Stream input, int length, byte[] nonce, CancellationToken cancellationToken)
+{
+    using var key = SafeByteArray.Create(secret.Length);
+
+    secret.Fill(key);
+
+    var plaintext = new byte[length];
+
+    await input.ReadExactlyAsync(plaintext, cancellationToken);
+
+    var result = new byte[length + 16];
+
+    using var aes = new AesGcm(key.ReadOnlySpan, 16);
+
+    aes.Encrypt(nonce, plaintext, result.AsSpan(0, length), result.AsSpan(length));
+
+    return result;
+} // key is wiped here
+```
+
+**What the compiler says for the wrong form.** These three do not compile (.NET SDK 11):
+
+```csharp
+using var key = new SafeByteSpan(new byte[32]);
+await input.ReadExactlyAsync(buffer, cancellationToken);
+key.Buffer.Clear();
+// CS4007: Instance of type 'DevOnBike.Heimdall.Primitives.SafeByteSpan' cannot be preserved across 'await' or 'yield' boundary.
+
+private SafeByteSpan _key; // in a class
+// CS8345: Field or auto-implemented property cannot be of type 'SafeByteSpan' unless it is an instance member of a ref struct.
+
+using var key = new SafeByteSpan(stackalloc byte[32]);
+secret.Fill(key);
+// CS1503: Argument 2: cannot convert from 'DevOnBike.Heimdall.Primitives.SafeByteSpan' to 'byte[]'
+```
+
+The compiler gives no such help for `SafeByteArray`: a `SafeByteArray` in a field, in a return value or in a task
+compiles. Inside the library the rules `HMD008` and `HMD010` refuse these shapes; in your code, a review must.
+
+**What is the same.** Neither type has a lock, neither keeps a key out of a dump or out of the swap space while the
+method runs, and a `new SafeByteSpan(span)` or a `new SafeByteArray(array)` over memory of the caller wipes that
+memory: the wipe is then reliable only if that memory cannot move.
 
 ## `SecretBytes` (internal)
 
