@@ -8,7 +8,7 @@ namespace DevOnBike.Security.Tests.Analyzers
     /// The rules of <c>Sources/Analyzers</c> (HMD001 - HMD006; HMD007 - HMD011 are in
     /// <see cref="PrimitivesAnalyzersTests"/>, HMD012 - HMD014 in <see cref="MethodFormAnalyzersTests"/>, HMD015 in
     /// <see cref="DebuggerDisplayAnalyzerTests"/>, HMD016 and HMD017 in <see cref="ExceptionAnalyzersTests"/>, HMD018 in
-    /// <see cref="OneTypePerFileAnalyzerTests"/>) against small snippets: each rule must report the wrong shape, and must stay silent on the correct shape that looks like it.
+    /// <see cref="OneTypePerFileAnalyzerTests"/>, HMD019 - HMD022 in <see cref="DisposableAnalyzersTests"/>) against small snippets: each rule must report the wrong shape, and must stay silent on the correct shape that looks like it.
     /// </summary>
     public sealed class AnalyzersTests
     {
@@ -461,7 +461,11 @@ public class Outcome { public int Result { get; set; } }
                 new DebuggerDisplayAnalyzer(),
                 new PlatformExceptionAnalyzer(),
                 new ExceptionTextAnalyzer(),
-                new OneTypePerFileAnalyzer()
+                new OneTypePerFileAnalyzer(),
+                new DisposableWithoutOwnerAnalyzer(),
+                new DisposedValueLeavesMethodAnalyzer(),
+                new OwnedMemberAnalyzer(),
+                new ForeignDisposableAnalyzer()
             ];
 
             // Act

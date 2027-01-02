@@ -23,7 +23,7 @@ namespace DevOnBike.Heimdall.Randomization
         /// The generator the DRBG reseeds from. It must read the operating system at each call and must hold no state
         /// of its own that a copy of the process could repeat; <c>new SecureRandom()</c> does not meet that.
         /// </summary>
-        internal static IRandomGenerator CreateEntropyGenerator() => new CryptoApiRandomGenerator();
+        internal static CryptoApiRandomGenerator CreateEntropyGenerator() => new CryptoApiRandomGenerator();
 
         private static SecureRandom Build()
         {

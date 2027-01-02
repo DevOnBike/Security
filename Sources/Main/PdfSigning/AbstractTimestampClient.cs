@@ -189,12 +189,11 @@ namespace DevOnBike.Heimdall.PdfSigning
 
         private HttpRequestMessage CreateMessage(byte[] body)
         {
-            var message = new HttpRequestMessage(HttpMethod.Post, Authority) { Content = new ByteArrayContent(body) };
-
-            message.Content.Headers.ContentType = new MediaTypeHeaderValue("application/timestamp-query");
-            message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/timestamp-reply"));
-
-            return message;
+            return new HttpRequestMessage(HttpMethod.Post, Authority)
+            {
+                Content = new ByteArrayContent(body) { Headers = { ContentType = new MediaTypeHeaderValue("application/timestamp-query") } },
+                Headers = { Accept = { new MediaTypeWithQualityHeaderValue("application/timestamp-reply") } },
+            };
         }
 
         private static byte[] ReadLimited(Stream stream)

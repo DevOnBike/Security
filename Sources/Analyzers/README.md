@@ -28,9 +28,13 @@ and it does not appear in the SBOM of the package.
 | `HMD016` | `new` of an exception type that this assembly does not declare; not for `ArgumentException` with its derived types and `ObjectDisposedException`, and not for a cause that an exception type gives to another one | the types of `Sources/Main/Exceptions` name the failure in the words of this library and hold the texts. It also finds `throw new("...")`, which is a plain `System.Exception` and looks like something else inside an exception type |
 | `HMD017` | an exception type with a constructor that is not private, or with a method that other code can call and that has a `string` parameter with the name `message` or `text` | the texts of an exception are in one file: two places cannot say the same failure in two ways, and a review of what an exception tells an attacker reads one file |
 | `HMD018` | a second type in a file (a class, a struct, a record, an enum, an interface, a delegate), a type inside another type, and a file whose name is not the name of its type | a reader finds a type by the name of its file, and a change of one type is a change of one file |
+| `HMD019` | an object with `Dispose` that nobody disposes on some path: one that nothing holds (`SHA256.Create().ComputeHash(data)`), a local without `using` that no `finally` disposes, a local that the method gives away after a call that can throw and with no `catch` that disposes it, a new object at each read of a property, and one that leaves as a type without `Dispose` | such an object is a key in the memory of the platform, a hash that has read a secret, a certificate, a stream or an answer of a server; without its owner it stays until the garbage collector runs |
+| `HMD020` | an object in a `using` that is in use after its method: returned (also inside a new `StreamReader(stream)`), stored in a member, or given to a task that the method returns without `await` | the caller gets a disposed object; for a task the failure depends on the time. `HMD010` is the same rule for the types of `Primitives/` |
+| `HMD021` | a type that makes a disposable object for a member and has no `Dispose`, or whose `Dispose` forgets that member | nobody else can release it; a field that is added later is the usual way to this defect |
+| `HMD022` | a method that a caller of the library sees and that disposes what the caller gave it: `using (input)`, `options.Certificate.Dispose()`, and a `using` of a reader or a `CryptoStream` over the stream of the caller without `leaveOpen: true` | the next use of the object by the caller fails, far from the cause |
 
-All eighteen are errors in `Sources/Main` (`WarningsAsErrors` in `Sources/Main/Main.csproj`). `HMD012` and `HMD013` (the
-form of a method) and `HMD015` are errors in the benchmark project too, which switches the other fifteen off (`NoWarn`):
+All twenty-two are errors in `Sources/Main` (`WarningsAsErrors` in `Sources/Main/Main.csproj`). `HMD012` and `HMD013` (the
+form of a method) and `HMD015` are errors in the benchmark project too, which switches the other nineteen off (`NoWarn`):
 it holds keys in ordinary arrays and does not turn nullable reference types on. The rules do not run over the tests or
 over this project (owner's order of 2027-01-02); `TheRules_Should_RunForTheLibraryAndTheBenchmarkOnly` holds that.
 
@@ -41,6 +45,21 @@ finds a `return null;` in a file or project where the analysis is off, and says 
 `HMD007` to `HMD011` are the rules for the types of `Sources/Main/Primitives`. They find those types by their full
 names (`SecretTypes.cs`) and do nothing in a compilation that does not have them. They read the code of the library
 only: a user of the package does not get them.
+
+`HMD019` to `HMD022` are the rules for `IDisposable` (owner's order of 2027-01-02, after a look at the public analyzers).
+The models are [IDisposableAnalyzers](https://github.com/DotNetAnalyzers/IDisposableAnalyzers) (MIT; its rules were read,
+and no code was taken) and the .NET rules `CA2000`, `CA2213` and `CA1001`. Both were run over the library on that day.
+IDisposableAnalyzers 4.0.8 gave 52 reports and eight .NET rules gave 11. The most frequent ones were the scopes of `AsnWriter`, which
+nobody has to dispose, and objects that own their parts on purpose, so the packages are not in the build.
+
+| Public rules | Here |
+|---|---|
+| `IDISP001`, `IDISP004`, `IDISP005`, `IDISP012`, `IDISP017`, `CA2000` | `HMD019`, which also reads the failure path of a method that gives the object away |
+| `IDISP011`, `IDISP013`, a part of `IDISP016` | `HMD020` |
+| `IDISP002`, `IDISP006`, `CA2213`, `CA1001` | `HMD021` |
+| `IDISP007` | `HMD022`, for the methods that a caller sees, and with `leaveOpen` |
+| `IDISP003` (a new value over one that was not disposed), `IDISP008` (a member with objects of two owners), `IDISP014` (one `HttpClient`), `IDISP015` | not taken: no such code in the library, or a question for the review |
+| `IDISP009`, `IDISP010`, `IDISP018` to `IDISP026`, `CA1063`, `CA1816` (the form of a `Dispose` with a finalizer) | not taken: the library has one finalizer (`ArraySecretStore`) and one `SafeHandle` (`SecretPages`), too few for a rule |
 
 ## When a rule reports your code
 
@@ -79,9 +98,10 @@ only: a user of the package does not get them.
   (`Tests/Analyzers/AnalyzerHarness.cs`), and not as an analyzer. The benchmark project references it as an analyzer
   only.
 - `Operations.cs`, `OrdinaryByteArray.cs`, `SecretTypes.cs`, `ExceptionTypes.cs`, `CaughtException.cs`, `BlockingTypes.cs` and
-  `CultureSensitiveTypes.cs` are shared parts and no rules: the steps through the operation tree, the search for a new
+  `CultureSensitiveTypes.cs`, `Disposables.cs`, `DisposableUse.cs` and `LeavingValues.cs` are shared parts and no rules: the steps through the operation tree, the search for a new
   ordinary `byte[]` (`HMD006` and `HMD009`), the types of the library, what an exception type is, what a `catch` block does
-  with its exception, and the types of the platform that `HMD002` and `HMD003` need.
+  with its exception, the types of the platform that `HMD002` and `HMD003` need, what makes and what releases a disposable
+  object (`HMD019` to `HMD022`), and how a value leaves the scope of its `using` (`HMD010` and `HMD020`).
 - The versions of `Microsoft.CodeAnalysis.CSharp` and `Microsoft.CodeAnalysis.Analyzers` are in
   `Directory.Packages.props`. They must not be newer than the compiler of the oldest SDK that builds the repository.
   When they are, the compiler refuses the whole analyzer with `CS9057` and every rule is silent. Dependabot does not
@@ -146,3 +166,16 @@ only: a user of the package does not get them.
   of the type for each of them (`Name.Part.cs` is reported; no type of this repository has parts). A generic type has
   the name of its file without its parameters. Without a path the name is not compared. It does not read a file that is
   marked as generated.
+- `HMD019` takes each call that gives a disposable type as the maker of a new object, and each property as the keeper of an
+  old one: that is the convention of the platform. A method that gives the same object to each caller is reported
+  without need, and a property of another library that makes an object is not seen. It reads the order of the text and
+  not each path, so a local that one branch returns and another one forgets is silent. A constructor that gets the
+  object counts as its owner, also when it only reads it, and a lambda that uses it ends the search. A collection of
+  disposable objects (`X509Certificate2Collection`) is not disposable itself and is not seen.
+- `HMD020` does not see an alias of the local, `using (existing)` over a local of another statement, a task that is stored
+  and not returned, or an iterator.
+- `HMD021` reads the members of one type, not a static member and not a collection. A `Dispose` of the member anywhere in the
+  type is enough: the rule does not check that `Dispose` of the type reaches it. An object from a parameter of the
+  constructor has another owner, or one that only the documentation names.
+- `HMD022` reads a parameter and the properties of a parameter in the same method. It does not see a field that holds an
+  object of the caller, a helper that gets it, or a type that closes its stream and has no `leaveOpen` (`BufferedStream`).

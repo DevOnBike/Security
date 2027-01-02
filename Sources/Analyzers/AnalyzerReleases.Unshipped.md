@@ -23,3 +23,7 @@ HMD015 | Design | Warning | DebuggerDisplay without a private member
 HMD016 | Design | Warning | exception of the platform
 HMD017 | Design | Warning | exception text from outside its type
 HMD018 | Design | Warning | more than one type in a file
+HMD019 | Reliability | Warning | disposable without an owner
+HMD020 | Reliability | Warning | disposed object leaves its method
+HMD021 | Reliability | Warning | a type does not dispose what it makes
+HMD022 | Reliability | Warning | a method disposes an object of its caller

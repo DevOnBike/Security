@@ -22,6 +22,8 @@ namespace DevOnBike.Security.Tests.Analyzers
             "System.Security.Cryptography.dll",
             "System.Collections.dll",
             "System.Memory.dll",
+            "System.Linq.dll",
+            "System.Formats.Asn1.dll",
         };
 
         /// <summary>The ids of the diagnostics that the analyzer reports for <paramref name="source"/>, in source order.</summary>

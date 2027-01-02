@@ -440,7 +440,7 @@ allocates for that key, and does not try the earlier key derivation for it. The 
 
 ### Packaging
 
-- The build of the library now runs eighteen compiler rules of this repository (`Sources/Analyzers`): `async void`, a
+- The build of the library now runs twenty-two compiler rules of this repository (`Sources/Analyzers`): `async void`, a
   thread that blocks on a task, an interpolated string that depends on the culture of the machine, a new exception
   without the caught one, `default` that is not `null` in a nullable value type, and a new ordinary `byte[]` for a
   value that is a secret by its name; five rules for the types that hold key material (a buffer or an open read
@@ -448,8 +448,10 @@ allocates for that key, and does not try the earlier key derivation for it. The 
   that leaves the method of its `using`, a copy of an open secret); three rules for the form of a method (no
   `out` parameter in a declaration, a `Try` method returns `bool`, a method that returns `null` has a nullable
   return type); one for the debugger (a `DebuggerDisplay` attribute names one private member); two for the
-  exceptions of the library (it makes its own types, and each type holds its texts itself); and one for the files (one
-  file holds one type and has its name). Each is a build error.
+  exceptions of the library (it makes its own types, and each type holds its texts itself); one for the files (one
+  file holds one type and has its name); and four for `IDisposable` (an object that nobody disposes on some path, one that
+  is in use after its `using`, a type that does not dispose what it makes, a method that disposes an object of its
+  caller). Each is a build error.
   The first five reported nothing in the code of 11.2.0.
   The rules are build-time tooling: the package has the same files and the same dependencies as 11.2.0.
 - The library is compiled with nullable reference types, and a warning of that analysis is a build error (see

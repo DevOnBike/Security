@@ -73,7 +73,9 @@ namespace DevOnBike.Heimdall.Primitives
 
             var pageSize = (nuint)Environment.SystemPageSize;
             var dataSize = ((nuint)length + pageSize - 1) / pageSize * pageSize;
+#pragma warning disable HMD019 // an exception of madvise, the one call outside the try, leaves the pages to the finalizer of SafeHandle, which wipes them
             var pages = new SecretPages
+#pragma warning restore HMD019
             {
                 _dataSize = dataSize,
                 _totalSize = dataSize + 2 * pageSize,

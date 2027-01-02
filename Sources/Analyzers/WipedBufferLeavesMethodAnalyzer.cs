@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -130,32 +129,15 @@ namespace DevOnBike.Heimdall.Analyzers
         {
             var assignment = (IAssignmentOperation)context.Operation;
 
-            var outlives = assignment.Target switch
-            {
-                // an object that is a local of this method ends with the method unless other code stores it; the rule
-                // does not follow it
-                IMemberReferenceOperation { Instance: ILocalReferenceOperation } => false,
-                IMemberReferenceOperation { Instance: IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver } } member
-                    when IsMadeForALocal(member) => false,
-                IFieldReferenceOperation => true,
-                // an indexer stores what it gets; another property of another library can copy
-                IPropertyReferenceOperation property => property.Property.IsIndexer
-                    || SymbolEqualityComparer.Default.Equals(property.Property.ContainingAssembly, types.Own),
-                IParameterReferenceOperation parameter => parameter.Parameter.RefKind is RefKind.Ref or RefKind.Out,
-                IArrayElementReferenceOperation element => Operations.Unwrap(element.ArrayReference) is IMemberReferenceOperation,
-                // decided below, when the buffer is known: a local outlives the buffer where its scope is wider
-                ILocalReferenceOperation => true,
-                _ => false
-            };
-
-            if (!outlives)
+            // a local is decided below, when the buffer is known: it outlives the buffer where its scope is wider
+            if (!LeavingValues.CanOutlive(assignment.Target, types.Own))
             {
                 return;
             }
 
             var buffer = UsingBuffer(assignment.Value, types, Operations.FunctionOf(assignment, context.ContainingSymbol));
 
-            if (buffer != null && assignment.Target is ILocalReferenceOperation local && !IsDeclaredOutsideTheScopeOf(local.Local, buffer))
+            if (buffer != null && assignment.Target is ILocalReferenceOperation local && !LeavingValues.IsDeclaredOutsideTheScopeOf(local.Local, buffer))
             {
                 return;
             }
@@ -163,8 +145,8 @@ namespace DevOnBike.Heimdall.Analyzers
             if (buffer != null)
             {
                 Report(context, types, assignment.Value, buffer,
-                    "'" + Name(assignment.Target) + "' then holds zeros; keep a key that lives longer in a ProtectedSecret",
-                    "'" + Name(assignment.Target) + "' then holds a span of zeros; keep the SealedSecret, not its open read");
+                    "'" + LeavingValues.Name(assignment.Target) + "' then holds zeros; keep a key that lives longer in a ProtectedSecret",
+                    "'" + LeavingValues.Name(assignment.Target) + "' then holds a span of zeros; keep the SealedSecret, not its open read");
             }
         }
 
@@ -216,62 +198,6 @@ namespace DevOnBike.Heimdall.Analyzers
                 default:
                     return null;
             }
-        }
-
-        /// <summary>
-        /// The target is declared outside the scope of the <c>using</c> that holds <paramref name="buffer"/>, so it
-        /// is still there when the <c>using</c> ends: the statement of <c>using (var x = ...) { }</c>, or the block
-        /// around <c>using var x = ...;</c>.
-        /// </summary>
-        private static bool IsDeclaredOutsideTheScopeOf(ILocalSymbol target, ILocalSymbol buffer)
-        {
-            var made = buffer.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
-            var declared = target.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
-
-            if (made == null || declared == null)
-            {
-                return false;
-            }
-
-            SyntaxNode scope = made.FirstAncestorOrSelf<UsingStatementSyntax>(x => x.Declaration != null && x.Declaration.Span.Contains(made.Span));
-
-            scope ??= made.FirstAncestorOrSelf<LocalDeclarationStatementSyntax>()?.Parent;
-
-            return scope != null && !scope.Span.Contains(declared.Span);
-        }
-
-        /// <summary><c>var holder = new Holder { Key = key };</c>: the object that the initializer fills goes into a local.</summary>
-        private static bool IsMadeForALocal(IOperation member)
-        {
-            for (var parent = member.Parent; parent != null; parent = parent.Parent)
-            {
-                if (parent is IObjectCreationOperation made)
-                {
-                    IOperation value = made;
-
-                    while (value.Parent is IConversionOperation or IParenthesizedOperation)
-                    {
-                        value = value.Parent;
-                    }
-
-                    return value.Parent is IVariableInitializerOperation { Parent: IVariableDeclaratorOperation };
-                }
-            }
-
-            return false;
-        }
-
-        private static string Name(IOperation target)
-        {
-            return target switch
-            {
-                IArrayElementReferenceOperation element when Operations.Unwrap(element.ArrayReference) is IMemberReferenceOperation array => array.Member.Name,
-                IPropertyReferenceOperation { Property.IsIndexer: true, Instance: not null } indexer when Operations.Unwrap(indexer.Instance) is IMemberReferenceOperation owner => owner.Member.Name,
-                IMemberReferenceOperation member => member.Member.Name,
-                IParameterReferenceOperation parameter => parameter.Parameter.Name,
-                ILocalReferenceOperation local => local.Local.Name,
-                _ => "the target"
-            };
         }
 
         private static void Report(OperationAnalysisContext context, SecretTypes types, IOperation at, ILocalSymbol buffer, string ofABuffer, string ofARead)

@@ -13,7 +13,7 @@
     <NoWarn>$(NoWarn);1591</NoWarn>
     <!-- Of the rules of Sources/Analyzers: the two about the form of a method, and the one about DebuggerDisplay. -->
     <WarningsAsErrors>$(WarningsAsErrors);HMD012;HMD013;HMD015</WarningsAsErrors>
-    <NoWarn>$(NoWarn);HMD001;HMD002;HMD003;HMD004;HMD005;HMD006;HMD007;HMD008;HMD009;HMD010;HMD011;HMD014;HMD016;HMD017;HMD018</NoWarn>
+    <NoWarn>$(NoWarn);HMD001;HMD002;HMD003;HMD004;HMD005;HMD006;HMD007;HMD008;HMD009;HMD010;HMD011;HMD014;HMD016;HMD017;HMD018;HMD019;HMD020;HMD021;HMD022</NoWarn>
 	</PropertyGroup>
 
 	<ItemGroup>

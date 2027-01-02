@@ -41,6 +41,23 @@ namespace DevOnBike.Heimdall.PdfSigning
 
             var signerCertificate = ToCertificate(bcSigner);
 
+            try
+            {
+                return CheckSigner(content, data, signer, bcSigner, signerCertificate, certificates);
+            }
+            catch
+            {
+                // a limit refused the document, so nobody gets the certificates
+                Dispose(signerCertificate, certificates);
+
+                throw;
+            }
+        }
+
+        private static CmsCheck CheckSigner(
+            SignedContent content, CmsSignedData data, SignerInformation signer, Org.BouncyCastle.X509.X509Certificate bcSigner,
+            X509Certificate2 signerCertificate, X509Certificate2Collection certificates)
+        {
             // Before Bouncy Castle gets the key: it checks a key with arithmetic before it checks a signature, and the
             // sender of the document chose this key.
             if (PublicKeyBounds.Error(signerCertificate, "The signer's") is { } unfit)
@@ -181,7 +198,7 @@ namespace DevOnBike.Heimdall.PdfSigning
                 return new TimestampCheck { Error = "The timestamp token is not a valid RFC 3161 TimeStampToken." };
             }
 
-            var time = new DateTimeOffset(DateTime.SpecifyKind(token.TimeStampInfo.GenTime, DateTimeKind.Utc));
+            var time = TimeOf(token);
             var certificates = new X509Certificate2Collection();
 
             foreach (var certificate in tokenData.GetCertificates().EnumerateMatches(null))
@@ -197,6 +214,24 @@ namespace DevOnBike.Heimdall.PdfSigning
             }
 
             var authority = ToCertificate(bcAuthority);
+
+            try
+            {
+                return CheckAuthority(signer, document, token, tokenData, bcAuthority, authority, certificates);
+            }
+            catch
+            {
+                Dispose(authority, certificates);
+
+                throw;
+            }
+        }
+
+        private static TimestampCheck CheckAuthority(
+            SignerInformation signer, SignedDocument document, TimeStampToken token, CmsSignedData tokenData, Org.BouncyCastle.X509.X509Certificate bcAuthority,
+            X509Certificate2 authority, X509Certificate2Collection certificates)
+        {
+            var time = TimeOf(token);
 
             // as for the signer: the key of the authority is in the token, so the sender chose it
             if (PublicKeyBounds.Error(authority, "The timestamp authority's") is { } unfit)
@@ -243,6 +278,18 @@ namespace DevOnBike.Heimdall.PdfSigning
                 DigestAlgorithmOid = tokenData.GetSignerInfos().GetSigners().FirstOrDefault()?.DigestAlgorithmID.Algorithm.Id,
                 ImprintAlgorithmOid = token.TimeStampInfo.MessageImprintAlgOid
             };
+        }
+
+        private static DateTimeOffset TimeOf(TimeStampToken token) => new(DateTime.SpecifyKind(token.TimeStampInfo.GenTime, DateTimeKind.Utc));
+
+        private static void Dispose(X509Certificate2 certificate, X509Certificate2Collection others)
+        {
+            certificate.Dispose();
+
+            foreach (var other in others)
+            {
+                other.Dispose();
+            }
         }
 
         private static HashAlgorithmName? HashByOid(string oid) => oid switch
